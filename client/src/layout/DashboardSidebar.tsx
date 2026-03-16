@@ -1,117 +1,330 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
+
 import {
-	Drawer,
 	Box,
-	Typography,
+	Drawer,
 	List,
 	ListItemButton,
 	ListItemIcon,
 	ListItemText,
 	Avatar,
-	IconButton,
+	Typography,
 	Divider,
+	IconButton,
+	useMediaQuery,
+	useTheme,
+	Menu,
+	MenuItem,
 } from "@mui/material";
 
-import { Dashboard, Description, VpnKey, MoreVert } from "@mui/icons-material";
+import {
+	Dashboard,
+	Description,
+	SummarizeOutlined,
+	MoreVert,
+	Logout,
+} from "@mui/icons-material";
+import MenuIcon from "@mui/icons-material/Menu";
+import apiClient from "../config/axios";
+import { useNotification } from "../contexts/NotificationContext";
+
+import { useAuth } from "../contexts/AuthContext";
 
 const drawerWidth = 260;
+const collapsedWidth = 80;
 
 type Props = {
 	children: ReactNode;
 };
 
-export default function DashboardSidebar({ children }: Props) {
+const navItems = [
+	{ label: "Dashboard", icon: Dashboard, path: "/dashboard" },
+	{ label: "Users", icon: Dashboard, path: "/users" },
+	{ label: "Campaigns", icon: Description, path: "/campaigns" },
+	{ label: "Reports", icon: SummarizeOutlined, path: "/reports" },
+];
+
+export default function DashboardLayout({ children }: Props) {
+	const { user } = useAuth();
+	const location = useLocation();
+	const { showNotification } = useNotification();
+
+	const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+
+	const theme = useTheme();
+	const isMobile = useMediaQuery(theme.breakpoints.down("md"));
+	const menuOpen = Boolean(anchorEl);
+
+	const [open, setOpen] = useState(!isMobile);
+
+	const toggleDrawer = () => setOpen(prev => !prev);
+
+	const currentPage =
+		navItems.find(n => n.path === location.pathname)?.label || "Dashboard";
+
+	const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
+		setAnchorEl(event.currentTarget);
+	};
+
+	const handleMenuClose = () => {
+		setAnchorEl(null);
+	};
+	const handleLogout = async () => {
+		try {
+			await apiClient.post("/api/auth/logout");
+			showNotification("Logged out successfully", "success");
+			window.location.href = "/login";
+		} catch (err) {
+			console.error(err);
+		}
+	};
+
 	return (
-		<Box sx={{ display: "flex" }}>
-			{/* Sidebar */}
+		<Box sx={{ display: "flex", height: "100vh" }}>
+			{/* SIDEBAR */}
 			<Drawer
-				variant="permanent"
+				variant={isMobile ? "temporary" : "permanent"}
+				open={open}
+				onClose={toggleDrawer}
 				sx={{
-					width: drawerWidth,
+					width: open ? drawerWidth : collapsedWidth,
 					flexShrink: 0,
 					"& .MuiDrawer-paper": {
-						width: drawerWidth,
-						boxSizing: "border-box",
+						width: open ? drawerWidth : collapsedWidth,
+						transition: "width 0.3s",
+						overflowX: "hidden",
 					},
 				}}
 			>
 				<Box
 					sx={{
-						height: "100%",
 						display: "flex",
 						flexDirection: "column",
-						p: 2,
+						height: "100%",
+						p: 1,
 					}}
 				>
-					{/* Logo */}
-					<Typography variant="h6" fontWeight={600}>
-						CodeQuotient
-					</Typography>
+					{/* LOGO */}
+					<Box
+						sx={{
+							display: "grid",
+							gridTemplateColumns: "36px 1fr",
+							alignItems: "center",
+							minHeight: 64,
+							px: 1.5,
+							my: 1,
+							columnGap: 1.25,
+						}}
+					>
+						<Box
+							sx={{
+								width: 36,
+								height: 36,
+								display: "flex",
+								alignItems: "center",
+								justifyContent: "center",
+								borderRadius: 2,
+							}}
+						>
+							<img
+								src="/cq_logo.png"
+								alt="SM"
+								style={{ width: 34, height: 34 }}
+							/>
+						</Box>
 
-					{/* Navigation */}
-					<List sx={{ mt: 3, flexGrow: 1 }}>
-						<ListItemButton>
-							<ListItemIcon>
-								<Dashboard />
-							</ListItemIcon>
-							<ListItemText primary="Dashboard" />
-						</ListItemButton>
+						<Typography
+							variant="h5"
+							fontWeight={700}
+							sx={{
+								whiteSpace: "nowrap",
+								overflow: "hidden",
+								width: open ? "100%" : 0,
+								opacity: open ? 1 : 0,
+								transition:
+									"opacity 0.2s ease, width 0.3s ease",
+							}}
+						>
+							CodeQuotient
+						</Typography>
+					</Box>
 
-						<ListItemButton>
-							<ListItemIcon>
-								<Description />
-							</ListItemIcon>
-							<ListItemText primary="Interviews" />
-						</ListItemButton>
+					{/* NAVIGATION */}
+					<List sx={{ flexGrow: 1 }}>
+						{navItems.map(item => {
+							const Icon = item.icon;
 
-						<ListItemButton>
-							<ListItemIcon>
-								<VpnKey />
-							</ListItemIcon>
-							<ListItemText primary="API Tokens" />
-						</ListItemButton>
+							return (
+								<ListItemButton
+									key={item.path}
+									component={Link}
+									to={item.path}
+									selected={location.pathname === item.path}
+									onClick={() => {
+										if (isMobile) setOpen(false); // close drawer on mobile
+									}}
+									sx={{
+										minHeight: 48,
+										px: 1.5,
+										mb: 0.5,
+										borderRadius: 2,
+										display: "grid",
+										gridTemplateColumns: "36px 1fr",
+										alignItems: "center",
+										columnGap: 1.5,
+									}}
+								>
+									<ListItemIcon
+										sx={{
+											minWidth: 36,
+											width: 36,
+											justifyContent: "center",
+										}}
+									>
+										<Icon />
+									</ListItemIcon>
+
+									<ListItemText
+										primary={item.label}
+										sx={{
+											whiteSpace: "nowrap",
+											overflow: "hidden",
+											width: open ? "100%" : 0,
+											opacity: open ? 1 : 0,
+											transition:
+												"opacity 0.2s ease, width 0.3s ease",
+										}}
+									/>
+								</ListItemButton>
+							);
+						})}
 					</List>
 
 					<Divider />
 
-					{/* Profile */}
+					{/* USER PROFILE */}
 					<Box
 						sx={{
 							display: "flex",
 							alignItems: "center",
 							gap: 1,
-							mt: 2,
+							p: 1,
+							cursor: "pointer",
 						}}
+						onClick={handleMenuOpen}
 					>
-						<Avatar>AK</Avatar>
+						<Avatar>{user?.firstName?.[0]}</Avatar>
 
-						<Box sx={{ flexGrow: 1 }}>
-							<Typography fontSize={14} fontWeight={600}>
-								Anuj Katoch
-							</Typography>
+						{open && (
+							<>
+								<Box sx={{ flexGrow: 1 }}>
+									<Typography fontSize={14} fontWeight={600}>
+										{user?.firstName} {user?.secondName}
+									</Typography>
 
-							<Typography fontSize={12} color="text.secondary">
-								anuj.katoch@codequotient
-							</Typography>
-						</Box>
+									<Typography
+										fontSize={12}
+										color="text.secondary"
+									>
+										{user?.email}
+									</Typography>
+								</Box>
 
-						<IconButton size="small">
-							<MoreVert />
-						</IconButton>
+								<IconButton size="small">
+									<MoreVert />
+								</IconButton>
+							</>
+						)}
 					</Box>
 				</Box>
 			</Drawer>
 
-			{/* Page Content */}
-			<Box
-				component="main"
-				sx={{
-					flexGrow: 1,
-					p: 3,
+			{/* HEADER */}
+			<Box sx={{ flexGrow: 1 }}>
+				<Box
+					sx={{
+						height: { xs: 56, sm: 64 },
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "space-between",
+						borderBottom: "1px solid #eee",
+						px: 4,
+						py: 5,
+						gap: 0,
+					}}
+				>
+					<Box
+						sx={{
+							display: "flex",
+							alignItems: "center",
+							gap: 1,
+						}}
+					>
+						<IconButton
+							onClick={toggleDrawer}
+							sx={{
+								fontSize: { xs: 28, sm: 32, md: 36 },
+							}}
+						>
+							<MenuIcon
+								sx={{ fontSize: { xs: 28, sm: 32, md: 36 } }}
+							/>
+						</IconButton>
+
+						<Typography
+							sx={{
+								fontWeight: 600,
+								fontSize: {
+									xs: "18px",
+									sm: "20px",
+									md: "22px",
+									lg: "24px",
+								},
+							}}
+						>
+							{currentPage}
+						</Typography>
+					</Box>
+				</Box>
+				{/* CONTENT */}
+				<Box sx={{ p: 3 }}>{children}</Box>
+			</Box>
+			<Menu
+				anchorEl={anchorEl}
+				open={menuOpen}
+				onClose={handleMenuClose}
+				anchorOrigin={{
+					vertical: "top",
+					horizontal: "right",
+				}}
+				transformOrigin={{
+					vertical: "top",
+					horizontal: "right",
 				}}
 			>
-				{children}
-			</Box>
+				{/* <Box sx={{ px: 2, py: 1 }}>
+					<Typography fontWeight={600}>
+						{user?.firstName} {user?.secondName}
+					</Typography>
+					<Typography fontSize={13} color="text.secondary">
+						{user?.email}
+					</Typography>
+				</Box> */}
+
+				{/* <Divider /> */}
+
+				<MenuItem
+					onClick={() => {
+						handleMenuClose();
+						handleLogout();
+					}}
+				>
+					<Logout sx={{ mr: 1 }} />
+					Log out
+				</MenuItem>
+			</Menu>
 		</Box>
 	);
 }

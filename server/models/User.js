@@ -36,6 +36,10 @@ const userSchema = new mongoose.Schema(
 			required: true,
 			default: 1, // 1 for active
 		},
+		isSetPassword: {
+			type: Boolean,
+			default: false,
+		},
 		createdBy: {
 			type: mongoose.Schema.Types.ObjectId,
 			ref: "User",

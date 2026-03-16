@@ -23,11 +23,11 @@ const envSchema = z.object({
 
 	EMAIL_HOST: z.string().min(1),
 
-	EMAIL_PORT: z.coerce.number().int().positive().optional(),
+	EMAIL_PORT: z.coerce.number().int().positive().default(1025),
 
-	EMAIL_USER: z.string().nonempty(),
+	EMAIL_USER: z.string().default(""),
 
-	EMAIL_PASS: z.string().min(1),
+	EMAIL_PASS: z.string().default(""),
 
 	EMAIL_FROM: z.string().email(),
 });

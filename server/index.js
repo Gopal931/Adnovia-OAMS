@@ -3,8 +3,12 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import { APP_CONFIG } from "./config/env.js";
 import { connectToMongoDB } from "./config/mongo.js";
+import { getAgenda, initAgenda } from "./config/agenda.js";
+import { registerEmailJobs } from "./jobs/email.job.js";
+import { initEmailService } from "./services/emaiService.js";
 
 import authRoutes from "./routes/auth.js";
+import userRoutes from "./routes/user.js";
 
 const app = express();
 const PORT = APP_CONFIG.PORT || 5005;
@@ -20,6 +24,7 @@ app.use(cookieParser());
 
 // Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
 
 app.get("/", (_req, res) => {
 	res.send("Server is working for OMAS");
@@ -28,6 +33,11 @@ app.get("/", (_req, res) => {
 const startServer = async () => {
 	try {
 		await connectToMongoDB();
+		await initEmailService();
+		await initAgenda();
+		registerEmailJobs();
+		await getAgenda().start();
+
 		app.listen(PORT, () => {
 			console.log(`Server is running on port ${PORT}`);
 		});
@@ -36,5 +46,25 @@ const startServer = async () => {
 		process.exit(1);
 	}
 };
+
+const shutdown = async signal => {
+	try {
+		const agenda = getAgenda();
+		await agenda.drain({ timeout: 30000, closeConnection: false });
+		console.log(`Agenda drained after ${signal}`);
+	} catch (error) {
+		console.error(`Error during ${signal} shutdown:`, error.message);
+	} finally {
+		process.exit(0);
+	}
+};
+
+process.once("SIGINT", () => {
+	void shutdown("SIGINT");
+});
+
+process.once("SIGTERM", () => {
+	void shutdown("SIGTERM");
+});
 
 startServer();

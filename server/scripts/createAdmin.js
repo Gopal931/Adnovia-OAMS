@@ -25,6 +25,7 @@ const createAdmin = async () => {
 		mobile: "7894564859",
 		status: userStatus.Active,
 		role: rolesValues.Admin,
+		isSetPassword: true,
 	});
 
 	console.log("admin created successfully");

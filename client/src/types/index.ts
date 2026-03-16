@@ -8,6 +8,7 @@ export interface Session {
 	createdAt: string;
 	status: boolean;
 	isUnauthorized?: boolean;
+	isSetPassword?: boolean;
 }
 
 export interface AuthContextType {

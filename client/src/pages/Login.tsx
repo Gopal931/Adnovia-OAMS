@@ -67,7 +67,12 @@ export default function Login() {
 			showNotification("You've successfully logged in.", "success");
 		} catch (error) {
 			if (isAxiosError(error)) {
-				showNotification("Server error. Please try again.", "error");
+				const message =
+					error.response?.data?.message ||
+					error.response?.data?.error ||
+					error.message ||
+					"Login failed";
+				showNotification(message, "error");
 			} else {
 				showNotification(
 					"Something went wrong. Please try again.",

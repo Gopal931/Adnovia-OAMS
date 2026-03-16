@@ -33,7 +33,7 @@ export const loginUser = async (req, res) => {
 		const isMatch = checkIfPasswordIsValid(password, user.password);
 		if (!isMatch) {
 			return res.status(400).json({
-				error: "Invalid credentials",
+				message: "Invalid credentials",
 			});
 		}
 
@@ -89,6 +89,7 @@ export const updatePassword = async (req, res) => {
 		foundUser.isSetPassword = true;
 		foundUser.password = hashedNewPassword;
 		await foundUser.save();
+		req.user.isSetPassword = true;
 
 		return res.status(200).json({ message: "Password reset successful" });
 	} catch (error) {
@@ -132,6 +133,7 @@ export const sessionInfo = async (req, res) => {
 			role: user.role,
 			profileStatus: user.status,
 			isUnauthorized: isUnauthorized,
+			isSetPassword: user.isSetPassword,
 		});
 
 		if ("lastActiveTime" in user) {

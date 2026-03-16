@@ -45,11 +45,11 @@ const AuthenticatedRedirect = () => {
 			return;
 		}
 
-		let target = "/members";
-		if (!user.isProfileCompleted) {
-			target = "/profile-progress";
-		} else if (user.role === roleValues.CommunityMember) {
-			target = "/browse-members";
+		let target = "/login";
+		if (!user.isSetPassword) {
+			target = "/update-password";
+		} else if (user.role === roleValues.Admin) {
+			target = "/dashboard";
 		}
 
 		if (location.pathname === target) {

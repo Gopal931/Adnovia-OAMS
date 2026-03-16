@@ -65,10 +65,7 @@ export const checkIsAdmin = (req, res, next) => {
 				.json({ message: "Authentication required." });
 		}
 
-		if (
-			req.user.role !== rolesValues.Admin &&
-			req.user.role !== rolesValues.SuperAdmin
-		) {
+		if (req.user.role !== rolesValues.Admin) {
 			return res.status(403).json({
 				message: "Access denied. You are not Authorized.",
 			});
