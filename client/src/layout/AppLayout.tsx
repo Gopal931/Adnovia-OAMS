@@ -9,6 +9,7 @@ import { getAccess } from "./accessRules";
 import DashboardSidebar from "../layout/DashboardSidebar";
 import Dashboard from "../pages/Dashboard";
 import UpdatePassword from "../pages/updatePassword";
+import Users from "../pages/Users";
 
 function AppLayout() {
 	const { user, fetchUser, loading } = useAuth();
@@ -66,10 +67,7 @@ function AppLayout() {
 									element={<Dashboard />}
 								/>
 
-								<Route
-									path="/users"
-									element={<div>users</div>}
-								/>
+								<Route path="/users" element={<Users />} />
 
 								<Route
 									path="/campaigns"

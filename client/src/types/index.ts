@@ -21,3 +21,14 @@ export interface AuthContextType {
 	setUser: (user: Session) => void;
 	fetchUser: () => Promise<Session | null>;
 }
+
+export interface User {
+	_id: string;
+	email: string;
+	firstName: string;
+	lastName?: string;
+	role: number;
+	countryCode: string;
+	mobile: string;
+	status: number;
+}

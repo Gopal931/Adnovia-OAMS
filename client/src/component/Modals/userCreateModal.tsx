@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
 	Dialog,
 	DialogTitle,
@@ -17,25 +17,69 @@ import { useNotification } from "../../contexts/NotificationContext";
 import apiClient from "../../config/axios";
 import { roleValues } from "../../constants";
 import { isAxiosError } from "axios";
+import type { User } from "../../types";
 
 type Props = {
 	open: boolean;
 	onClose: () => void;
+	onSuccess?: () => void | Promise<void>;
+	userToEdit?: User | null;
 };
 
-const CreateUserModal = ({ open, onClose }: Props) => {
+type UserForm = {
+	firstName: string;
+	lastName: string;
+	email: string;
+	countryCode: string;
+	mobile: string;
+	role: number;
+};
+
+const defaultForm: UserForm = {
+	firstName: "",
+	lastName: "",
+	email: "",
+	countryCode: "+91",
+	mobile: "",
+	role: roleValues.Caller,
+};
+
+const CreateUserModal = ({
+	open,
+	onClose,
+	onSuccess,
+	userToEdit = null,
+}: Props) => {
 	const { showNotification } = useNotification();
-	const [form, setForm] = useState({
-		firstName: "",
-		lastName: "",
-		email: "",
-		countryCode: "+91",
-		mobile: "",
-		role: roleValues.Caller,
-	});
+	const [form, setForm] = useState<UserForm>(defaultForm);
 
 	const [phone, setPhone] = useState("");
 	const [errors, setErrors] = useState<Record<string, string>>({});
+	const isEditMode = Boolean(userToEdit?._id);
+
+	useEffect(() => {
+		if (!open) return;
+
+		if (userToEdit) {
+			setForm({
+				firstName: userToEdit.firstName ?? "",
+				lastName: userToEdit.lastName ?? "",
+				email: userToEdit.email ?? "",
+				countryCode: userToEdit.countryCode ?? "+91",
+				mobile: userToEdit.mobile ?? "",
+				role: userToEdit.role ?? roleValues.Caller,
+			});
+			setPhone(
+				`${(userToEdit.countryCode ?? "+91").replace("+", "")}${userToEdit.mobile ?? ""}`
+			);
+			setErrors({});
+			return;
+		}
+
+		setForm(defaultForm);
+		setPhone("");
+		setErrors({});
+	}, [open, userToEdit]);
 
 	const handleChange = (field: string, value: string | number) => {
 		setForm(prev => ({
@@ -94,17 +138,21 @@ const CreateUserModal = ({ open, onClose }: Props) => {
 		if (!validate()) return;
 
 		try {
-			await apiClient.post("/api/users/create-user", form);
-			setForm({
-				firstName: "",
-				lastName: "",
-				email: "",
-				countryCode: "+91",
-				mobile: "",
-				role: roleValues.Caller,
-			});
+			if (isEditMode && userToEdit?._id) {
+				await apiClient.put(`/api/users/update-user/${userToEdit._id}`, form);
+			} else {
+				await apiClient.post("/api/users/create-user", form);
+			}
+
+			setForm(defaultForm);
 			setPhone("");
-			showNotification("User created successfully", "success");
+			showNotification(
+				isEditMode
+					? "User updated successfully"
+					: "User created successfully",
+				"success"
+			);
+			await onSuccess?.();
 			onClose();
 		} catch (error) {
 			if (isAxiosError(error)) {
@@ -125,7 +173,7 @@ const CreateUserModal = ({ open, onClose }: Props) => {
 
 	return (
 		<Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-			<DialogTitle>Create User</DialogTitle>
+			<DialogTitle>{isEditMode ? "Edit User" : "Create User"}</DialogTitle>
 
 			<DialogContent>
 				<Stack spacing={2} mt={1}>
@@ -202,7 +250,7 @@ const CreateUserModal = ({ open, onClose }: Props) => {
 				<Button onClick={onClose}>Cancel</Button>
 
 				<Button variant="contained" onClick={handleSubmit}>
-					Create
+					{isEditMode ? "Update" : "Create"}
 				</Button>
 			</DialogActions>
 		</Dialog>

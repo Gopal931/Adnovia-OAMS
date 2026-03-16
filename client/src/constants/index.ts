@@ -2,3 +2,8 @@ export const roleValues = {
 	Admin: 1,
 	Caller: 2,
 } as const;
+
+export const rolesValuesNumToStr = {
+	1: "Admin",
+	2: "Caller",
+};
