@@ -117,7 +117,9 @@ export const sessionInfo = async (req, res) => {
 
 		let isUnauthorized = undefined;
 
-		if (user.role === rolesValues) {
+		const allowedRoles = Object.values(rolesValues);
+
+		if (!allowedRoles.includes(user.role)) {
 			isUnauthorized = true;
 		}
 

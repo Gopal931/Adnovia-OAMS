@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
+import { useNotification } from "../contexts/NotificationContext";
 
 import {
 	Box,
@@ -9,14 +10,10 @@ import {
 	TextField,
 	Button,
 	Typography,
-	Snackbar,
-	Alert,
 	IconButton,
 	InputAdornment,
 } from "@mui/material";
 
-import CheckCircleIcon from "@mui/icons-material/CheckCircle";
-import ErrorIcon from "@mui/icons-material/Error";
 import { Visibility, VisibilityOff } from "@mui/icons-material";
 import { isAxiosError } from "axios";
 import validator from "validator";
@@ -30,12 +27,7 @@ export default function Login() {
 	const [showPassword, setShowPassword] = useState(false);
 
 	const { login } = useAuth();
-
-	const [alert, setAlert] = useState({
-		open: false,
-		message: "",
-		severity: "success" as "success" | "error" | "warning" | "info",
-	});
+	const { showNotification } = useNotification();
 
 	const validateEmail = (email: string): boolean => {
 		const trimmedEmail = email.trim();
@@ -60,11 +52,7 @@ export default function Login() {
 		if (!validateEmail(email)) return;
 
 		if (!password) {
-			setAlert({
-				open: true,
-				message: "Password is required",
-				severity: "error",
-			});
+			showNotification("Password is required", "error");
 			return;
 		}
 
@@ -76,24 +64,15 @@ export default function Login() {
 
 			await login(email.trim().toLowerCase(), password);
 
-			setAlert({
-				open: true,
-				message: "You've successfully logged in.",
-				severity: "success",
-			});
+			showNotification("You've successfully logged in.", "success");
 		} catch (error) {
 			if (isAxiosError(error)) {
-				setAlert({
-					open: true,
-					message: "Server error. Please try again.",
-					severity: "error",
-				});
+				showNotification("Server error. Please try again.", "error");
 			} else {
-				setAlert({
-					open: true,
-					message: "Something went wrong. Please try again.",
-					severity: "error",
-				});
+				showNotification(
+					"Something went wrong. Please try again.",
+					"error"
+				);
 			}
 		} finally {
 			setLoading(false);
@@ -116,17 +95,16 @@ export default function Login() {
 			const loggedOut = localStorage.getItem("loggedOut");
 
 			if (loggedOut) {
-				setAlert({
-					open: true,
-					message: "Your session has expired. Please log in again.",
-					severity: "error",
-				});
+				showNotification(
+					"Your session has expired. Please log in again.",
+					"error"
+				);
 
 				localStorage.removeItem("loggedOut");
 				localStorage.removeItem("timeStamp");
 			}
 		}, 100);
-	}, []);
+	}, [showNotification]);
 
 	return (
 		<>
@@ -252,29 +230,6 @@ export default function Login() {
 					</Box>
 				</Paper>
 			</Box>
-
-			{/* Snackbar Alert */}
-
-			<Snackbar
-				open={alert.open}
-				autoHideDuration={4000}
-				onClose={() => setAlert({ ...alert, open: false })}
-				anchorOrigin={{ vertical: "top", horizontal: "right" }}
-			>
-				<Alert
-					icon={
-						alert.severity === "success" ? (
-							<CheckCircleIcon />
-						) : (
-							<ErrorIcon />
-						)
-					}
-					severity={alert.severity}
-					variant="filled"
-				>
-					{alert.message}
-				</Alert>
-			</Snackbar>
 		</>
 	);
 }

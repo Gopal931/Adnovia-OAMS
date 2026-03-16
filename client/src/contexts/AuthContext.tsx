@@ -9,7 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { apiClient } from "../config/axios";
 import type { AuthContextType, Session } from "../types";
-import { Alert, AlertTitle } from "@mui/material";
+import { useNotification } from "./NotificationContext";
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -31,6 +31,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 	const [user, setUser] = useState<Session | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [isUpdatingUser, setIsUpdatingUser] = useState(false);
+	const { showNotification } = useNotification();
 
 	const fetchUser = useCallback(
 		async (isUpdate = false): Promise<Session | null> => {
@@ -44,10 +45,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
 				// Set flag to indicate user has had a session
 				localStorage.setItem("hadSession", "true");
 				if (response.data.isUnauthorized) {
-					<Alert severity="error">
-						<AlertTitle>Access Denied</AlertTitle>
-						You are not authorized to access this resource.
-					</Alert>;
+					setUser(null);
+					showNotification(
+						"You are not authorized to access this resource.",
+						"error"
+					);
 				}
 				return response.data;
 			} catch (error) {
@@ -61,7 +63,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 				}
 			}
 		},
-		[]
+		[showNotification]
 	);
 
 	useEffect(() => {
