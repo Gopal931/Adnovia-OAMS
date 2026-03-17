@@ -35,6 +35,7 @@ type CampaignForm = {
 	campaignType: string;
 	campaignStatus: string;
 	assignedToCaller: string[];
+	dateOfCertification: string;
 };
 
 const defaultForm: CampaignForm = {
@@ -43,6 +44,7 @@ const defaultForm: CampaignForm = {
 	campaignType: "",
 	campaignStatus: campaignStatusValues.Active,
 	assignedToCaller: [],
+	dateOfCertification: "",
 };
 
 const getCallerId = (caller: string | CampaignAssignedCaller) =>
@@ -67,6 +69,9 @@ function CreateCampaignModal({
 	const [callers, setCallers] = useState<User[]>([]);
 	const [loadingCallers, setLoadingCallers] = useState(false);
 	const [errors, setErrors] = useState<Record<string, string>>({});
+	const [callerSearchTerm, setCallerSearchTerm] = useState("");
+	const [debouncedCallerSearchTerm, setDebouncedCallerSearchTerm] =
+		useState("");
 
 	const isEditMode = Boolean(campaignToEdit?._id);
 
@@ -87,14 +92,57 @@ function CreateCampaignModal({
 				assignedToCaller: (campaignToEdit.assignedToCaller ?? []).map(
 					getCallerId
 				),
+				dateOfCertification:
+					campaignToEdit.bootcampCampaignMetaData?.dateOfCertification?.slice(
+						0,
+						10
+					) ?? "",
+			});
+			setCallers(prev => {
+				const assignedCallers = (campaignToEdit.assignedToCaller ?? [])
+					.filter(
+						(caller): caller is CampaignAssignedCaller =>
+							typeof caller !== "string"
+					)
+					.map(caller => ({
+						_id: caller._id,
+						firstName: caller.firstName ?? "",
+						lastName: caller.lastName ?? "",
+						email: caller.email ?? "",
+						role: roleValues.Caller,
+						countryCode: "",
+						mobile: "",
+						status: 1,
+					}));
+
+				return [...prev, ...assignedCallers].filter(
+					(caller, index, array) =>
+						array.findIndex(item => item._id === caller._id) ===
+						index
+				);
 			});
 			setErrors({});
 			return;
 		}
 
 		setForm(defaultForm);
+		setCallers([]);
+		setCallerSearchTerm("");
+		setDebouncedCallerSearchTerm("");
 		setErrors({});
 	}, [campaignToEdit, open]);
+
+	useEffect(() => {
+		if (!open) {
+			return;
+		}
+
+		const timeoutId = window.setTimeout(() => {
+			setDebouncedCallerSearchTerm(callerSearchTerm.trim());
+		}, 300);
+
+		return () => window.clearTimeout(timeoutId);
+	}, [callerSearchTerm, open]);
 
 	useEffect(() => {
 		if (!open) {
@@ -108,17 +156,27 @@ function CreateCampaignModal({
 				const res = await apiClient.get("/api/users/get-users", {
 					params: {
 						page: 1,
-						limit: 500,
+						limit: 50,
+						search: debouncedCallerSearchTerm,
 					},
 				});
 
 				const users: User[] = res.data.data ?? [];
-				setCallers(
-					users.filter(
-						user =>
-							user.role === roleValues.Caller && user.status === 1
-					)
+				const activeCallers = users.filter(
+					user => user.role === roleValues.Caller && user.status === 1
 				);
+
+				setCallers(prev => {
+					const selectedCallers = prev.filter(caller =>
+						form.assignedToCaller.includes(caller._id)
+					);
+
+					return [...selectedCallers, ...activeCallers].filter(
+						(caller, index, array) =>
+							array.findIndex(item => item._id === caller._id) ===
+							index
+					);
+				});
 			} catch (error) {
 				const message = isAxiosError(error)
 					? error.response?.data?.message ||
@@ -133,7 +191,12 @@ function CreateCampaignModal({
 		};
 
 		fetchCallers();
-	}, [open, showNotification]);
+	}, [
+		debouncedCallerSearchTerm,
+		form.assignedToCaller,
+		open,
+		showNotification,
+	]);
 
 	const handleChange = (
 		field: keyof CampaignForm,
@@ -165,6 +228,14 @@ function CreateCampaignModal({
 			newErrors.campaignStatus = "Campaign status is required";
 		}
 
+		if (
+			form.campaignType === campaignTypeValues.Bootcamp &&
+			!form.dateOfCertification
+		) {
+			newErrors.dateOfCertification =
+				"Date of certification is required for bootcamp";
+		}
+
 		setErrors(newErrors);
 		return Object.keys(newErrors).length === 0;
 	};
@@ -175,13 +246,27 @@ function CreateCampaignModal({
 		}
 
 		try {
+			const payload = {
+				campaignName: form.campaignName,
+				campaignDescription: form.campaignDescription,
+				campaignType: form.campaignType,
+				campaignStatus: form.campaignStatus,
+				assignedToCaller: form.assignedToCaller,
+				bootcampCampaignMetaData:
+					form.campaignType === campaignTypeValues.Bootcamp
+						? {
+								dateOfCertification: form.dateOfCertification,
+							}
+						: undefined,
+			};
+
 			if (isEditMode && campaignToEdit?._id) {
 				await apiClient.put(
 					`/api/campaigns/update-campaign/${campaignToEdit._id}`,
-					form
+					payload
 				);
 			} else {
-				await apiClient.post("/api/campaigns/create-campaign", form);
+				await apiClient.post("/api/campaigns/create-campaign", payload);
 			}
 
 			setForm(defaultForm);
@@ -232,13 +317,13 @@ function CreateCampaignModal({
 					/>
 
 					<TextField
-						label="Description"
+						label="Description (Optional)"
 						fullWidth
 						multiline
 						minRows={3}
 						value={form.campaignDescription}
 						error={!!errors.campaignDescription}
-						helperText={errors.campaignDescription || "Optional"}
+						helperText={errors.campaignDescription}
 						onChange={event =>
 							handleChange(
 								"campaignDescription",
@@ -285,15 +370,44 @@ function CreateCampaignModal({
 						))}
 					</TextField>
 
+					{form.campaignType === campaignTypeValues.Bootcamp && (
+						<TextField
+							label="Date Of Certificate Distribution"
+							type="date"
+							fullWidth
+							required
+							value={form.dateOfCertification}
+							error={!!errors.dateOfCertification}
+							helperText={errors.dateOfCertification}
+							onChange={event =>
+								handleChange(
+									"dateOfCertification",
+									event.target.value
+								)
+							}
+							slotProps={{
+								inputLabel: {
+									shrink: true,
+								},
+							}}
+						/>
+					)}
+
 					<Autocomplete
 						multiple
 						options={callers}
 						loading={loadingCallers}
 						disableCloseOnSelect
 						filterSelectedOptions
+						inputValue={callerSearchTerm}
 						value={callers.filter(caller =>
 							form.assignedToCaller.includes(caller._id)
 						)}
+						onInputChange={(_, value, reason) => {
+							if (reason === "input" || reason === "clear") {
+								setCallerSearchTerm(value);
+							}
+						}}
 						onChange={(_, selectedCallers) =>
 							handleChange(
 								"assignedToCaller",
@@ -304,25 +418,7 @@ function CreateCampaignModal({
 						isOptionEqualToValue={(option, value) =>
 							option._id === value._id
 						}
-						filterOptions={(options, state) => {
-							const query = state.inputValue.trim().toLowerCase();
-
-							if (!query) {
-								return options;
-							}
-
-							return options.filter(option => {
-								const label =
-									getCallerLabel(option).toLowerCase();
-								const email = (
-									option.email ?? ""
-								).toLowerCase();
-								return (
-									label.includes(query) ||
-									email.includes(query)
-								);
-							});
-						}}
+						filterOptions={options => options}
 						renderInput={params => (
 							<TextField
 								{...params}

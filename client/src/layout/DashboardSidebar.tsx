@@ -188,7 +188,12 @@ export default function DashboardLayout({ children }: Props) {
 											justifyContent: "center",
 										}}
 									>
-										<Icon />
+										<Icon
+											sx={{
+												height: "20px",
+												width: "20px",
+											}}
+										/>
 									</ListItemIcon>
 
 									<ListItemText
@@ -262,26 +267,24 @@ export default function DashboardLayout({ children }: Props) {
 						alignItems: "center",
 						justifyContent: "space-between",
 						borderBottom: "1px solid #eee",
-						px: 4,
+						px: 2,
 						py: 5,
-						gap: 0,
 					}}
 				>
 					<Box
 						sx={{
 							display: "flex",
 							alignItems: "center",
-							gap: 1,
 						}}
 					>
 						<IconButton
 							onClick={toggleDrawer}
 							sx={{
-								fontSize: { xs: 28, sm: 32, md: 36 },
+								fontSize: { xs: 20, sm: 24, md: 28 },
 							}}
 						>
 							<MenuIcon
-								sx={{ fontSize: { xs: 28, sm: 32, md: 36 } }}
+								sx={{ fontSize: { xs: 20, sm: 24, md: 28 } }}
 							/>
 						</IconButton>
 

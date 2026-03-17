@@ -40,6 +40,10 @@ export interface CampaignAssignedCaller {
 	email?: string;
 }
 
+export interface BootcampCampaignMetaData {
+	dateOfCertification?: string;
+}
+
 export interface Campaign {
 	_id: string;
 	campaignName: string;
@@ -48,6 +52,7 @@ export interface Campaign {
 	campaignStatus: string;
 	assignedToCaller: Array<string | CampaignAssignedCaller>;
 	leadCount: number;
+	bootcampCampaignMetaData?: BootcampCampaignMetaData;
 	createdAt: string;
 	updatedAt?: string;
 }

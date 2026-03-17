@@ -15,6 +15,7 @@ const validateCampaignPayload = ({
 	campaignStatus,
 	assignedToCaller,
 	leadCount,
+	bootcampCampaignMetaData,
 }) => {
 	if (!campaignName || !campaignType || !campaignStatus) {
 		return "campaignName, campaignType, and campaignStatus are required";
@@ -37,6 +38,20 @@ const validateCampaignPayload = ({
 		(!Number.isFinite(Number(leadCount)) || Number(leadCount) < 0)
 	) {
 		return "leadCount must be a non-negative number";
+	}
+
+	if (campaignType === "Bootcamp") {
+		if (!bootcampCampaignMetaData?.dateOfCertification) {
+			return "dateOfCertification is required for bootcamp campaign";
+		}
+
+		if (
+			Number.isNaN(
+				new Date(bootcampCampaignMetaData.dateOfCertification).getTime()
+			)
+		) {
+			return "Invalid dateOfCertification";
+		}
 	}
 
 	return null;
@@ -75,9 +90,11 @@ const buildCampaignPayload = (body, createdBy) => ({
 	campaignType: body.campaignType.trim(),
 	campaignStatus: body.campaignStatus.trim(),
 	assignedToCaller: body.assignedToCaller ?? [],
-	leadCount:
-		body.leadCount !== undefined ? Number(body.leadCount) : 0,
-	bootcampCampaignMetaData: body.bootcampCampaignMetaData,
+	leadCount: body.leadCount !== undefined ? Number(body.leadCount) : 0,
+	bootcampCampaignMetaData:
+		body.campaignType?.trim() === "Bootcamp"
+			? body.bootcampCampaignMetaData
+			: undefined,
 	addmisionCampignMetaData: body.addmisionCampignMetaData,
 	metaData: body.metaData,
 	...(createdBy ? { createdBy } : {}),

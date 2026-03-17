@@ -62,6 +62,11 @@ const getAssignedCallerCount = (campaign: Campaign) =>
 		? campaign.assignedToCaller.length
 		: 0;
 
+const getCertificationDate = (campaign: Campaign) =>
+	campaign.campaignType === "Bootcamp"
+		? formatDate(campaign.bootcampCampaignMetaData?.dateOfCertification)
+		: "-";
+
 function CampaignsPage() {
 	const { showNotification } = useNotification();
 
@@ -230,6 +235,13 @@ function CampaignsPage() {
 			valueGetter: (_, row) => row.leadCount ?? 0,
 		},
 		{
+			field: "dateOfCertification",
+			headerName: "Certificate Date",
+			flex: 0.9,
+			minWidth: 160,
+			valueGetter: (_, row) => getCertificationDate(row),
+		},
+		{
 			field: "campaignStatus",
 			headerName: "Status",
 			flex: 0.8,
@@ -344,7 +356,7 @@ function CampaignsPage() {
 					}}
 				>
 					{selectedCampaign?.campaignStatus === "Active"
-						? "Inavtive"
+						? "Inactive"
 						: "Active"}
 				</MenuItem>
 			</Menu>
