@@ -139,7 +139,10 @@ const CreateUserModal = ({
 
 		try {
 			if (isEditMode && userToEdit?._id) {
-				await apiClient.put(`/api/users/update-user/${userToEdit._id}`, form);
+				await apiClient.put(
+					`/api/users/update-user/${userToEdit._id}`,
+					form
+				);
 			} else {
 				await apiClient.post("/api/users/create-user", form);
 			}
@@ -160,7 +163,7 @@ const CreateUserModal = ({
 					error.response?.data?.message ||
 					error.response?.data?.error ||
 					error.message ||
-					"Login failed";
+					"failed";
 				showNotification(message, "error");
 			} else {
 				showNotification(
@@ -173,7 +176,9 @@ const CreateUserModal = ({
 
 	return (
 		<Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-			<DialogTitle>{isEditMode ? "Edit User" : "Create User"}</DialogTitle>
+			<DialogTitle>
+				{isEditMode ? "Edit User" : "Create User"}
+			</DialogTitle>
 
 			<DialogContent>
 				<Stack spacing={2} mt={1}>
@@ -210,9 +215,11 @@ const CreateUserModal = ({
 					<div>
 						<PhoneInput
 							country={"in"}
+							disableDropdown={true}
+							countryCodeEditable={false}
 							value={phone}
 							onChange={handlePhoneChange}
-							enableSearch
+							enableSearch={false}
 							inputStyle={{
 								width: "100%",
 								height: "56px",

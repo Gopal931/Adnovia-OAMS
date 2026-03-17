@@ -32,3 +32,22 @@ export interface User {
 	mobile: string;
 	status: number;
 }
+
+export interface CampaignAssignedCaller {
+	_id: string;
+	firstName?: string;
+	lastName?: string;
+	email?: string;
+}
+
+export interface Campaign {
+	_id: string;
+	campaignName: string;
+	campaignDescription?: string;
+	campaignType: string;
+	campaignStatus: string;
+	assignedToCaller: Array<string | CampaignAssignedCaller>;
+	leadCount: number;
+	createdAt: string;
+	updatedAt?: string;
+}

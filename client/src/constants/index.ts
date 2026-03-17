@@ -7,3 +7,13 @@ export const rolesValuesNumToStr = {
 	1: "Admin",
 	2: "Caller",
 };
+
+export const campaignTypeValues = {
+	Bootcamp: "Bootcamp",
+	Admission: "Admission",
+} as const;
+
+export const campaignStatusValues = {
+	Active: "Active",
+	Inactive: "Inactive",
+} as const;

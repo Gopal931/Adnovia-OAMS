@@ -8,7 +8,7 @@ const campaignSchema = new mongoose.Schema(
 		},
 		campaignDescription: {
 			type: String,
-			required: true,
+			default: "",
 		},
 		campaignType: {
 			type: String,
@@ -28,6 +28,11 @@ const campaignSchema = new mongoose.Schema(
 				ref: "User",
 			},
 		],
+		leadCount: {
+			type: Number,
+			default: 0,
+			min: 0,
+		},
 		bootcampCampaignMetaData: {
 			dateOfCertification: Date,
 		},

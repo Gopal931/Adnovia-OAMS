@@ -10,6 +10,7 @@ import DashboardSidebar from "../layout/DashboardSidebar";
 import Dashboard from "../pages/Dashboard";
 import UpdatePassword from "../pages/updatePassword";
 import Users from "../pages/Users";
+import CampaignPage from "../pages/Campaigns";
 
 function AppLayout() {
 	const { user, fetchUser, loading } = useAuth();
@@ -71,7 +72,7 @@ function AppLayout() {
 
 								<Route
 									path="/campaigns"
-									element={<div>camp</div>}
+									element={<CampaignPage />}
 								/>
 
 								<Route

@@ -146,7 +146,7 @@ const Index = () => {
 						color="text.secondary"
 						// sx={{ mb: 3 }}
 					>
-						Welcome back! Here's your dashboard overview.
+						Welcome back! Here&apos;s your dashboard overview.
 					</Typography>
 					<Button
 						variant="contained"
@@ -173,6 +173,8 @@ const Index = () => {
 					<StatCard
 						title="Active Campaigns"
 						value="4"
+						trend="+10 this week"
+						trendUp
 						icon={PhoneIcon}
 					/>
 				</Grid>
@@ -192,6 +194,34 @@ const Index = () => {
 						icon={HowToRegIcon}
 						trend="+8 today"
 						trendUp
+					/>
+				</Grid>
+			</Grid>
+
+			{/* Quick Stats */}
+			<Grid container spacing={2} sx={{ mb: 3 }}>
+				<Grid size={{ xs: 12, md: 4 }}>
+					<StatCard
+						title="Hot Leads"
+						value="42"
+						icon={TrendingUpIcon}
+						borderColor="hsl(0, 84%, 60%)"
+					/>
+				</Grid>
+				<Grid size={{ xs: 12, md: 4 }}>
+					<StatCard
+						title="Warm Leads"
+						value="87"
+						icon={CalendarTodayIcon}
+						borderColor="hsl(38, 92%, 50%)"
+					/>
+				</Grid>
+				<Grid size={{ xs: 12, md: 4 }}>
+					<StatCard
+						title="Cold Leads"
+						value="156"
+						icon={PeopleIcon}
+						borderColor="hsl(199, 89%, 48%)"
 					/>
 				</Grid>
 			</Grid>
@@ -385,33 +415,6 @@ const Index = () => {
 				</Grid>
 			</Grid>
 
-			{/* Quick Stats */}
-			<Grid container spacing={2}>
-				<Grid size={{ xs: 12, md: 4 }}>
-					<StatCard
-						title="Hot Leads"
-						value="42"
-						icon={TrendingUpIcon}
-						borderColor="hsl(0, 84%, 60%)"
-					/>
-				</Grid>
-				<Grid size={{ xs: 12, md: 4 }}>
-					<StatCard
-						title="Warm Leads"
-						value="87"
-						icon={CalendarTodayIcon}
-						borderColor="hsl(38, 92%, 50%)"
-					/>
-				</Grid>
-				<Grid size={{ xs: 12, md: 4 }}>
-					<StatCard
-						title="Cold Leads"
-						value="156"
-						icon={PeopleIcon}
-						borderColor="hsl(199, 89%, 48%)"
-					/>
-				</Grid>
-			</Grid>
 			<CreateUserModal
 				open={openCreateUser}
 				onClose={handleCloseCreateUser}

@@ -20,11 +20,12 @@ import {
 } from "@mui/material";
 
 import {
-	Dashboard,
-	Description,
-	SummarizeOutlined,
+	DashboardOutlined,
 	MoreVert,
+	PeopleAltOutlined,
 	Logout,
+	DescriptionOutlined,
+	CampaignOutlined,
 } from "@mui/icons-material";
 import MenuIcon from "@mui/icons-material/Menu";
 import apiClient from "../config/axios";
@@ -40,10 +41,10 @@ type Props = {
 };
 
 const navItems = [
-	{ label: "Dashboard", icon: Dashboard, path: "/dashboard" },
-	{ label: "Users", icon: Dashboard, path: "/users" },
-	{ label: "Campaigns", icon: Description, path: "/campaigns" },
-	{ label: "Reports", icon: SummarizeOutlined, path: "/reports" },
+	{ label: "Dashboard", icon: DashboardOutlined, path: "/dashboard" },
+	{ label: "Users", icon: PeopleAltOutlined, path: "/users" },
+	{ label: "Campaigns", icon: CampaignOutlined, path: "/campaigns" },
+	{ label: "Reports", icon: DescriptionOutlined, path: "/reports" },
 ];
 
 export default function DashboardLayout({ children }: Props) {
@@ -126,13 +127,17 @@ export default function DashboardLayout({ children }: Props) {
 								alignItems: "center",
 								justifyContent: "center",
 								borderRadius: 2,
+								cursor: "pointer",
+								transition: "background-color 0.2s",
 							}}
 						>
-							<img
-								src="/cq_logo.png"
-								alt="SM"
-								style={{ width: 34, height: 34 }}
-							/>
+							<Link to="/">
+								<img
+									src="/cq_logo.png"
+									alt="SM"
+									style={{ width: 34, height: 34 }}
+								/>
+							</Link>
 						</Box>
 
 						<Typography
@@ -242,7 +247,14 @@ export default function DashboardLayout({ children }: Props) {
 			</Drawer>
 
 			{/* HEADER */}
-			<Box sx={{ flexGrow: 1 }}>
+			<Box
+				sx={{
+					flexGrow: 1,
+					maxHeight: "100vh",
+					maxWidth: "100vw",
+					overflow: "auto",
+				}}
+			>
 				<Box
 					sx={{
 						height: { xs: 56, sm: 64 },
