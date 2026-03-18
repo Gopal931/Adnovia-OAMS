@@ -11,6 +11,8 @@ import {
 	Snackbar,
 	Alert,
 	CircularProgress,
+	IconButton,
+	InputAdornment,
 } from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import CancelIcon from "@mui/icons-material/Cancel";
@@ -19,13 +21,19 @@ import { apiClient } from "../config/axios";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { isAxiosError } from "axios";
+import { Visibility, VisibilityOff } from "@mui/icons-material";
+import { useNotification } from "../contexts/NotificationContext";
 
 const UpdatePassword: React.FC = () => {
 	const { user, fetchUser } = useAuth();
 	const navigate = useNavigate();
+	const { showNotification } = useNotification();
 
 	const [password, setPassword] = useState<string>("");
+	const [confirmPassword, setConfirmPassword] = useState<string>("");
 	const [loading, setLoading] = useState<boolean>(false);
+	const [showPassword, setShowPassword] = useState(false);
+	const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
 	const [snack, setSnack] = useState({
 		open: false,
@@ -48,11 +56,15 @@ const UpdatePassword: React.FC = () => {
 		e.preventDefault();
 
 		if (!allValid) {
-			setSnack({
-				open: true,
-				message: "Password does not meet all requirements",
-				severity: "error",
-			});
+			showNotification(
+				"Password does not meet all requirements",
+				"error"
+			);
+			return;
+		}
+
+		if (password !== confirmPassword) {
+			showNotification("Passwords do not match", "error");
 			return;
 		}
 
@@ -65,11 +77,10 @@ const UpdatePassword: React.FC = () => {
 				{ withCredentials: true }
 			);
 
-			setSnack({
-				open: true,
-				message: res.data.message || "Password reset successful!",
-				severity: "success",
-			});
+			showNotification(
+				res.data.message || "Password reset successful!",
+				"success"
+			);
 
 			const refreshedUser = await fetchUser();
 
@@ -91,11 +102,7 @@ const UpdatePassword: React.FC = () => {
 				msg += `: ${error.message}`;
 			}
 
-			setSnack({
-				open: true,
-				message: msg,
-				severity: "error",
-			});
+			showNotification(msg, "error");
 		} finally {
 			setLoading(false);
 		}
@@ -149,11 +156,71 @@ const UpdatePassword: React.FC = () => {
 					<Stack spacing={2} mt={2}>
 						<TextField
 							label="Set a New Password"
-							type="password"
+							type={showPassword ? "text" : "password"}
 							fullWidth
 							value={password}
 							onChange={e => setPassword(e.target.value)}
 							disabled={loading}
+							InputProps={{
+								endAdornment: password && (
+									<InputAdornment position="end">
+										<IconButton
+											onClick={() =>
+												setShowPassword(prev => !prev)
+											}
+											edge="end"
+											size="small"
+										>
+											{showPassword ? (
+												<VisibilityOff fontSize="small" />
+											) : (
+												<Visibility fontSize="small" />
+											)}
+										</IconButton>
+									</InputAdornment>
+								),
+							}}
+							sx={{
+								"& .MuiInputBase-root": {
+									height: 40, // reduce overall height
+								},
+								"& .MuiInputBase-input": {
+									padding: "10px 10px", // reduce inner padding
+								},
+								"& .MuiInputLabel-root": {
+									top: "-5px",
+								},
+							}}
+						/>
+
+						<TextField
+							label="Confirm New Password"
+							type={showConfirmPassword ? "text" : "password"}
+							fullWidth
+							value={confirmPassword}
+							onChange={e => setConfirmPassword(e.target.value)}
+							disabled={loading}
+							InputProps={{
+								endAdornment: confirmPassword && (
+									<InputAdornment position="end">
+										<IconButton
+											onClick={() =>
+												setShowConfirmPassword(
+													prev => !prev
+												)
+											}
+											edge="end"
+											size="small"
+										>
+											{showConfirmPassword ? (
+												<VisibilityOff fontSize="small" />
+											) : (
+												<Visibility fontSize="small" />
+											)}
+										</IconButton>
+									</InputAdornment>
+								),
+							}}
 							sx={{
 								"& .MuiInputBase-root": {
 									height: 40, // reduce overall height
