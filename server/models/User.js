@@ -40,6 +40,12 @@ const userSchema = new mongoose.Schema(
 			type: Boolean,
 			default: false,
 		},
+		resetPasswordToken: {
+			type: String,
+		},
+		resetPasswordExpires: {
+			type: Date,
+		},
 		createdBy: {
 			type: mongoose.Schema.Types.ObjectId,
 			ref: "User",
