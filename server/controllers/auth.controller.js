@@ -10,7 +10,7 @@ import crypto from "crypto";
 import { userStatus } from "../constants/index.js";
 import { sendEmail } from "../services/emaiService.js";
 import { resetPasswordTemplate } from "../utils/emailTemplates.js";
-import { verifyRecaptcha } from "../utils/verifyHCaptcha.js";
+import { verifyRecaptcha } from "../utils/verifyReCaptcha.js";
 
 export const generateAccessToken = async user => {
 	const payloadData = {
