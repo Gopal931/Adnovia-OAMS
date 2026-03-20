@@ -159,7 +159,7 @@ export const forgotPassword = async (req, res) => {
 		}
 		if (!captchaToken) {
 			return res.status(400).json({
-				message: "Captcha verification failed",
+				message: "Captcha Token Not Found",
 			});
 		}
 		const isCaptchaValid = await verifyRecaptcha(captchaToken);
@@ -192,7 +192,7 @@ export const forgotPassword = async (req, res) => {
 		await sendEmail({
 			to: email,
 			subject: "Reset Your Password",
-			html: resetPasswordTemplate(user.firstName, resetLink),
+			html: await resetPasswordTemplate(user.firstName, resetLink),
 		});
 
 		res.status(200).json({
@@ -208,8 +208,6 @@ export const resetPassword = async (req, res) => {
 	try {
 		const { token } = req.params;
 		const { password } = req.body;
-		console.log(req.body);
-		console.log(req.params);
 
 		if (!token || !password) {
 			return res.status(400).json({ message: "Invalid request" });
@@ -236,8 +234,7 @@ export const resetPassword = async (req, res) => {
 
 		user.password = generateEncPassword(password);
 
-		user.resetPasswordToken = undefined;
-		user.resetPasswordExpires = undefined;
+		user.resetPasswordExpires = new Date(0);
 
 		await user.save();
 
@@ -249,5 +246,40 @@ export const resetPassword = async (req, res) => {
 		return res.status(500).json({
 			message: "Failed to reset password",
 		});
+	}
+};
+
+export const validateResetToken = async (req, res) => {
+	try {
+		const { token } = req.params;
+
+		if (!token) {
+			return res.status(400).json({ message: "Token is required" });
+		}
+
+		const user = await User.findOne({ resetPasswordToken: token });
+
+		if (!user) {
+			return res.status(400).json({
+				message: "Reset link is invalid",
+			});
+		}
+
+		if (user.resetPasswordExpires.getTime() === 0) {
+			return res.status(400).json({
+				message: "This reset link has already been used",
+			});
+		}
+
+		if (user.resetPasswordExpires < Date.now()) {
+			return res.status(400).json({
+				message: "Reset link has expired",
+			});
+		}
+
+		return res.status(200).json({ message: "Token is valid" });
+	} catch (error) {
+		console.error("Validate reset token error:", error);
+		return res.status(500).json({ message: "Failed to validate token" });
 	}
 };

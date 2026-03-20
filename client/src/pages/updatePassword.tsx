@@ -51,6 +51,7 @@ const UpdatePassword: React.FC = () => {
 	};
 
 	const allValid = Object.values(validations).every(Boolean);
+	const canSubmit = allValid && confirmPassword.length > 0;
 
 	const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
@@ -117,10 +118,17 @@ const UpdatePassword: React.FC = () => {
 			bgcolor="#f5f5f5"
 		>
 			<Paper
-				elevation={4}
+				elevation={3}
+				style={{
+					display: "flex",
+					flexDirection: "column",
+					justifyContent: "center",
+				}}
 				sx={{
-					p: 4,
-					width: { xs: "90%", sm: 300, md: 360 },
+					p: 6,
+					width: { xs: "90%", sm: 400, md: 450 },
+					height: { xs: "80%", sm: 450, md: 550 },
+					borderRadius: 2,
 				}}
 			>
 				<Stack alignItems="center" mb={2}>
@@ -180,17 +188,7 @@ const UpdatePassword: React.FC = () => {
 									</InputAdornment>
 								),
 							}}
-							sx={{
-								"& .MuiInputBase-root": {
-									height: 40, // reduce overall height
-								},
-								"& .MuiInputBase-input": {
-									padding: "10px 10px", // reduce inner padding
-								},
-								"& .MuiInputLabel-root": {
-									top: "-5px",
-								},
-							}}
+							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<TextField
@@ -221,17 +219,7 @@ const UpdatePassword: React.FC = () => {
 									</InputAdornment>
 								),
 							}}
-							sx={{
-								"& .MuiInputBase-root": {
-									height: 40, // reduce overall height
-								},
-								"& .MuiInputBase-input": {
-									padding: "10px 10px", // reduce inner padding
-								},
-								"& .MuiInputLabel-root": {
-									top: "-5px",
-								},
-							}}
+							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<Typography variant="body2" mt={1}>
@@ -303,7 +291,7 @@ const UpdatePassword: React.FC = () => {
 							type="submit"
 							variant="contained"
 							fullWidth
-							disabled={!allValid || loading}
+							disabled={!canSubmit || loading}
 							startIcon={
 								loading ? (
 									<CircularProgress size={18} />

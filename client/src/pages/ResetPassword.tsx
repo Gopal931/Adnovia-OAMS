@@ -11,6 +11,7 @@ import {
 	CircularProgress,
 	IconButton,
 	InputAdornment,
+	Alert,
 } from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import CancelIcon from "@mui/icons-material/Cancel";
@@ -20,6 +21,9 @@ import { apiClient } from "../config/axios";
 import { useNavigate, useParams } from "react-router-dom";
 import { isAxiosError } from "axios";
 import { useNotification } from "../contexts/NotificationContext";
+import { useEffect } from "react";
+
+type TokenStatus = "validating" | "valid" | "used" | "expired" | "invalid";
 
 const ResetPassword: React.FC = () => {
 	const { token } = useParams();
@@ -31,6 +35,8 @@ const ResetPassword: React.FC = () => {
 	const [loading, setLoading] = useState<boolean>(false);
 	const [showPassword, setShowPassword] = useState(false);
 	const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+	const [tokenStatus, setTokenStatus] = useState<TokenStatus>("validating");
+	const [tokenError, setTokenError] = useState<string>("");
 
 	const validations = {
 		length: password.length >= 8,
@@ -42,6 +48,45 @@ const ResetPassword: React.FC = () => {
 	};
 
 	const allValid = Object.values(validations).every(Boolean);
+	const canSubmit = allValid && confirmPassword.length > 0;
+
+	useEffect(() => {
+		const validateToken = async () => {
+			try {
+				await apiClient.get(`/api/auth/validate-reset-token/${token}`);
+				setTokenStatus("valid");
+			} catch (error: unknown) {
+				if (isAxiosError(error)) {
+					const msg: string =
+						error.response?.data?.message?.toLowerCase() || "";
+
+					if (msg.includes("already used")) {
+						setTokenStatus("used");
+						setTokenError(error.response?.data?.message);
+					} else if (msg.includes("expired")) {
+						setTokenStatus("expired");
+						setTokenError(error.response?.data?.message);
+					} else {
+						setTokenStatus("invalid");
+						setTokenError(
+							error.response?.data?.message ||
+								"Invalid reset link"
+						);
+					}
+				} else {
+					setTokenStatus("invalid");
+					setTokenError("Invalid reset link");
+				}
+			}
+		};
+
+		if (token) {
+			validateToken();
+		} else {
+			setTokenStatus("invalid");
+			setTokenError("No reset token found");
+		}
+	}, [token]);
 
 	const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
@@ -79,6 +124,83 @@ const ResetPassword: React.FC = () => {
 		}
 	};
 
+	const LogoBlock = (
+		<Stack alignItems="center" spacing={4} mb={2}>
+			<Box sx={{ display: "flex", alignItems: "center" }}>
+				<img
+					src="/cq_logo.png"
+					alt="Logo"
+					style={{ width: 36, height: 36 }}
+				/>
+				<Typography variant="h5" fontWeight={700} ml={"10px"}>
+					CodeQuotient
+				</Typography>
+			</Box>
+		</Stack>
+	);
+
+	if (tokenStatus === "validating") {
+		return (
+			<Box
+				display="flex"
+				justifyContent="center"
+				alignItems="center"
+				minHeight="100vh"
+				bgcolor="#f5f5f5"
+			>
+				<CircularProgress />
+			</Box>
+		);
+	}
+
+	if (tokenStatus !== "valid") {
+		const isUsed = tokenStatus === "used";
+
+		return (
+			<Box
+				display="flex"
+				justifyContent="center"
+				alignItems="center"
+				minHeight="100vh"
+				bgcolor="#f5f5f5"
+			>
+				<Paper
+					elevation={3}
+					sx={{
+						p: 6,
+						width: { xs: "90%", sm: 400, md: 450 },
+						borderRadius: 2,
+					}}
+				>
+					{LogoBlock}
+					<Stack spacing={2} mt={1}>
+						<Alert severity={isUsed ? "warning" : "error"}>
+							{tokenError}
+						</Alert>
+						<Button
+							variant="contained"
+							fullWidth
+							onClick={() =>
+								navigate("/forgot-password", { replace: true })
+							}
+						>
+							Request New Reset Link
+						</Button>
+						<Button
+							variant="text"
+							fullWidth
+							onClick={() =>
+								navigate("/login", { replace: true })
+							}
+						>
+							Back to Login
+						</Button>
+					</Stack>
+				</Paper>
+			</Box>
+		);
+	}
+
 	return (
 		<Box
 			display="flex"
@@ -88,25 +210,19 @@ const ResetPassword: React.FC = () => {
 			bgcolor="#f5f5f5"
 		>
 			<Paper
-				elevation={4}
+				elevation={3}
+				style={{
+					display: "flex",
+					flexDirection: "column",
+					justifyContent: "center",
+				}}
 				sx={{
-					p: 4,
-					width: { xs: "90%", sm: 300, md: 360 },
+					p: 6,
+					width: { xs: "90%", sm: 400, md: 450 },
+					borderRadius: 2,
 				}}
 			>
-				<Stack alignItems="center" mb={2}>
-					<Box sx={{ display: "flex", alignItems: "center" }}>
-						<img
-							src="/cq_logo.png"
-							alt="Logo"
-							style={{ width: 36, height: 36 }}
-						/>
-						<Typography variant="h5" fontWeight={700} ml={"10px"}>
-							CodeQuotient
-						</Typography>
-					</Box>
-				</Stack>
-
+				{LogoBlock}
 				<form onSubmit={handleSubmit}>
 					<Stack spacing={2} mt={2}>
 						<TextField
@@ -135,13 +251,7 @@ const ResetPassword: React.FC = () => {
 									</InputAdornment>
 								),
 							}}
-							sx={{
-								"& .MuiInputBase-root": { height: 40 },
-								"& .MuiInputBase-input": {
-									padding: "10px 10px",
-								},
-								"& .MuiInputLabel-root": { top: "-5px" },
-							}}
+							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<TextField
@@ -172,13 +282,7 @@ const ResetPassword: React.FC = () => {
 									</InputAdornment>
 								),
 							}}
-							sx={{
-								"& .MuiInputBase-root": { height: 40 },
-								"& .MuiInputBase-input": {
-									padding: "10px 10px",
-								},
-								"& .MuiInputLabel-root": { top: "-5px" },
-							}}
+							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<Typography variant="body2" mt={1}>
@@ -249,7 +353,7 @@ const ResetPassword: React.FC = () => {
 							type="submit"
 							variant="contained"
 							fullWidth
-							disabled={!allValid || loading}
+							disabled={!canSubmit || loading}
 							startIcon={
 								loading ? (
 									<CircularProgress size={18} />
