@@ -1,7 +1,6 @@
 import { Routes, Route, Outlet, Navigate } from "react-router-dom";
 import Login from "../pages/Login";
 import { useAuth } from "../contexts/AuthContext";
-import { useEffect } from "react";
 import FullScreenLoader from "../component/FullScreenLoader";
 import RedirectToLogin from "../component/RedirectToLogin";
 import AuthenticatedRedirect from "../component/AuthenticatedRedirect";
@@ -11,13 +10,11 @@ import Dashboard from "../pages/Dashboard";
 import UpdatePassword from "../pages/updatePassword";
 import Users from "../pages/Users";
 import CampaignPage from "../pages/Campaigns";
+import ForgotPassword from "../pages/ForgotPassword";
+import ResetPassword from "../pages/ResetPassword";
 
 function AppLayout() {
-	const { user, fetchUser, loading } = useAuth();
-
-	useEffect(() => {
-		fetchUser();
-	}, [fetchUser]);
+	const { user, loading } = useAuth();
 
 	if (loading) return <FullScreenLoader />;
 
@@ -25,7 +22,11 @@ function AppLayout() {
 		return (
 			<Routes>
 				<Route path="/login" element={<Login />} />
-				<Route path="/forgot-password" element={<Login />} />
+				<Route path="/forgot-password" element={<ForgotPassword />} />
+				<Route
+					path="/reset-password/:token"
+					element={<ResetPassword />}
+				/>
 				<Route path="*" element={<RedirectToLogin />} />
 			</Routes>
 		);

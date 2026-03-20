@@ -29,14 +29,8 @@ const validateUserPayload = ({
 
 export const createUser = async (req, res) => {
 	try {
-		const {
-			firstName,
-			lastName,
-			email,
-			role,
-			mobile,
-			countryCode,
-		} = req.body;
+		const { firstName, lastName, email, role, mobile, countryCode } =
+			req.body;
 
 		const validationError = validateUserPayload(req.body);
 		if (validationError) {
@@ -66,7 +60,7 @@ export const createUser = async (req, res) => {
 		await sendEmail({
 			to: email,
 			subject: `Welcome to Codequotient OAMS App!`,
-			html: newUserWelcomeTemplate(
+			html: await newUserWelcomeTemplate(
 				firstName,
 				lastName,
 				email,
@@ -94,14 +88,8 @@ export const createUser = async (req, res) => {
 export const updateUser = async (req, res) => {
 	try {
 		const { id } = req.params;
-		const {
-			firstName,
-			lastName,
-			email,
-			role,
-			mobile,
-			countryCode,
-		} = req.body;
+		const { firstName, lastName, email, role, mobile, countryCode } =
+			req.body;
 
 		const validationError = validateUserPayload(req.body);
 		if (validationError) {

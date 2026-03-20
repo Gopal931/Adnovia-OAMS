@@ -11,9 +11,12 @@ apiClient.interceptors.response.use(
 	error => {
 		if (error instanceof AxiosError && error.response?.status === 401) {
 			const currentPath = window.location.pathname;
-			const isLoginPage = currentPath === "/login";
+			const isPublicRoute =
+				currentPath === "/login" ||
+				currentPath === "/forgot-password" ||
+				currentPath.startsWith("/reset-password");
 
-			if (!isLoginPage) {
+			if (!isPublicRoute) {
 				// Only show session expired message if user was previously logged in
 				// Check if there was a previous session by looking for any indication of prior authentication
 				const hadPreviousSession =

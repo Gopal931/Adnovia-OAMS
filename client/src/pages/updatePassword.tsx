@@ -11,6 +11,8 @@ import {
 	Snackbar,
 	Alert,
 	CircularProgress,
+	IconButton,
+	InputAdornment,
 } from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import CancelIcon from "@mui/icons-material/Cancel";
@@ -19,13 +21,19 @@ import { apiClient } from "../config/axios";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { isAxiosError } from "axios";
+import { Visibility, VisibilityOff } from "@mui/icons-material";
+import { useNotification } from "../contexts/NotificationContext";
 
 const UpdatePassword: React.FC = () => {
 	const { user, fetchUser } = useAuth();
 	const navigate = useNavigate();
+	const { showNotification } = useNotification();
 
 	const [password, setPassword] = useState<string>("");
+	const [confirmPassword, setConfirmPassword] = useState<string>("");
 	const [loading, setLoading] = useState<boolean>(false);
+	const [showPassword, setShowPassword] = useState(false);
+	const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
 	const [snack, setSnack] = useState({
 		open: false,
@@ -43,16 +51,21 @@ const UpdatePassword: React.FC = () => {
 	};
 
 	const allValid = Object.values(validations).every(Boolean);
+	const canSubmit = allValid && confirmPassword.length > 0;
 
 	const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
 		e.preventDefault();
 
 		if (!allValid) {
-			setSnack({
-				open: true,
-				message: "Password does not meet all requirements",
-				severity: "error",
-			});
+			showNotification(
+				"Password does not meet all requirements",
+				"error"
+			);
+			return;
+		}
+
+		if (password !== confirmPassword) {
+			showNotification("Passwords do not match", "error");
 			return;
 		}
 
@@ -65,11 +78,10 @@ const UpdatePassword: React.FC = () => {
 				{ withCredentials: true }
 			);
 
-			setSnack({
-				open: true,
-				message: res.data.message || "Password reset successful!",
-				severity: "success",
-			});
+			showNotification(
+				res.data.message || "Password reset successful!",
+				"success"
+			);
 
 			const refreshedUser = await fetchUser();
 
@@ -91,11 +103,7 @@ const UpdatePassword: React.FC = () => {
 				msg += `: ${error.message}`;
 			}
 
-			setSnack({
-				open: true,
-				message: msg,
-				severity: "error",
-			});
+			showNotification(msg, "error");
 		} finally {
 			setLoading(false);
 		}
@@ -110,10 +118,17 @@ const UpdatePassword: React.FC = () => {
 			bgcolor="#f5f5f5"
 		>
 			<Paper
-				elevation={4}
+				elevation={3}
+				style={{
+					display: "flex",
+					flexDirection: "column",
+					justifyContent: "center",
+				}}
 				sx={{
-					p: 4,
-					width: { xs: "90%", sm: 300, md: 360 },
+					p: 6,
+					width: { xs: "90%", sm: 400, md: 450 },
+					height: { xs: "80%", sm: 450, md: 550 },
+					borderRadius: 2,
 				}}
 			>
 				<Stack alignItems="center" mb={2}>
@@ -149,22 +164,62 @@ const UpdatePassword: React.FC = () => {
 					<Stack spacing={2} mt={2}>
 						<TextField
 							label="Set a New Password"
-							type="password"
+							type={showPassword ? "text" : "password"}
 							fullWidth
 							value={password}
 							onChange={e => setPassword(e.target.value)}
 							disabled={loading}
-							sx={{
-								"& .MuiInputBase-root": {
-									height: 40, // reduce overall height
-								},
-								"& .MuiInputBase-input": {
-									padding: "10px 10px", // reduce inner padding
-								},
-								"& .MuiInputLabel-root": {
-									top: "-5px",
-								},
+							InputProps={{
+								endAdornment: password && (
+									<InputAdornment position="end">
+										<IconButton
+											onClick={() =>
+												setShowPassword(prev => !prev)
+											}
+											edge="end"
+											size="small"
+										>
+											{showPassword ? (
+												<VisibilityOff fontSize="small" />
+											) : (
+												<Visibility fontSize="small" />
+											)}
+										</IconButton>
+									</InputAdornment>
+								),
 							}}
+							InputLabelProps={{ style: { fontSize: "18px" } }}
+						/>
+
+						<TextField
+							label="Confirm New Password"
+							type={showConfirmPassword ? "text" : "password"}
+							fullWidth
+							value={confirmPassword}
+							onChange={e => setConfirmPassword(e.target.value)}
+							disabled={loading}
+							InputProps={{
+								endAdornment: confirmPassword && (
+									<InputAdornment position="end">
+										<IconButton
+											onClick={() =>
+												setShowConfirmPassword(
+													prev => !prev
+												)
+											}
+											edge="end"
+											size="small"
+										>
+											{showConfirmPassword ? (
+												<VisibilityOff fontSize="small" />
+											) : (
+												<Visibility fontSize="small" />
+											)}
+										</IconButton>
+									</InputAdornment>
+								),
+							}}
+							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<Typography variant="body2" mt={1}>
@@ -236,7 +291,7 @@ const UpdatePassword: React.FC = () => {
 							type="submit"
 							variant="contained"
 							fullWidth
-							disabled={!allValid || loading}
+							disabled={!canSubmit || loading}
 							startIcon={
 								loading ? (
 									<CircularProgress size={18} />
