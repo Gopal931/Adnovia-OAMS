@@ -32,6 +32,8 @@ const envSchema = z.object({
 	EMAIL_FROM: z.string().email(),
 
 	RECAPTCHA_SECRET_KEY: z.string().min(1),
+
+	REUPLOAD_ALLOWED: z.coerce.boolean().default(false),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
