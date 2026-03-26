@@ -56,3 +56,28 @@ export interface Campaign {
 	createdAt: string;
 	updatedAt?: string;
 }
+
+export interface Lead {
+	_id: string;
+	firstName: string;
+	middleName?: string;
+	lastName?: string;
+	sourceOfLead: string;
+	city: string;
+	class: string;
+	stream: string;
+	schoolName: string;
+	dateOfTest?: string;
+	placeOfTest?: string;
+	studentMobile: string;
+	parentMobile: string;
+	whatsappNumber: string;
+	contactPerson: string;
+	marksObtained?: number;
+	leadStatus: string;
+	interestedInEngineering?: boolean;
+	bootCampAttended?: boolean;
+	lastCallDate?: string;
+	stage: string;
+	remarks?: string[];
+}

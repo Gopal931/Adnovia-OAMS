@@ -26,6 +26,7 @@ import apiClient from "../config/axios";
 import { useNotification } from "../contexts/NotificationContext";
 
 import type { Campaign } from "../types";
+import { useNavigate } from "react-router-dom";
 
 const getErrorMessage = (error: unknown) => {
 	if (isAxiosError(error)) {
@@ -69,6 +70,7 @@ const getCertificationDate = (campaign: Campaign) =>
 
 function CampaignsPage() {
 	const { showNotification } = useNotification();
+	const navigate = useNavigate();
 
 	const [campaigns, setCampaigns] = useState<Campaign[]>([]);
 	const [loading, setLoading] = useState(true);
@@ -266,7 +268,10 @@ function CampaignsPage() {
 			renderCell: (params: GridRenderCellParams<Campaign>) => (
 				<IconButton
 					size="small"
-					onClick={event => handleMenuOpen(event, params.row)}
+					onClick={event => {
+						event.stopPropagation();
+						handleMenuOpen(event, params.row);
+					}}
 				>
 					<MoreVertIcon />
 				</IconButton>
@@ -327,6 +332,10 @@ function CampaignsPage() {
 					onPaginationModelChange={setPaginationModel}
 					pageSizeOptions={[5, 10, 25, 50]}
 					loading={loading}
+					onRowClick={params =>
+						navigate(`/campaign/${params.row._id}`)
+					}
+					sx={{ cursor: "pointer" }}
 					slotProps={{
 						loadingOverlay: {
 							variant: "circular-progress",

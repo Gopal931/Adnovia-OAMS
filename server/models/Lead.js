@@ -28,7 +28,7 @@ const leadSchema = new mongoose.Schema(
 			type: String,
 			required: true,
 		},
-		schoolnName: {
+		schoolName: {
 			type: String,
 			required: true,
 		},
@@ -40,15 +40,15 @@ const leadSchema = new mongoose.Schema(
 		},
 		studentMobile: {
 			type: String,
-			required: true,
+			// required: true,
 		},
 		parentMobile: {
 			type: String,
-			required: true,
+			// required: true,
 		},
 		whatsappNumber: {
 			type: String,
-			required: true,
+			// required: true,
 		},
 		contactPerson: {
 			type: String,
@@ -59,8 +59,15 @@ const leadSchema = new mongoose.Schema(
 			type: Number,
 		},
 		leadStatus: {
-			type: String, // (New / Contacted / Interested / Not Interested / Converted)
-			required: true,
+			type: String,
+			enum: [
+				"New",
+				"Contacted",
+				"Interested",
+				"Not Interested",
+				"Converted",
+			],
+			default: "New",
 		},
 		campaignId: {
 			type: mongoose.Schema.Types.ObjectId,
@@ -77,7 +84,7 @@ const leadSchema = new mongoose.Schema(
 		},
 		stage: {
 			type: String,
-			required: true,
+			// required: true,
 		},
 		remarks: [
 			{
