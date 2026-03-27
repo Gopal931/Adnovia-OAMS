@@ -222,7 +222,7 @@ const CreateUserModal = ({
 							enableSearch={false}
 							inputStyle={{
 								width: "100%",
-								height: "56px",
+								height: "41px",
 							}}
 						/>
 

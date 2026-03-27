@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import {
 	Box,
 	Button,
-	Chip,
 	IconButton,
 	InputAdornment,
 	Menu,
 	MenuItem,
 	TextField,
 	Tooltip,
+	Switch,
 } from "@mui/material";
 import {
 	DataGrid,
@@ -62,10 +62,12 @@ const getAssignedCallerCount = (campaign: Campaign) =>
 		? campaign.assignedToCaller.length
 		: 0;
 
-const getCertificationDate = (campaign: Campaign) =>
-	campaign.campaignType === "Bootcamp"
-		? formatDate(campaign.bootcampCampaignMetaData?.dateOfCertification)
-		: "-";
+const truncateText = (text: string, wordLimit: number = 20) => {
+	if (!text) return "No description";
+	const words = text.split(" ");
+	if (words.length <= wordLimit) return text;
+	return words.slice(0, wordLimit).join(" ") + "...";
+};
 
 function CampaignsPage() {
 	const { showNotification } = useNotification();
@@ -186,6 +188,24 @@ function CampaignsPage() {
 			headerName: "Name",
 			flex: 1.1,
 			minWidth: 180,
+			renderCell: (params: GridRenderCellParams<Campaign>) => (
+				<Tooltip
+					title={truncateText(params.row.campaignDescription ?? "")}
+					placement="bottom-start"
+				>
+					<Box
+						sx={{
+							overflow: "hidden",
+							textOverflow: "ellipsis",
+							whiteSpace: "nowrap",
+							width: "100%",
+							cursor: "pointer",
+						}}
+					>
+						{params.row.campaignName}
+					</Box>
+				</Tooltip>
+			),
 		},
 		{
 			field: "createdAt",
@@ -199,26 +219,6 @@ function CampaignsPage() {
 			headerName: "Type",
 			flex: 0.9,
 			minWidth: 120,
-		},
-		{
-			field: "campaignDescription",
-			headerName: "Description",
-			flex: 1.6,
-			minWidth: 240,
-			renderCell: (params: GridRenderCellParams<Campaign>) => (
-				<Tooltip title={params.row.campaignDescription || "-"}>
-					<Box
-						sx={{
-							overflow: "hidden",
-							textOverflow: "ellipsis",
-							whiteSpace: "nowrap",
-							width: "100%",
-						}}
-					>
-						{params.row.campaignDescription || "-"}
-					</Box>
-				</Tooltip>
-			),
 		},
 		{
 			field: "assignedToCaller",
@@ -235,25 +235,14 @@ function CampaignsPage() {
 			valueGetter: (_, row) => row.leadCount ?? 0,
 		},
 		{
-			field: "dateOfCertification",
-			headerName: "Certificate Date",
-			flex: 0.9,
-			minWidth: 160,
-			valueGetter: (_, row) => getCertificationDate(row),
-		},
-		{
 			field: "campaignStatus",
 			headerName: "Status",
 			flex: 0.8,
 			minWidth: 120,
 			renderCell: (params: GridRenderCellParams<Campaign>) => (
-				<Chip
-					label={params.row.campaignStatus || "Unknown"}
-					color={
-						params.row.campaignStatus === "Active"
-							? "success"
-							: "default"
-					}
+				<Switch
+					checked={params.row.campaignStatus === "Active"}
+					onChange={() => toggleStatus(params.row)}
 					size="small"
 				/>
 			),
