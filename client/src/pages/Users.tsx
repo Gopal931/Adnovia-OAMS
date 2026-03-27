@@ -249,25 +249,23 @@ function Users() {
 				</Button>
 			</Box>
 
-			<Box height={600}>
-				<DataGrid
-					rows={users}
-					columns={columns}
-					getRowId={row => row._id}
-					rowCount={totalUsers}
-					paginationMode="server"
-					paginationModel={paginationModel}
-					onPaginationModelChange={setPaginationModel}
-					pageSizeOptions={[5, 10, 25, 50]}
-					loading={loading}
-					slotProps={{
-						loadingOverlay: {
-							variant: "circular-progress",
-							noRowsVariant: "circular-progress",
-						},
-					}}
-				/>
-			</Box>
+			<DataGrid
+				rows={users}
+				columns={columns}
+				getRowId={row => row._id}
+				rowCount={totalUsers}
+				paginationMode="server"
+				paginationModel={paginationModel}
+				onPaginationModelChange={setPaginationModel}
+				pageSizeOptions={[5, 10, 25, 50]}
+				loading={loading}
+				slotProps={{
+					loadingOverlay: {
+						variant: "circular-progress",
+						noRowsVariant: "circular-progress",
+					},
+				}}
+			/>
 
 			<Menu anchorEl={anchorEl} open={open} onClose={handleMenuClose}>
 				<MenuItem

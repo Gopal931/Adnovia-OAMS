@@ -17,3 +17,11 @@ export const campaignStatusValues = {
 	Active: "Active",
 	Inactive: "Inactive",
 } as const;
+
+export const LEAD_UPLOAD_STEPS = [
+	"Upload File",
+	"Review & Fix",
+	"Save to Campaign",
+] as const;
+
+export const LEAD_UPLOAD_BATCH_SIZE = 100;

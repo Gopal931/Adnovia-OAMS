@@ -26,17 +26,6 @@ import { useNotification } from "../contexts/NotificationContext";
 import LeadUploadModal from "../component/Modals/LeadUploadModal";
 import { getLeadsByCampaign } from "../utils/db";
 
-const formatDate = (value?: string) => {
-	if (!value) return "-";
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return value;
-	return new Intl.DateTimeFormat("en-IN", {
-		day: "2-digit",
-		month: "short",
-		year: "numeric",
-	}).format(date);
-};
-
 const leadStatusColor = (
 	status: string
 ): "default" | "info" | "success" | "warning" | "error" | "primary" => {
@@ -101,58 +90,7 @@ const columns: GridColDef[] = [
 	},
 	{ field: "sourceOfLead", headerName: "Source", flex: 0.8, minWidth: 110 },
 	{ field: "contactPerson", headerName: "Contact", flex: 0.7, minWidth: 100 },
-	{
-		field: "dateOfTest",
-		headerName: "Test Date",
-		flex: 0.8,
-		minWidth: 120,
-		valueGetter: (_: unknown, row: Lead) => formatDate(row.dateOfTest),
-	},
-	{
-		field: "placeOfTest",
-		headerName: "Test Place",
-		flex: 0.8,
-		minWidth: 120,
-		valueGetter: (_: unknown, row: Lead) => row.placeOfTest || "-",
-	},
-	{
-		field: "marksObtained",
-		headerName: "Marks",
-		flex: 0.5,
-		minWidth: 80,
-		valueGetter: (_: unknown, row: Lead) => row.marksObtained ?? "-",
-	},
-	{
-		field: "interestedInEngineering",
-		headerName: "Interested in Engg",
-		flex: 0.8,
-		minWidth: 150,
-		valueGetter: (_: unknown, row: Lead) =>
-			row.interestedInEngineering == null
-				? "-"
-				: row.interestedInEngineering
-					? "Yes"
-					: "No",
-	},
-	{
-		field: "bootCampAttended",
-		headerName: "Bootcamp",
-		flex: 0.7,
-		minWidth: 110,
-		valueGetter: (_: unknown, row: Lead) =>
-			row.bootCampAttended == null
-				? "-"
-				: row.bootCampAttended
-					? "Yes"
-					: "No",
-	},
-	{
-		field: "lastCallDate",
-		headerName: "Last Call",
-		flex: 0.8,
-		minWidth: 120,
-		valueGetter: (_: unknown, row: Lead) => formatDate(row.lastCallDate),
-	},
+
 	{
 		field: "leadStatus",
 		headerName: "Status",
@@ -165,32 +103,6 @@ const columns: GridColDef[] = [
 				size="small"
 			/>
 		),
-	},
-	{ field: "stage", headerName: "Stage", flex: 0.7, minWidth: 110 },
-	{
-		field: "remarks",
-		headerName: "Remarks",
-		flex: 1,
-		minWidth: 160,
-		renderCell: (params: GridRenderCellParams) => {
-			const text = Array.isArray(params.value)
-				? params.value.join(", ")
-				: "-";
-			return (
-				<Tooltip title={text}>
-					<Box
-						sx={{
-							overflow: "hidden",
-							textOverflow: "ellipsis",
-							whiteSpace: "nowrap",
-							width: "100%",
-						}}
-					>
-						{text || "-"}
-					</Box>
-				</Tooltip>
-			);
-		},
 	},
 ];
 
@@ -341,8 +253,12 @@ function CampaignDetailsPage() {
 					>
 						Description
 					</Typography>
-					<Typography variant="body2">
-						{campaign.campaignDescription || "-"}
+					<Typography
+						variant="body2"
+						color="text.primary"
+						sx={{ wordBreak: "break-word", whiteSpace: "normal" }}
+					>
+						{campaign.campaignDescription || "No Description"}
 					</Typography>
 				</CardContent>
 			</Card>
@@ -424,26 +340,24 @@ function CampaignDetailsPage() {
 				</Stack>
 			</Stack>
 			{leadsLoading || totalLeads > 0 ? (
-				<Box height={600}>
-					<DataGrid
-						rows={leads}
-						columns={columns}
-						getRowId={row => row._id}
-						rowCount={totalLeads}
-						paginationMode="server"
-						paginationModel={paginationModel}
-						onPaginationModelChange={setPaginationModel}
-						pageSizeOptions={[5, 10, 25, 50]}
-						loading={leadsLoading}
-						disableRowSelectionOnClick
-						slotProps={{
-							loadingOverlay: {
-								variant: "circular-progress",
-								noRowsVariant: "circular-progress",
-							},
-						}}
-					/>
-				</Box>
+				<DataGrid
+					rows={leads}
+					columns={columns}
+					getRowId={row => row._id}
+					rowCount={totalLeads}
+					paginationMode="server"
+					paginationModel={paginationModel}
+					onPaginationModelChange={setPaginationModel}
+					pageSizeOptions={[5, 10, 25, 50]}
+					loading={leadsLoading}
+					disableRowSelectionOnClick
+					slotProps={{
+						loadingOverlay: {
+							variant: "circular-progress",
+							noRowsVariant: "circular-progress",
+						},
+					}}
+				/>
 			) : (
 				<Stack
 					alignItems="center"

@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import {
 	Box,
 	Button,
-	Chip,
+	Switch,
 	IconButton,
 	InputAdornment,
 	Menu,
 	MenuItem,
 	TextField,
 	Tooltip,
+	Divider,
 } from "@mui/material";
 import {
 	DataGrid,
@@ -27,6 +28,10 @@ import { useNotification } from "../contexts/NotificationContext";
 
 import type { Campaign } from "../types";
 import { useNavigate } from "react-router-dom";
+
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import EditIcon from "@mui/icons-material/Edit";
+import FullScreenLoader from "../component/FullScreenLoader";
 
 const getErrorMessage = (error: unknown) => {
 	if (isAxiosError(error)) {
@@ -63,11 +68,6 @@ const getAssignedCallerCount = (campaign: Campaign) =>
 		? campaign.assignedToCaller.length
 		: 0;
 
-const getCertificationDate = (campaign: Campaign) =>
-	campaign.campaignType === "Bootcamp"
-		? formatDate(campaign.bootcampCampaignMetaData?.dateOfCertification)
-		: "-";
-
 function CampaignsPage() {
 	const { showNotification } = useNotification();
 	const navigate = useNavigate();
@@ -93,6 +93,7 @@ function CampaignsPage() {
 	const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(
 		null
 	);
+	const [isStatusUpdating, setIsStatusUpdating] = useState(false);
 
 	const open = Boolean(anchorEl);
 
@@ -167,6 +168,7 @@ function CampaignsPage() {
 	};
 
 	const toggleStatus = async (campaign: Campaign) => {
+		setIsStatusUpdating(true);
 		try {
 			await apiClient.patch(`/api/campaigns/${campaign._id}/status`, {
 				campaignStatus:
@@ -179,91 +181,88 @@ function CampaignsPage() {
 			fetchCampaigns();
 		} catch (error) {
 			showNotification(getErrorMessage(error), "error");
+		} finally {
+			setIsStatusUpdating(false);
 		}
 	};
+	if (isStatusUpdating) return <FullScreenLoader />;
 
 	const columns: GridColDef[] = [
 		{
 			field: "campaignName",
 			headerName: "Name",
 			flex: 1.1,
-			minWidth: 180,
+			minWidth: 150,
+			renderCell: (params: GridRenderCellParams<Campaign>) => {
+				const description =
+					params.row.campaignDescription || "No Description";
+				const truncated =
+					description.length > 100
+						? `${description.slice(0, 100)}...`
+						: description;
+
+				return (
+					<Tooltip title={truncated} placement="top">
+						<Box
+							sx={{
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								whiteSpace: "nowrap",
+								width: "100%",
+							}}
+						>
+							{params.row.campaignName}
+						</Box>
+					</Tooltip>
+				);
+			},
 		},
 		{
 			field: "createdAt",
 			headerName: "Created Date",
 			flex: 0.9,
-			minWidth: 140,
+			minWidth: 110,
 			valueFormatter: value => formatDate(value),
 		},
 		{
 			field: "campaignType",
 			headerName: "Type",
 			flex: 0.9,
-			minWidth: 120,
-		},
-		{
-			field: "campaignDescription",
-			headerName: "Description",
-			flex: 1.6,
-			minWidth: 240,
-			renderCell: (params: GridRenderCellParams<Campaign>) => (
-				<Tooltip title={params.row.campaignDescription || "-"}>
-					<Box
-						sx={{
-							overflow: "hidden",
-							textOverflow: "ellipsis",
-							whiteSpace: "nowrap",
-							width: "100%",
-						}}
-					>
-						{params.row.campaignDescription || "-"}
-					</Box>
-				</Tooltip>
-			),
+			minWidth: 100,
 		},
 		{
 			field: "assignedToCaller",
 			headerName: "Assigned Callers",
 			flex: 0.8,
-			minWidth: 150,
+			minWidth: 120,
 			valueGetter: (_, row) => getAssignedCallerCount(row),
 		},
 		{
 			field: "leadCount",
 			headerName: "Lead Count",
 			flex: 0.7,
-			minWidth: 120,
+			minWidth: 90,
 			valueGetter: (_, row) => row.leadCount ?? 0,
 		},
 		{
-			field: "dateOfCertification",
-			headerName: "Certificate Date",
-			flex: 0.9,
-			minWidth: 160,
-			valueGetter: (_, row) => getCertificationDate(row),
-		},
-		{
 			field: "campaignStatus",
-			headerName: "Status",
+			headerName: "Campaign Status",
 			flex: 0.8,
 			minWidth: 120,
 			renderCell: (params: GridRenderCellParams<Campaign>) => (
-				<Chip
-					label={params.row.campaignStatus || "Unknown"}
-					color={
-						params.row.campaignStatus === "Active"
-							? "success"
-							: "default"
-					}
-					size="small"
+				<Switch
+					checked={params.row.campaignStatus === "Active"}
+					onClick={event => {
+						event.stopPropagation();
+						toggleStatus(params.row);
+					}}
 				/>
 			),
 		},
 		{
 			field: "actions",
 			headerName: "Actions",
-			width: 80,
+			width: 70,
 			sortable: false,
 			renderCell: (params: GridRenderCellParams<Campaign>) => (
 				<IconButton
@@ -321,31 +320,67 @@ function CampaignsPage() {
 				</Button>
 			</Box>
 
-			<Box height={600}>
-				<DataGrid
-					rows={campaigns}
-					columns={columns}
-					getRowId={row => row._id}
-					rowCount={totalCampaigns}
-					paginationMode="server"
-					paginationModel={paginationModel}
-					onPaginationModelChange={setPaginationModel}
-					pageSizeOptions={[5, 10, 25, 50]}
-					loading={loading}
-					onRowClick={params =>
-						navigate(`/campaign/${params.row._id}`)
-					}
-					sx={{ cursor: "pointer" }}
-					slotProps={{
-						loadingOverlay: {
-							variant: "circular-progress",
-							noRowsVariant: "circular-progress",
-						},
-					}}
-				/>
-			</Box>
+			<DataGrid
+				rows={campaigns}
+				columns={columns}
+				getRowId={row => row._id}
+				rowCount={totalCampaigns}
+				paginationMode="server"
+				paginationModel={paginationModel}
+				onPaginationModelChange={setPaginationModel}
+				pageSizeOptions={[5, 10, 25, 50]}
+				loading={loading}
+				onRowClick={params => navigate(`/campaign/${params.row._id}`)}
+				sx={{
+					cursor: "pointer",
+				}}
+				slotProps={{
+					loadingOverlay: {
+						variant: "circular-progress",
+						noRowsVariant: "circular-progress",
+					},
+				}}
+			/>
 
-			<Menu anchorEl={anchorEl} open={open} onClose={handleMenuClose}>
+			<Menu
+				anchorEl={anchorEl}
+				open={open}
+				onClose={handleMenuClose}
+				anchorOrigin={{
+					vertical: "bottom",
+					horizontal: "left",
+				}}
+				transformOrigin={{
+					vertical: "top",
+					horizontal: "right",
+				}}
+				slotProps={{
+					paper: {
+						elevation: 2,
+						sx: {
+							minWidth: 140,
+							borderRadius: 1,
+							"& .MuiMenuItem-root": {
+								fontSize: 14,
+								gap: 1,
+								py: 1,
+							},
+						},
+					},
+				}}
+			>
+				<MenuItem
+					onClick={() => {
+						if (selectedCampaign) {
+							navigate(`/campaign/${selectedCampaign._id}`);
+							handleMenuClose();
+						}
+					}}
+				>
+					<VisibilityIcon fontSize="small" />
+					View
+				</MenuItem>
+
 				<MenuItem
 					onClick={() => {
 						if (selectedCampaign) {
@@ -353,8 +388,11 @@ function CampaignsPage() {
 						}
 					}}
 				>
+					<EditIcon fontSize="small" />
 					Edit
 				</MenuItem>
+
+				<Divider sx={{ my: 0.5 }} />
 
 				<MenuItem
 					onClick={() => {
@@ -363,10 +401,16 @@ function CampaignsPage() {
 						}
 						handleMenuClose();
 					}}
+					sx={{
+						color:
+							selectedCampaign?.campaignStatus === "Active"
+								? "error.main"
+								: "success.main",
+					}}
 				>
 					{selectedCampaign?.campaignStatus === "Active"
-						? "Inactive"
-						: "Active"}
+						? "Set Inactive"
+						: "Set Active"}
 				</MenuItem>
 			</Menu>
 

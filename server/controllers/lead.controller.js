@@ -64,6 +64,24 @@ export const uploadLeadBatch = async (req, res) => {
 			});
 		}
 
+		const existingOperation = await Operation.findOne({
+			campaignId,
+			batchNumber,
+			status: "completed",
+		});
+
+		if (existingOperation) {
+			console.log(`Batch ${batchNumber} already completed, skipping`);
+			return res.status(200).json({
+				success: true,
+				saved: existingOperation.leadIds?.length ?? 0,
+				failed: 0,
+				batchNumber,
+				totalBatches,
+				skipped: true,
+			});
+		}
+
 		const operation = await Operation.create({
 			campaignId,
 			uploadedBy: req.user._id,

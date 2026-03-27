@@ -62,8 +62,10 @@ export default function DashboardLayout({ children }: Props) {
 
 	const toggleDrawer = () => setOpen(prev => !prev);
 
-	const currentPage =
-		navItems.find(n => n.path === location.pathname)?.label || "Dashboard";
+	const currentPage = location.pathname.startsWith("/campaign/")
+		? "Leads"
+		: navItems.find(n => n.path === location.pathname)?.label ||
+			"Dashboard";
 
 	const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setAnchorEl(event.currentTarget);
@@ -84,7 +86,6 @@ export default function DashboardLayout({ children }: Props) {
 
 	return (
 		<Box sx={{ display: "flex", height: "100vh" }}>
-			{/* SIDEBAR */}
 			<Drawer
 				variant={isMobile ? "temporary" : "permanent"}
 				open={open}
@@ -251,13 +252,14 @@ export default function DashboardLayout({ children }: Props) {
 				</Box>
 			</Drawer>
 
-			{/* HEADER */}
 			<Box
 				sx={{
 					flexGrow: 1,
 					maxHeight: "100vh",
 					maxWidth: "100vw",
 					overflow: "auto",
+					display: "flex",
+					flexDirection: "column",
 				}}
 			>
 				<Box
@@ -269,6 +271,10 @@ export default function DashboardLayout({ children }: Props) {
 						borderBottom: "1px solid #eee",
 						px: 2,
 						py: 5,
+						position: "sticky",
+						top: 0,
+						zIndex: 100,
+						bgcolor: "background.paper",
 					}}
 				>
 					<Box
@@ -335,8 +341,9 @@ export default function DashboardLayout({ children }: Props) {
 						handleMenuClose();
 						handleLogout();
 					}}
+					sx={{ fontSize: 13, gap: 1, px: 3 }}
 				>
-					<Logout sx={{ mr: 1 }} />
+					<Logout fontSize="small" />
 					Log out
 				</MenuItem>
 			</Menu>

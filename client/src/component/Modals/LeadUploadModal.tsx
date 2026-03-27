@@ -33,6 +33,7 @@ import { isAxiosError } from "axios";
 import { Paper } from "@mui/material";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import { LEAD_UPLOAD_STEPS, LEAD_UPLOAD_BATCH_SIZE } from "../../constants";
 
 interface Props {
 	open: boolean;
@@ -40,8 +41,6 @@ interface Props {
 	campaignId: string;
 	onSuccess: () => void;
 }
-
-const STEPS = ["Upload File", "Review & Fix", "Save to Campaign"];
 
 export default function LeadUploadModal({
 	open,
@@ -73,8 +72,6 @@ export default function LeadUploadModal({
 	);
 	const [isUploadComplete, setIsUploadComplete] = useState(false);
 	const [isDone, setIsDone] = useState(false);
-
-	const BATCH_SIZE = 100;
 
 	useEffect(() => {
 		if (!open) return;
@@ -162,8 +159,8 @@ export default function LeadUploadModal({
 		onClose();
 	};
 
-	const handleClearAll = () => {
-		clearCampaignLeads(campaignId);
+	const handleClearAll = async () => {
+		await clearCampaignLeads(campaignId);
 		setValidLeads([]);
 		setInvalidLeads([]);
 		setFixedFile(null);
@@ -205,9 +202,17 @@ export default function LeadUploadModal({
 			if (type === "DONE") {
 				try {
 					if (valid.length > 0) {
-						for (let i = 0; i < valid.length; i += BATCH_SIZE) {
-							const batch = valid.slice(i, i + BATCH_SIZE);
-							const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
+						for (
+							let i = 0;
+							i < valid.length;
+							i += LEAD_UPLOAD_BATCH_SIZE
+						) {
+							const batch = valid.slice(
+								i,
+								i + LEAD_UPLOAD_BATCH_SIZE
+							);
+							const batchNumber =
+								Math.floor(i / LEAD_UPLOAD_BATCH_SIZE) + 1;
 							await saveLeads(
 								batch,
 								campaignId,
@@ -298,11 +303,16 @@ export default function LeadUploadModal({
 						for (
 							let i = 0;
 							i < renamedValid.length;
-							i += BATCH_SIZE
+							i += LEAD_UPLOAD_BATCH_SIZE
 						) {
-							const batch = renamedValid.slice(i, i + BATCH_SIZE);
+							const batch = renamedValid.slice(
+								i,
+								i + LEAD_UPLOAD_BATCH_SIZE
+							);
 							const batchNumber =
-								maxBatch + Math.floor(i / BATCH_SIZE) + 1;
+								maxBatch +
+								Math.floor(i / LEAD_UPLOAD_BATCH_SIZE) +
+								1;
 							await saveLeads(
 								batch,
 								campaignId,
@@ -453,7 +463,6 @@ export default function LeadUploadModal({
 
 				const leads = batch.map(r => r.data);
 				const ids = batch.map(r => r.id);
-				await markLeadsAsUploaded(ids);
 				const res = await apiClient.post(
 					`/api/lead/batch-upload/${campaignId}`,
 					{
@@ -462,7 +471,7 @@ export default function LeadUploadModal({
 						totalBatches,
 					}
 				);
-
+				await markLeadsAsUploaded(ids);
 				totalUploaded += batch.length;
 				totalSaved += res.data.saved ?? 0;
 				setUploadProgress(prev => ({
@@ -625,7 +634,7 @@ export default function LeadUploadModal({
 								orientation="vertical"
 								sx={{ mt: 1, "& .MuiStep-root": { pb: 1 } }}
 							>
-								{STEPS.map(label => (
+								{LEAD_UPLOAD_STEPS.map(label => (
 									<Step key={label}>
 										<StepLabel>{label}</StepLabel>
 									</Step>
