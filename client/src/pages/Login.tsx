@@ -17,7 +17,6 @@ import {
 import { Visibility, VisibilityOff } from "@mui/icons-material";
 import { isAxiosError } from "axios";
 import validator from "validator";
-import { theme } from "../theme";
 
 export default function Login() {
 	const [email, setEmail] = useState("");
@@ -116,7 +115,7 @@ export default function Login() {
 			<Box
 				sx={{
 					minHeight: "100vh",
-					bgcolor: theme.palette.background.default,
+					bgcolor: "background.default",
 					display: "flex",
 					alignItems: "center",
 					justifyContent: "center",
@@ -124,17 +123,14 @@ export default function Login() {
 			>
 				<Paper
 					elevation={3}
-					style={{
+					sx={{
+						p: 6,
+						width: { xs: "90%", sm: 400, md: 410 },
+						height: { xs: "80%", sm: 450, md: 500 },
+						borderRadius: 2,
 						display: "flex",
 						flexDirection: "column",
 						justifyContent: "center",
-						// backgroundColor: "red",
-					}}
-					sx={{
-						p: 6,
-						width: { xs: "90%", sm: 400, md: 450 },
-						height: { xs: "80%", sm: 450, md: 550 },
-						borderRadius: 2,
 					}}
 				>
 					<Stack alignItems="center" spacing={4}>
@@ -145,7 +141,7 @@ export default function Login() {
 							sx={{ width: 250, height: 40 }}
 						/>
 
-						<Typography variant="h5" fontWeight={600} pb={5}>
+						<Typography variant="h5" fontWeight={600} pb={2}>
 							Log into your account
 						</Typography>
 					</Stack>
@@ -166,12 +162,9 @@ export default function Login() {
 								error={Boolean(emailError)}
 								helperText={emailError}
 								disabled={loading}
-								InputLabelProps={{
-									style: { fontSize: "18px" },
-								}}
 							/>
 
-							<Stack spacing={1}>
+							<Stack spacing={2}>
 								<TextField
 									label="Password"
 									type={showPassword ? "text" : "password"}
@@ -181,46 +174,45 @@ export default function Login() {
 									value={password}
 									onChange={e => setPassword(e.target.value)}
 									disabled={loading}
-									InputLabelProps={{
-										style: { fontSize: "18px" },
-									}}
-									InputProps={{
-										endAdornment: password && (
-											<InputAdornment position="end">
-												<IconButton
-													onClick={() =>
-														setShowPassword(
-															prev => !prev
-														)
-													}
-													edge="end"
-													size="small"
-												>
-													{showPassword ? (
-														<VisibilityOff fontSize="small" />
-													) : (
-														<Visibility fontSize="small" />
-													)}
-												</IconButton>
-											</InputAdornment>
-										),
+									slotProps={{
+										input: {
+											endAdornment: password ? (
+												<InputAdornment position="end">
+													<IconButton
+														onClick={() =>
+															setShowPassword(
+																prev => !prev
+															)
+														}
+														edge="end"
+														size="small"
+													>
+														{showPassword ? (
+															<VisibilityOff fontSize="small" />
+														) : (
+															<Visibility fontSize="small" />
+														)}
+													</IconButton>
+												</InputAdornment>
+											) : null,
+										},
 									}}
 								/>
-								<Typography
-									variant="body2"
-									align="right"
-									sx={{ color: "text.secondary" }}
+								<Link
+									to="/forgot-password"
+									style={{
+										textDecoration: "none",
+										color: "inherit",
+									}}
 								>
-									<Link
-										to="/forgot-password"
-										style={{
-											textDecoration: "none",
-											color: theme.palette.primary.main,
-										}}
+									<Typography
+										variant="body2"
+										align="right"
+										sx={{ color: "primary.main" }}
 									>
 										Forgot your password?
-									</Link>
-								</Typography>
+									</Typography>
+								</Link>
 							</Stack>
 
 							<Button
@@ -229,7 +221,7 @@ export default function Login() {
 								fullWidth
 								disabled={loading}
 							>
-								{loading ? "Logging in..." : "Log in"}
+								{loading ? "Logging in..." : "Login"}
 							</Button>
 						</Stack>
 					</Box>

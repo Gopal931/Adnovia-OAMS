@@ -9,7 +9,6 @@ import {
 } from "@mui/material";
 import { useNotification } from "../contexts/NotificationContext";
 import validator from "validator";
-import { theme } from "../theme";
 import { isAxiosError } from "axios";
 import { useNavigate } from "react-router-dom";
 import apiClient from "../config/axios";
@@ -68,7 +67,7 @@ export default function ForgotPassword() {
 		<Box
 			sx={{
 				minHeight: "100vh",
-				bgcolor: theme.palette.background.default,
+				bgcolor: "background.default",
 				display: "flex",
 				alignItems: "center",
 				justifyContent: "center",
@@ -78,8 +77,8 @@ export default function ForgotPassword() {
 				elevation={3}
 				sx={{
 					p: 6,
-					width: { xs: "90%", sm: 400, md: 450 },
-					height: { xs: "auto", sm: 450, md: 550 },
+					width: { xs: "90%", sm: 400, md: 410 },
+					height: { xs: "auto", sm: 450, md: 500 },
 					borderRadius: 2,
 					display: "flex",
 					flexDirection: "column",
@@ -110,13 +109,9 @@ export default function ForgotPassword() {
 							value={email}
 							disabled={loading}
 							onChange={e => setEmail(e.target.value)}
-							InputLabelProps={{
-								style: { fontSize: "18px" },
-							}}
-							sx={{ mb: 1 }}
 						/>
 
-						<Box display="flex" justifyContent="center" py={1}>
+						<Box display="flex" justifyContent="center">
 							<ReCAPTCHA
 								ref={captchaRef}
 								sitekey={

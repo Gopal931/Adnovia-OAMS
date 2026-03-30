@@ -68,6 +68,13 @@ const getAssignedCallerCount = (campaign: Campaign) =>
 		? campaign.assignedToCaller.length
 		: 0;
 
+const truncateText = (text: string, wordLimit: number = 20) => {
+	if (!text) return "No description";
+	const words = text.split(" ");
+	if (words.length <= wordLimit) return text;
+	return words.slice(0, wordLimit).join(" ") + "...";
+};
+
 function CampaignsPage() {
 	const { showNotification } = useNotification();
 	const navigate = useNavigate();
@@ -192,30 +199,25 @@ function CampaignsPage() {
 			field: "campaignName",
 			headerName: "Name",
 			flex: 1.1,
-			minWidth: 150,
-			renderCell: (params: GridRenderCellParams<Campaign>) => {
-				const description =
-					params.row.campaignDescription || "No Description";
-				const truncated =
-					description.length > 100
-						? `${description.slice(0, 100)}...`
-						: description;
-
-				return (
-					<Tooltip title={truncated} placement="top">
-						<Box
-							sx={{
-								overflow: "hidden",
-								textOverflow: "ellipsis",
-								whiteSpace: "nowrap",
-								width: "100%",
-							}}
-						>
-							{params.row.campaignName}
-						</Box>
-					</Tooltip>
-				);
-			},
+			minWidth: 180,
+			renderCell: (params: GridRenderCellParams<Campaign>) => (
+				<Tooltip
+					title={truncateText(params.row.campaignDescription ?? "")}
+					placement="bottom-start"
+				>
+					<Box
+						sx={{
+							overflow: "hidden",
+							textOverflow: "ellipsis",
+							whiteSpace: "nowrap",
+							width: "100%",
+							cursor: "pointer",
+						}}
+					>
+						{params.row.campaignName}
+					</Box>
+				</Tooltip>
+			),
 		},
 		{
 			field: "createdAt",
@@ -228,7 +230,7 @@ function CampaignsPage() {
 			field: "campaignType",
 			headerName: "Type",
 			flex: 0.9,
-			minWidth: 100,
+			minWidth: 120,
 		},
 		{
 			field: "assignedToCaller",
@@ -252,10 +254,8 @@ function CampaignsPage() {
 			renderCell: (params: GridRenderCellParams<Campaign>) => (
 				<Switch
 					checked={params.row.campaignStatus === "Active"}
-					onClick={event => {
-						event.stopPropagation();
-						toggleStatus(params.row);
-					}}
+					onChange={() => toggleStatus(params.row)}
+					size="small"
 				/>
 			),
 		},

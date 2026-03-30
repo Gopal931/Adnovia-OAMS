@@ -400,6 +400,8 @@ function CreateCampaignModal({
 						disableCloseOnSelect
 						filterSelectedOptions
 						inputValue={callerSearchTerm}
+						noOptionsText="No callers found"
+						onClose={() => setCallerSearchTerm("")}
 						value={callers.filter(caller =>
 							form.assignedToCaller.includes(caller._id)
 						)}
