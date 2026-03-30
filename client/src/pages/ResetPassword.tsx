@@ -146,7 +146,7 @@ const ResetPassword: React.FC = () => {
 				justifyContent="center"
 				alignItems="center"
 				minHeight="100vh"
-				bgcolor="#f5f5f5"
+				bgcolor="background.default"
 			>
 				<CircularProgress />
 			</Box>
@@ -162,7 +162,7 @@ const ResetPassword: React.FC = () => {
 				justifyContent="center"
 				alignItems="center"
 				minHeight="100vh"
-				bgcolor="#f5f5f5"
+				bgcolor="background.default"
 			>
 				<Paper
 					elevation={3}
@@ -207,19 +207,17 @@ const ResetPassword: React.FC = () => {
 			justifyContent="center"
 			alignItems="center"
 			minHeight="100vh"
-			bgcolor="#f5f5f5"
+			bgcolor="background.default"
 		>
 			<Paper
 				elevation={3}
-				style={{
+				sx={{
+					p: 6,
+					width: { xs: "90%", sm: 400, md: 410 },
+					borderRadius: 2,
 					display: "flex",
 					flexDirection: "column",
 					justifyContent: "center",
-				}}
-				sx={{
-					p: 6,
-					width: { xs: "90%", sm: 400, md: 450 },
-					borderRadius: 2,
 				}}
 			>
 				{LogoBlock}
@@ -232,26 +230,29 @@ const ResetPassword: React.FC = () => {
 							value={password}
 							onChange={e => setPassword(e.target.value)}
 							disabled={loading}
-							InputProps={{
-								endAdornment: password && (
-									<InputAdornment position="end">
-										<IconButton
-											onClick={() =>
-												setShowPassword(!showPassword)
-											}
-											edge="end"
-											size="small"
-										>
-											{showPassword ? (
-												<VisibilityOff fontSize="small" />
-											) : (
-												<Visibility fontSize="small" />
-											)}
-										</IconButton>
-									</InputAdornment>
-								),
+							slotProps={{
+								input: {
+									endAdornment: password ? (
+										<InputAdornment position="end">
+											<IconButton
+												onClick={() =>
+													setShowPassword(
+														prev => !prev
+													)
+												}
+												edge="end"
+												size="small"
+											>
+												{showPassword ? (
+													<VisibilityOff fontSize="small" />
+												) : (
+													<Visibility fontSize="small" />
+												)}
+											</IconButton>
+										</InputAdornment>
+									) : null,
+								},
 							}}
-							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<TextField
@@ -261,28 +262,29 @@ const ResetPassword: React.FC = () => {
 							value={confirmPassword}
 							onChange={e => setConfirmPassword(e.target.value)}
 							disabled={loading}
-							InputProps={{
-								endAdornment: confirmPassword && (
-									<InputAdornment position="end">
-										<IconButton
-											onClick={() =>
-												setShowConfirmPassword(
-													!showConfirmPassword
-												)
-											}
-											edge="end"
-											size="small"
-										>
-											{showConfirmPassword ? (
-												<VisibilityOff fontSize="small" />
-											) : (
-												<Visibility fontSize="small" />
-											)}
-										</IconButton>
-									</InputAdornment>
-								),
+							slotProps={{
+								input: {
+									endAdornment: confirmPassword ? (
+										<InputAdornment position="end">
+											<IconButton
+												onClick={() =>
+													setShowConfirmPassword(
+														prev => !prev
+													)
+												}
+												edge="end"
+												size="small"
+											>
+												{showConfirmPassword ? (
+													<VisibilityOff fontSize="small" />
+												) : (
+													<Visibility fontSize="small" />
+												)}
+											</IconButton>
+										</InputAdornment>
+									) : null,
+								},
 							}}
-							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<Typography variant="body2" mt={1}>
@@ -327,20 +329,24 @@ const ResetPassword: React.FC = () => {
 											<CheckCircleIcon
 												sx={{
 													fontSize: 16,
-													color: "green",
+													color: "success.main",
 												}}
 											/>
 										) : (
 											<CancelIcon
 												sx={{
 													fontSize: 16,
-													color: "red",
+													color: "error.main",
 												}}
 											/>
 										)}
 										<Typography
 											variant="body2"
-											color={rule.valid ? "green" : "red"}
+											color={
+												rule.valid
+													? "success.main"
+													: "error.main"
+											}
 										>
 											{rule.label}
 										</Typography>
