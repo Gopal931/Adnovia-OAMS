@@ -5,8 +5,8 @@ export const theme = createTheme({
 		primary: {
 			main: "#1976d2",
 		},
-		background: {
-			default: "#f5f5f5",
+		secondary: {
+			main: "#de6834",
 		},
 		success: {
 			main: "#2e7d32",
@@ -14,25 +14,88 @@ export const theme = createTheme({
 		error: {
 			main: "#d32f2f",
 		},
+		warning: {
+			main: "#ed6c02",
+		},
+		info: {
+			main: "#0288d1",
+		},
+
+		background: {
+			default: "#f5f5f5",
+			paper: "#ffffff",
+		},
+
+		text: {
+			primary: "#1a1a1a",
+			secondary: "#555",
+		},
+
+		divider: "#e0e0e0",
 	},
 
 	typography: {
+		fontFamily: `"Inter", "Roboto", "Helvetica", "Arial", sans-serif`,
+
+		h1: { fontSize: "2.2rem", fontWeight: 600 },
+		h2: { fontSize: "1.8rem", fontWeight: 600 },
+		h3: { fontSize: "1.6rem", fontWeight: 600 },
+		h4: { fontSize: "1.4rem", fontWeight: 600 },
+		h5: { fontSize: "1.2rem", fontWeight: 600 },
+		h6: { fontSize: "1rem", fontWeight: 600 },
+
+		body1: { fontSize: "0.95rem" },
+		body2: { fontSize: "0.85rem" },
+
 		button: {
-			// textTransform: "none",
-			fontWeight: 400,
+			fontWeight: 500,
+			textTransform: "none",
 		},
 	},
 
+	shape: {
+		borderRadius: 8,
+	},
+
+	spacing: 8,
+
 	components: {
-		MuiTextField: {
+		MuiCssBaseline: {
+			styleOverrides: {
+				body: {
+					margin: 0,
+					padding: 0,
+				},
+			},
+		},
+
+		MuiButton: {
 			defaultProps: {
-				size: "small",
+				disableElevation: true,
 			},
 			styleOverrides: {
 				root: {
-					"& .MuiInputBase-input": {
-						padding: "10px 16px",
-					},
+					borderRadius: 6,
+					padding: "8px 16px",
+					letterSpacing: "0.4px",
+				},
+			},
+		},
+
+		MuiTextField: {
+			defaultProps: {
+				size: "small",
+				variant: "outlined",
+			},
+		},
+
+		MuiOutlinedInput: {
+			styleOverrides: {
+				root: {
+					borderRadius: 6,
+				},
+				input: {
+					padding: "10px 14px",
 				},
 			},
 		},
@@ -40,21 +103,52 @@ export const theme = createTheme({
 		MuiInputLabel: {
 			styleOverrides: {
 				root: {
-					fontSize: "100",
+					fontSize: 14,
 					color: "#858383",
 				},
 			},
 		},
 
-		MuiButton: {
+		MuiPaper: {
 			styleOverrides: {
 				root: {
-					padding: "8px 16px",
-					letterSpacing: "0.5px",
+					borderRadius: 10,
+				},
+			},
+		},
+
+		MuiCard: {
+			styleOverrides: {
+				root: {
+					borderRadius: 10,
+					boxShadow: "0px 2px 8px rgba(0,0,0,0.05)",
+				},
+			},
+		},
+
+		MuiAppBar: {
+			styleOverrides: {
+				root: {
 					boxShadow: "none",
-					"&:hover": {
-						boxShadow: "none",
-					},
+				},
+			},
+		},
+
+		MuiTableCell: {
+			styleOverrides: {
+				root: {
+					padding: "10px",
+				},
+				head: {
+					fontWeight: 600,
+				},
+			},
+		},
+
+		MuiChip: {
+			styleOverrides: {
+				root: {
+					borderRadius: 6,
 				},
 			},
 		},
