@@ -9,7 +9,7 @@ import {
 	MenuItem,
 	TextField,
 	Tooltip,
-	Divider,
+	Stack,
 } from "@mui/material";
 import {
 	DataGrid,
@@ -29,9 +29,10 @@ import { useNotification } from "../contexts/NotificationContext";
 import type { Campaign } from "../types";
 import { useNavigate } from "react-router-dom";
 
-import VisibilityIcon from "@mui/icons-material/Visibility";
+import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import EditIcon from "@mui/icons-material/Edit";
-import FullScreenLoader from "../component/FullScreenLoader";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 
 const getErrorMessage = (error: unknown) => {
 	if (isAxiosError(error)) {
@@ -93,7 +94,6 @@ function CampaignsPage() {
 	const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(
 		null
 	);
-	const [isStatusUpdating, setIsStatusUpdating] = useState(false);
 
 	const open = Boolean(anchorEl);
 
@@ -168,7 +168,6 @@ function CampaignsPage() {
 	};
 
 	const toggleStatus = async (campaign: Campaign) => {
-		setIsStatusUpdating(true);
 		try {
 			await apiClient.patch(`/api/campaigns/${campaign._id}/status`, {
 				campaignStatus:
@@ -181,17 +180,14 @@ function CampaignsPage() {
 			fetchCampaigns();
 		} catch (error) {
 			showNotification(getErrorMessage(error), "error");
-		} finally {
-			setIsStatusUpdating(false);
 		}
 	};
-	if (isStatusUpdating) return <FullScreenLoader />;
 
 	const columns: GridColDef[] = [
 		{
 			field: "campaignName",
 			headerName: "Name",
-			flex: 1.1,
+			flex: 0.9,
 			minWidth: 150,
 			renderCell: (params: GridRenderCellParams<Campaign>) => {
 				const description =
@@ -220,35 +216,35 @@ function CampaignsPage() {
 		{
 			field: "createdAt",
 			headerName: "Created Date",
-			flex: 0.9,
+			flex: 0.7,
 			minWidth: 110,
 			valueFormatter: value => formatDate(value),
 		},
 		{
 			field: "campaignType",
 			headerName: "Type",
-			flex: 0.9,
+			flex: 0.6,
 			minWidth: 100,
 		},
 		{
 			field: "assignedToCaller",
 			headerName: "Assigned Callers",
-			flex: 0.8,
+			flex: 0.7,
 			minWidth: 120,
 			valueGetter: (_, row) => getAssignedCallerCount(row),
 		},
 		{
 			field: "leadCount",
 			headerName: "Lead Count",
-			flex: 0.7,
+			flex: 0.6,
 			minWidth: 90,
 			valueGetter: (_, row) => row.leadCount ?? 0,
 		},
 		{
 			field: "campaignStatus",
 			headerName: "Campaign Status",
-			flex: 0.8,
-			minWidth: 120,
+			flex: 0.6,
+			minWidth: 100,
 			renderCell: (params: GridRenderCellParams<Campaign>) => (
 				<Switch
 					checked={params.row.campaignStatus === "Active"}
@@ -262,7 +258,7 @@ function CampaignsPage() {
 		{
 			field: "actions",
 			headerName: "Actions",
-			width: 70,
+			width: 90,
 			sortable: false,
 			renderCell: (params: GridRenderCellParams<Campaign>) => (
 				<IconButton
@@ -279,7 +275,7 @@ function CampaignsPage() {
 	];
 
 	return (
-		<Box>
+		<Stack sx={{ height: "100%", overflow: "hidden" }}>
 			<Box
 				mb={2}
 				sx={{
@@ -288,6 +284,7 @@ function CampaignsPage() {
 					justifyContent: "space-between",
 					alignItems: { xs: "stretch", sm: "center" },
 					gap: 2,
+					flexShrink: 0,
 				}}
 			>
 				<TextField
@@ -319,51 +316,48 @@ function CampaignsPage() {
 					Create Campaign
 				</Button>
 			</Box>
-
-			<DataGrid
-				rows={campaigns}
-				columns={columns}
-				getRowId={row => row._id}
-				rowCount={totalCampaigns}
-				paginationMode="server"
-				paginationModel={paginationModel}
-				onPaginationModelChange={setPaginationModel}
-				pageSizeOptions={[5, 10, 25, 50]}
-				loading={loading}
-				onRowClick={params => navigate(`/campaign/${params.row._id}`)}
-				sx={{
-					cursor: "pointer",
-				}}
-				slotProps={{
-					loadingOverlay: {
-						variant: "circular-progress",
-						noRowsVariant: "circular-progress",
-					},
-				}}
-			/>
+			<Box sx={{ flex: 1, overflow: "hidden", minHeight: 0 }}>
+				<DataGrid
+					rows={campaigns}
+					columns={columns}
+					getRowId={row => row._id}
+					rowCount={totalCampaigns}
+					paginationMode="server"
+					paginationModel={paginationModel}
+					onPaginationModelChange={setPaginationModel}
+					pageSizeOptions={[5, 10, 25, 50]}
+					loading={loading}
+					onRowClick={params =>
+						navigate(`/campaign/${params.row._id}`)
+					}
+					sx={{
+						cursor: "pointer",
+						height: "100%",
+					}}
+					slotProps={{
+						loadingOverlay: {
+							variant: "circular-progress",
+							noRowsVariant: "circular-progress",
+						},
+					}}
+				/>
+			</Box>
 
 			<Menu
 				anchorEl={anchorEl}
 				open={open}
 				onClose={handleMenuClose}
-				anchorOrigin={{
-					vertical: "bottom",
-					horizontal: "left",
-				}}
 				transformOrigin={{
 					vertical: "top",
 					horizontal: "right",
 				}}
 				slotProps={{
 					paper: {
-						elevation: 2,
+						elevation: 3,
 						sx: {
-							minWidth: 140,
-							borderRadius: 1,
 							"& .MuiMenuItem-root": {
 								fontSize: 14,
-								gap: 1,
-								py: 1,
+								gap: 1.5,
 							},
 						},
 					},
@@ -377,7 +371,7 @@ function CampaignsPage() {
 						}
 					}}
 				>
-					<VisibilityIcon fontSize="small" />
+					<PeopleAltOutlinedIcon fontSize="small" color="primary" />
 					View
 				</MenuItem>
 
@@ -388,11 +382,9 @@ function CampaignsPage() {
 						}
 					}}
 				>
-					<EditIcon fontSize="small" />
+					<EditIcon fontSize="small" color="info" />
 					Edit
 				</MenuItem>
-
-				<Divider sx={{ my: 0.5 }} />
 
 				<MenuItem
 					onClick={() => {
@@ -408,6 +400,11 @@ function CampaignsPage() {
 								: "success.main",
 					}}
 				>
+					{selectedCampaign?.campaignStatus === "Active" ? (
+						<VisibilityOffIcon fontSize="small" color="error" />
+					) : (
+						<VisibilityIcon fontSize="small" color="success" />
+					)}
 					{selectedCampaign?.campaignStatus === "Active"
 						? "Set Inactive"
 						: "Set Active"}
@@ -423,7 +420,7 @@ function CampaignsPage() {
 				onSuccess={fetchCampaigns}
 				campaignToEdit={editingCampaign}
 			/>
-		</Box>
+		</Stack>
 	);
 }
 

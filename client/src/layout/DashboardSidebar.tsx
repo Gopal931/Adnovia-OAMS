@@ -256,8 +256,8 @@ export default function DashboardLayout({ children }: Props) {
 				sx={{
 					flexGrow: 1,
 					maxHeight: "100vh",
-					maxWidth: "100vw",
-					overflow: "auto",
+					width: "100%",
+					overflow: "hidden",
 					display: "flex",
 					flexDirection: "column",
 				}}
@@ -310,7 +310,9 @@ export default function DashboardLayout({ children }: Props) {
 					</Box>
 				</Box>
 				{/* CONTENT */}
-				<Box sx={{ p: 3 }}>{children}</Box>
+				<Box sx={{ p: 3, flex: 1, overflow: "auto", minHeight: 0 }}>
+					{children}
+				</Box>
 			</Box>
 			<Menu
 				anchorEl={anchorEl}

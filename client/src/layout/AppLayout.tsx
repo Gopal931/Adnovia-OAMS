@@ -62,7 +62,7 @@ function AppLayout() {
 					/> */}
 					<>
 						{/* Admin Controls */}
-						{access.isAdmin && (
+						{(access.isAdmin || access.isCaller) && (
 							<>
 								<Route
 									path="/dashboard"

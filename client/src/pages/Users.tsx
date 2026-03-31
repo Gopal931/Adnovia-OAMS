@@ -8,6 +8,7 @@ import {
 	MenuItem,
 	TextField,
 	Button,
+	Stack,
 } from "@mui/material";
 import {
 	DataGrid,
@@ -18,6 +19,10 @@ import {
 
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import SearchIcon from "@mui/icons-material/Search";
+import EditIcon from "@mui/icons-material/Edit";
+import PersonOutlinedIcon from "@mui/icons-material/PersonOutlined";
+import PersonOffOutlinedIcon from "@mui/icons-material/PersonOffOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
 import { rolesValuesNumToStr } from "../constants";
 import { useNotification } from "../contexts/NotificationContext";
@@ -195,7 +200,7 @@ function Users() {
 		{
 			field: "actions",
 			headerName: "Actions",
-			width: 80,
+			width: 100,
 			sortable: false,
 			renderCell: (params: GridRenderCellParams) => (
 				<IconButton
@@ -209,7 +214,7 @@ function Users() {
 	];
 
 	return (
-		<Box>
+		<Stack sx={{ height: "100%", overflow: "hidden" }}>
 			<Box
 				mb={2}
 				sx={{
@@ -218,6 +223,7 @@ function Users() {
 					justifyContent: "space-between",
 					alignItems: { xs: "stretch", sm: "center" },
 					gap: 2,
+					flexShrink: 0,
 				}}
 			>
 				<TextField
@@ -249,30 +255,63 @@ function Users() {
 				</Button>
 			</Box>
 
-			<DataGrid
-				rows={users}
-				columns={columns}
-				getRowId={row => row._id}
-				rowCount={totalUsers}
-				paginationMode="server"
-				paginationModel={paginationModel}
-				onPaginationModelChange={setPaginationModel}
-				pageSizeOptions={[5, 10, 25, 50]}
-				loading={loading}
+			<Box
+				sx={{
+					flex: 1,
+					overflow: "hidden",
+					minHeight: 0,
+					height: "100%",
+				}}
+			>
+				<DataGrid
+					rows={users}
+					columns={columns}
+					getRowId={row => row._id}
+					rowCount={totalUsers}
+					paginationMode="server"
+					paginationModel={paginationModel}
+					onPaginationModelChange={setPaginationModel}
+					pageSizeOptions={[5, 10, 25, 50]}
+					loading={loading}
+					autoHeight={false}
+					sx={{
+						height: "100%",
+					}}
+					slotProps={{
+						loadingOverlay: {
+							variant: "circular-progress",
+							noRowsVariant: "circular-progress",
+						},
+					}}
+				/>
+			</Box>
+
+			<Menu
+				anchorEl={anchorEl}
+				open={open}
+				onClose={handleMenuClose}
+				transformOrigin={{
+					vertical: "top",
+					horizontal: "right",
+				}}
 				slotProps={{
-					loadingOverlay: {
-						variant: "circular-progress",
-						noRowsVariant: "circular-progress",
+					paper: {
+						elevation: 3,
+						sx: {
+							"& .MuiMenuItem-root": {
+								fontSize: 14,
+								gap: 1.5,
+							},
+						},
 					},
 				}}
-			/>
-
-			<Menu anchorEl={anchorEl} open={open} onClose={handleMenuClose}>
+			>
 				<MenuItem
 					onClick={() => {
 						if (selectedUser) handleEditUser(selectedUser);
 					}}
 				>
+					<EditIcon fontSize="small" color="info" />
 					Edit
 				</MenuItem>
 
@@ -282,7 +321,18 @@ function Users() {
 							toggleStatus(selectedUser._id, selectedUser.status);
 						handleMenuClose();
 					}}
+					sx={{
+						color:
+							selectedUser?.status === 1
+								? "error.main"
+								: "success.main",
+					}}
 				>
+					{selectedUser?.status === 1 ? (
+						<PersonOffOutlinedIcon fontSize="small" color="error" />
+					) : (
+						<PersonOutlinedIcon fontSize="small" color="success" />
+					)}
 					{selectedUser?.status === 1 ? "Disable" : "Enable"}
 				</MenuItem>
 
@@ -291,7 +341,9 @@ function Users() {
 						if (selectedUser) deleteUser(selectedUser._id);
 						handleMenuClose();
 					}}
+					sx={{ color: "error.main" }}
 				>
+					<DeleteOutlineIcon fontSize="small" color="error" />
 					Delete
 				</MenuItem>
 			</Menu>
@@ -305,7 +357,7 @@ function Users() {
 				onSuccess={fetchUsers}
 				userToEdit={editingUser}
 			/>
-		</Box>
+		</Stack>
 	);
 }
 
