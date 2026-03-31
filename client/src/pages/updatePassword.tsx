@@ -8,8 +8,6 @@ import {
 	Button,
 	List,
 	ListItem,
-	Snackbar,
-	Alert,
 	CircularProgress,
 	IconButton,
 	InputAdornment,
@@ -34,12 +32,6 @@ const UpdatePassword: React.FC = () => {
 	const [loading, setLoading] = useState<boolean>(false);
 	const [showPassword, setShowPassword] = useState(false);
 	const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-	const [snack, setSnack] = useState({
-		open: false,
-		message: "",
-		severity: "success" as "success" | "error",
-	});
 
 	const validations = {
 		length: password.length >= 8,
@@ -115,19 +107,17 @@ const UpdatePassword: React.FC = () => {
 			justifyContent="center"
 			alignItems="center"
 			minHeight="100vh"
-			bgcolor="#f5f5f5"
+			bgcolor="background.default"
 		>
 			<Paper
 				elevation={3}
-				style={{
+				sx={{
+					p: 6,
 					display: "flex",
 					flexDirection: "column",
 					justifyContent: "center",
-				}}
-				sx={{
-					p: 6,
-					width: { xs: "90%", sm: 400, md: 450 },
-					height: { xs: "80%", sm: 450, md: 550 },
+					width: { xs: "90%", sm: 400, md: 410 },
+					height: { xs: "80%", sm: 450, md: 500 },
 					borderRadius: 2,
 				}}
 			>
@@ -169,26 +159,29 @@ const UpdatePassword: React.FC = () => {
 							value={password}
 							onChange={e => setPassword(e.target.value)}
 							disabled={loading}
-							InputProps={{
-								endAdornment: password && (
-									<InputAdornment position="end">
-										<IconButton
-											onClick={() =>
-												setShowPassword(prev => !prev)
-											}
-											edge="end"
-											size="small"
-										>
-											{showPassword ? (
-												<VisibilityOff fontSize="small" />
-											) : (
-												<Visibility fontSize="small" />
-											)}
-										</IconButton>
-									</InputAdornment>
-								),
+							slotProps={{
+								input: {
+									endAdornment: password ? (
+										<InputAdornment position="end">
+											<IconButton
+												onClick={() =>
+													setShowPassword(
+														prev => !prev
+													)
+												}
+												edge="end"
+												size="small"
+											>
+												{showPassword ? (
+													<VisibilityOff fontSize="small" />
+												) : (
+													<Visibility fontSize="small" />
+												)}
+											</IconButton>
+										</InputAdornment>
+									) : null,
+								},
 							}}
-							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<TextField
@@ -198,28 +191,29 @@ const UpdatePassword: React.FC = () => {
 							value={confirmPassword}
 							onChange={e => setConfirmPassword(e.target.value)}
 							disabled={loading}
-							InputProps={{
-								endAdornment: confirmPassword && (
-									<InputAdornment position="end">
-										<IconButton
-											onClick={() =>
-												setShowConfirmPassword(
-													prev => !prev
-												)
-											}
-											edge="end"
-											size="small"
-										>
-											{showConfirmPassword ? (
-												<VisibilityOff fontSize="small" />
-											) : (
-												<Visibility fontSize="small" />
-											)}
-										</IconButton>
-									</InputAdornment>
-								),
+							slotProps={{
+								input: {
+									endAdornment: confirmPassword ? (
+										<InputAdornment position="end">
+											<IconButton
+												onClick={() =>
+													setShowConfirmPassword(
+														prev => !prev
+													)
+												}
+												edge="end"
+												size="small"
+											>
+												{showConfirmPassword ? (
+													<VisibilityOff fontSize="small" />
+												) : (
+													<Visibility fontSize="small" />
+												)}
+											</IconButton>
+										</InputAdornment>
+									) : null,
+								},
 							}}
-							InputLabelProps={{ style: { fontSize: "18px" } }}
 						/>
 
 						<Typography variant="body2" mt={1}>
@@ -264,21 +258,25 @@ const UpdatePassword: React.FC = () => {
 											<CheckCircleIcon
 												sx={{
 													fontSize: 16,
-													color: "green",
+													color: "success.main",
 												}}
 											/>
 										) : (
 											<CancelIcon
 												sx={{
 													fontSize: 16,
-													color: "red",
+													color: "error.main",
 												}}
 											/>
 										)}
 
 										<Typography
 											variant="body2"
-											color={rule.valid ? "green" : "red"}
+											color={
+												rule.valid
+													? "success.main"
+													: "error.main"
+											}
 										>
 											{rule.label}
 										</Typography>
@@ -306,7 +304,7 @@ const UpdatePassword: React.FC = () => {
 								<Typography
 									onClick={() => navigate(-1)}
 									sx={{
-										color: "#1976d2",
+										color: "primary.main",
 										textDecoration: "underline",
 										cursor: "pointer",
 										textAlign: "center",
@@ -319,14 +317,6 @@ const UpdatePassword: React.FC = () => {
 					</Stack>
 				</form>
 			</Paper>
-
-			<Snackbar
-				open={snack.open}
-				autoHideDuration={4000}
-				onClose={() => setSnack({ ...snack, open: false })}
-			>
-				<Alert severity={snack.severity}>{snack.message}</Alert>
-			</Snackbar>
 		</Box>
 	);
 };
