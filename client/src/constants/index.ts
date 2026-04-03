@@ -25,3 +25,9 @@ export const LEAD_UPLOAD_STEPS = [
 ] as const;
 
 export const LEAD_UPLOAD_BATCH_SIZE = 100;
+
+export const STAGES = [
+	{ label: "New Leads", statuses: ["New"] },
+	{ label: "In Progress", statuses: ["Contacted", "Interested"] },
+	{ label: "Qualified", statuses: ["Converted", "Not Interested"] },
+] as const;

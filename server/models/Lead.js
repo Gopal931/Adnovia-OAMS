@@ -83,8 +83,17 @@ const leadSchema = new mongoose.Schema(
 			type: Date,
 		},
 		stage: {
-			type: String,
-			// required: true,
+			type: Number,
+			enum: [1, 2, 3],
+			default: 1,
+		},
+		assignedCaller: {
+			type: mongoose.Schema.Types.ObjectId,
+			ref: "User",
+		},
+		isDeleted: {
+			type: Boolean,
+			default: false,
 		},
 		remarks: [
 			{

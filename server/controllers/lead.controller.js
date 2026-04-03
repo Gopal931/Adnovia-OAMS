@@ -4,6 +4,7 @@ import { Lead } from "../models/Lead.js";
 import { Operation } from "../models/Operation.js";
 import { FailedLead } from "../models/FailedLead.js";
 import { leadValidationSchema } from "../validations/lead.validation.js";
+const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const validateLeads = leads => {
 	const valid = [];
@@ -243,21 +244,93 @@ export const deleteFailedLeads = async (req, res) => {
 export const getLeadsByCampaign = async (req, res) => {
 	try {
 		const { id: campaignId } = req.params;
-		const { page = 1, limit = 10 } = req.query;
+		const {
+			page = 1,
+			limit = 10,
+			search = "",
+			stream,
+			class: classVal,
+			stage,
+			leadStatus,
+			callerIds,
+		} = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({ message: "Invalid campaign id" });
 		}
 
+		const query = {
+			campaignId: new mongoose.Types.ObjectId(campaignId),
+			isDeleted: { $ne: true },
+		};
+
+		if (stage) query.stage = Number(stage);
+		if (stream) query.stream = stream;
+		if (classVal) query.class = classVal;
+		if (leadStatus) query.leadStatus = leadStatus;
+		if (callerIds) {
+			const parts = callerIds.split(",");
+			const hasUnassigned = parts.includes("unassigned");
+			const ids = parts
+				.filter(id => mongoose.Types.ObjectId.isValid(id))
+				.map(id => new mongoose.Types.ObjectId(id));
+
+			if (hasUnassigned && ids.length > 0) {
+				query.$or = [
+					{ assignedCaller: null },
+					{ assignedCaller: { $exists: false } },
+					{ assignedCaller: { $in: ids } },
+				];
+			} else if (hasUnassigned) {
+				query.$or = [
+					{ assignedCaller: null },
+					{ assignedCaller: { $exists: false } },
+				];
+			} else if (ids.length > 0) {
+				query.assignedCaller = { $in: ids };
+			}
+		}
+
+		const normalizedSearch = String(search).trim();
+
+		if (normalizedSearch) {
+			const parts = normalizedSearch.split(/\s+/);
+
+			if (parts.length === 1) {
+				const escaped = escapeRegex(parts[0]);
+				query.$or = [
+					{ firstName: { $regex: escaped, $options: "i" } },
+					{ middleName: { $regex: escaped, $options: "i" } },
+					{ lastName: { $regex: escaped, $options: "i" } },
+					{ studentMobile: { $regex: escaped, $options: "i" } },
+					{ parentMobile: { $regex: escaped, $options: "i" } },
+				];
+			} else {
+				const first = escapeRegex(parts[0]);
+				const rest = escapeRegex(parts.slice(1).join(" "));
+				query.$and = [
+					{ firstName: { $regex: first, $options: "i" } },
+					{
+						$or: [
+							{ middleName: { $regex: rest, $options: "i" } },
+							{ lastName: { $regex: rest, $options: "i" } },
+						],
+					},
+				];
+			}
+		}
+
 		const numericPage = Number(page);
 		const numericLimit = Number(limit);
 
-		const leads = await Lead.find({ campaignId })
-			.sort({ createdAt: -1 })
-			.skip((numericPage - 1) * numericLimit)
-			.limit(numericLimit);
-
-		const total = await Lead.countDocuments({ campaignId });
+		const [leads, total] = await Promise.all([
+			Lead.find(query)
+				.populate("assignedCaller", "firstName lastName")
+				.sort({ createdAt: -1, _id: -1 })
+				.skip((numericPage - 1) * numericLimit)
+				.limit(numericLimit),
+			Lead.countDocuments(query),
+		]);
 
 		res.status(200).json({
 			success: true,
@@ -271,5 +344,369 @@ export const getLeadsByCampaign = async (req, res) => {
 	} catch (err) {
 		console.error("getLeadsByCampaign error:", err);
 		res.status(500).json({ message: "Failed to fetch leads" });
+	}
+};
+
+export const getLeadStageCounts = async (req, res) => {
+	try {
+		const { id: campaignId } = req.params;
+
+		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
+			return res.status(400).json({
+				message: "Something went wrong. Please go back and try again.",
+			});
+		}
+
+		const counts = await Lead.aggregate([
+			{
+				$match: {
+					campaignId: new mongoose.Types.ObjectId(campaignId),
+					isDeleted: { $ne: true },
+				},
+			},
+			{ $group: { _id: "$stage", count: { $sum: 1 } } },
+		]);
+
+		const countMap = {};
+		for (const item of counts) {
+			countMap[item._id] = item.count;
+		}
+
+		const stageCounts = [
+			countMap[1] ?? 0,
+			countMap[2] ?? 0,
+			countMap[3] ?? 0,
+		];
+
+		res.status(200).json({ success: true, data: stageCounts });
+	} catch (err) {
+		console.error("getLeadStageCounts error:", err);
+		res.status(500).json({
+			message: "Failed to fetch stage counts. Please try again.",
+		});
+	}
+};
+
+export const moveLeadsToNextStage = async (req, res) => {
+	try {
+		const { leadIds, currentStage, campaignId } = req.body;
+
+		if (!Array.isArray(leadIds) || leadIds.length === 0) {
+			return res.status(400).json({
+				message: "No leads selected. Please select at least one lead.",
+			});
+		}
+		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
+			return res.status(400).json({ message: "Invalid campaign." });
+		}
+
+		const nextStage = currentStage + 1;
+
+		if (nextStage > 3) {
+			return res.status(400).json({
+				message: "Leads are already in the final stage.",
+			});
+		}
+
+		const validIds = leadIds.filter(id =>
+			mongoose.Types.ObjectId.isValid(id)
+		);
+
+		if (validIds.length === 0) {
+			return res.status(400).json({
+				message: "Invalid lead IDs provided.",
+			});
+		}
+
+		const result = await Lead.updateMany(
+			{
+				_id: { $in: validIds },
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				stage: currentStage,
+			},
+			{ $set: { stage: nextStage } }
+		);
+
+		return res.status(200).json({
+			success: true,
+			moved: result.modifiedCount,
+			message: `${result.modifiedCount} leads moved to stage ${nextStage}.`,
+		});
+	} catch (err) {
+		console.error("moveLeadsToNextStage error:", err);
+		res.status(500).json({
+			message: "Failed to move leads. Please try again.",
+		});
+	}
+};
+
+export const assignCallerToLeads = async (req, res) => {
+	try {
+		const { leadIds, callerId, campaignId } = req.body;
+
+		if (!Array.isArray(leadIds) || leadIds.length === 0) {
+			return res.status(400).json({
+				message: "No leads selected. Please select at least one lead.",
+			});
+		}
+
+		if (!callerId || !mongoose.Types.ObjectId.isValid(callerId)) {
+			return res.status(400).json({
+				message: "Invalid caller selected. Please try again.",
+			});
+		}
+
+		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
+			return res.status(400).json({ message: "Invalid campaign." });
+		}
+
+		const validIds = leadIds.filter(id =>
+			mongoose.Types.ObjectId.isValid(id)
+		);
+
+		if (validIds.length === 0) {
+			return res.status(400).json({
+				message: "Invalid lead IDs provided.",
+			});
+		}
+
+		const result = await Lead.updateMany(
+			{ _id: { $in: validIds } },
+			{ $set: { assignedCaller: new mongoose.Types.ObjectId(callerId) } }
+		);
+
+		return res.status(200).json({
+			success: true,
+			assigned: result.modifiedCount,
+			message: `Caller assigned to ${result.modifiedCount} leads successfully.`,
+		});
+	} catch (err) {
+		console.error("assignCallerToLeads error:", err);
+		res.status(500).json({
+			message: "Failed to assign caller. Please try again.",
+		});
+	}
+};
+
+export const moveLeadsToPreviousStage = async (req, res) => {
+	try {
+		const { leadIds, currentStage, campaignId } = req.body;
+
+		if (!Array.isArray(leadIds) || leadIds.length === 0) {
+			return res.status(400).json({
+				message: "No leads selected. Please select at least one lead.",
+			});
+		}
+
+		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
+			return res.status(400).json({ message: "Invalid campaign." });
+		}
+
+		if (!currentStage || ![2, 3].includes(Number(currentStage))) {
+			return res.status(400).json({ message: "Invalid stage." });
+		}
+
+		const prevStage = Number(currentStage) - 1;
+
+		const validIds = leadIds.filter(id =>
+			mongoose.Types.ObjectId.isValid(id)
+		);
+
+		if (validIds.length === 0) {
+			return res
+				.status(400)
+				.json({ message: "Invalid lead IDs provided." });
+		}
+
+		const result = await Lead.updateMany(
+			{
+				_id: { $in: validIds },
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				stage: Number(currentStage),
+			},
+			{ $set: { stage: prevStage } }
+		);
+
+		return res.status(200).json({
+			success: true,
+			moved: result.modifiedCount,
+			message: `${result.modifiedCount} leads moved back to stage ${prevStage}.`,
+		});
+	} catch (err) {
+		console.error("moveLeadsToPreviousStage error:", err);
+		res.status(500).json({
+			message: "Failed to move leads. Please try again.",
+		});
+	}
+};
+
+export const updateLead = async (req, res) => {
+	try {
+		const { id: leadId } = req.params;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+			return res.status(400).json({ message: "Invalid lead ID." });
+		}
+
+		const {
+			firstName,
+			middleName,
+			lastName,
+			leadStatus,
+			studentMobile,
+			parentMobile,
+			whatsappNumber,
+			city,
+			class: classVal,
+			stream,
+			schoolName,
+			sourceOfLead,
+			callerId,
+		} = req.body;
+
+		if (!firstName?.trim()) {
+			return res.status(400).json({ message: "First name is required." });
+		}
+
+		if (
+			!studentMobile?.trim() &&
+			!parentMobile?.trim() &&
+			!whatsappNumber?.trim()
+		) {
+			return res.status(400).json({
+				message: "At least one mobile number is required.",
+			});
+		}
+
+		const updateData = {
+			firstName,
+			middleName,
+			lastName,
+			leadStatus,
+			studentMobile,
+			parentMobile,
+			whatsappNumber,
+			city,
+			class: classVal,
+			stream,
+			schoolName,
+			sourceOfLead,
+		};
+
+		if (callerId && mongoose.Types.ObjectId.isValid(callerId)) {
+			updateData.assignedCaller = new mongoose.Types.ObjectId(callerId);
+		} else {
+			updateData.assignedCaller = null;
+		}
+
+		const updatedLead = await Lead.findOneAndUpdate(
+			{
+				_id: leadId,
+				isDeleted: { $ne: true },
+			},
+			{ $set: updateData },
+			{ new: true }
+		).populate("assignedCaller", "firstName lastName");
+
+		if (!updatedLead) {
+			return res.status(404).json({ message: "Lead not found." });
+		}
+
+		return res.status(200).json({
+			success: true,
+			data: updatedLead,
+			message: "Lead updated successfully.",
+		});
+	} catch (err) {
+		console.error("updateLead error:", err);
+		res.status(500).json({
+			message: "Failed to update lead. Please try again.",
+		});
+	}
+};
+
+export const deleteLead = async (req, res) => {
+	try {
+		const { id: leadId } = req.params;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+			return res.status(400).json({ message: "Invalid lead ID." });
+		}
+
+		const lead = await Lead.findOne({
+			_id: leadId,
+			isDeleted: { $ne: true },
+		});
+
+		if (!lead) {
+			return res.status(404).json({ message: "Lead not found." });
+		}
+
+		lead.isDeleted = true;
+		await lead.save();
+
+		await Campaign.findByIdAndUpdate(lead.campaignId, {
+			$inc: { leadCount: -1 },
+		});
+
+		return res.status(200).json({
+			success: true,
+			message: "Lead deleted successfully.",
+		});
+	} catch (err) {
+		console.error("deleteLead error:", err);
+		res.status(500).json({
+			message: "Failed to delete lead. Please try again.",
+		});
+	}
+};
+
+export const deleteLeads = async (req, res) => {
+	try {
+		const { leadIds, campaignId } = req.body;
+
+		if (!Array.isArray(leadIds) || leadIds.length === 0) {
+			return res.status(400).json({
+				message: "No leads selected. Please select at least one lead.",
+			});
+		}
+
+		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
+			return res.status(400).json({ message: "Invalid campaign." });
+		}
+
+		const validIds = leadIds.filter(id =>
+			mongoose.Types.ObjectId.isValid(id)
+		);
+
+		if (validIds.length === 0) {
+			return res
+				.status(400)
+				.json({ message: "Invalid lead IDs provided." });
+		}
+
+		const result = await Lead.updateMany(
+			{
+				_id: { $in: validIds },
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				isDeleted: { $ne: true },
+			},
+			{ $set: { isDeleted: true } }
+		);
+
+		await Campaign.findByIdAndUpdate(campaignId, {
+			$inc: { leadCount: -result.modifiedCount },
+		});
+
+		return res.status(200).json({
+			success: true,
+			deleted: result.modifiedCount,
+			message: `${result.modifiedCount} leads deleted successfully.`,
+		});
+	} catch (err) {
+		console.error("deleteLeads error:", err);
+		res.status(500).json({
+			message: "Failed to delete leads. Please try again.",
+		});
 	}
 };

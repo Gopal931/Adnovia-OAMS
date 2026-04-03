@@ -34,6 +34,12 @@ import { Paper } from "@mui/material";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import { LEAD_UPLOAD_STEPS, LEAD_UPLOAD_BATCH_SIZE } from "../../constants";
+import { useAuth } from "../../contexts/AuthContext";
+import {
+	setClearingFlag,
+	removeClearingFlag,
+	isClearingPending,
+} from "../../utils/uploadCleanup";
 
 interface Props {
 	open: boolean;
@@ -49,6 +55,9 @@ export default function LeadUploadModal({
 	onSuccess,
 }: Props) {
 	const { showNotification } = useNotification();
+	const { user } = useAuth();
+	const userId = user?._id ?? "";
+
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [selectedFile, setSelectedFile] = useState<File | null>(null);
 	const [isProcessing, setIsProcessing] = useState(false);
@@ -80,7 +89,26 @@ export default function LeadUploadModal({
 
 		const restoreState = async () => {
 			try {
-				const records = await getLeadsByCampaign(campaignId);
+				if (isClearingPending(userId, campaignId)) {
+					const worker = new Worker(
+						new URL(
+							"../../workers/clearWorker.ts",
+							import.meta.url
+						),
+						{ type: "module" }
+					);
+					worker.postMessage({ userId, campaignId });
+					worker.onmessage = e => {
+						if (e.data.type === "DONE") {
+							removeClearingFlag(userId, campaignId);
+							console.log("Resumed clear done");
+						}
+						worker.terminate();
+					};
+					setIsRestoring(false);
+					return;
+				}
+				const records = await getLeadsByCampaign(userId, campaignId);
 
 				let backendFailed: Record<string, unknown>[] = [];
 				try {
@@ -160,7 +188,7 @@ export default function LeadUploadModal({
 	};
 
 	const handleClearAll = async () => {
-		await clearCampaignLeads(campaignId);
+		await clearCampaignLeads(userId, campaignId);
 		setValidLeads([]);
 		setInvalidLeads([]);
 		setFixedFile(null);
@@ -215,6 +243,7 @@ export default function LeadUploadModal({
 								Math.floor(i / LEAD_UPLOAD_BATCH_SIZE) + 1;
 							await saveLeads(
 								batch,
+								userId,
 								campaignId,
 								"valid",
 								batchNumber
@@ -222,7 +251,7 @@ export default function LeadUploadModal({
 						}
 					}
 					if (invalid.length > 0) {
-						await saveLeads(invalid, campaignId, "invalid");
+						await saveLeads(invalid, userId, campaignId, "invalid");
 					}
 					await loadLeadsFromDB();
 					setActiveStep(1);
@@ -281,11 +310,13 @@ export default function LeadUploadModal({
 			const { type, valid, invalid, message } = e.data;
 			if (type === "DONE") {
 				try {
-					await clearInvalidLeads(campaignId);
+					await clearInvalidLeads(userId, campaignId);
 					const timestamp = Date.now();
 					if (valid.length > 0) {
-						const existingRecords =
-							await getLeadsByCampaign(campaignId);
+						const existingRecords = await getLeadsByCampaign(
+							userId,
+							campaignId
+						);
 						const maxBatch = existingRecords
 							.filter(r => r.type === "valid")
 							.reduce(
@@ -315,6 +346,7 @@ export default function LeadUploadModal({
 								1;
 							await saveLeads(
 								batch,
+								userId,
 								campaignId,
 								"valid",
 								batchNumber
@@ -328,7 +360,12 @@ export default function LeadUploadModal({
 								id: `fix-${timestamp}-${lead.id}`,
 							})
 						);
-						await saveLeads(renamedInvalid, campaignId, "invalid");
+						await saveLeads(
+							renamedInvalid,
+							userId,
+							campaignId,
+							"invalid"
+						);
 					}
 
 					await loadLeadsFromDB();
@@ -401,7 +438,7 @@ export default function LeadUploadModal({
 	};
 
 	const loadLeadsFromDB = async () => {
-		const records = await getLeadsByCampaign(campaignId);
+		const records = await getLeadsByCampaign(userId, campaignId);
 		const valid = records.filter(r => r.type === "valid").map(r => r.data);
 		const invalid = records
 			.filter(r => r.type === "invalid")
@@ -415,7 +452,7 @@ export default function LeadUploadModal({
 		setUploadError(null);
 
 		try {
-			const pendingBatches = await getPendingBatches(campaignId);
+			const pendingBatches = await getPendingBatches(userId, campaignId);
 			if (pendingBatches.size === 0) {
 				try {
 					const res = await apiClient.get(
@@ -429,7 +466,7 @@ export default function LeadUploadModal({
 				return;
 			}
 
-			const allRecords = await getLeadsByCampaign(campaignId);
+			const allRecords = await getLeadsByCampaign(userId, campaignId);
 			const totalBatches = new Set(
 				allRecords
 					.filter(r => r.type === "valid")
@@ -563,12 +600,22 @@ export default function LeadUploadModal({
 
 	const handleDone = async () => {
 		setIsDone(true);
-		await clearCampaignLeads(campaignId);
-		try {
-			await apiClient.delete(`/api/lead/failed/${campaignId}`);
-		} catch {
-			// not critical
-		}
+		// await clearCampaignLeads(userId, campaignId);
+		setClearingFlag(userId, campaignId);
+		const worker = new Worker(
+			new URL("../../workers/clearWorker.ts", import.meta.url),
+			{ type: "module" }
+		);
+
+		worker.postMessage({ userId, campaignId });
+
+		worker.onmessage = e => {
+			if (e.data.type === "DONE") {
+				removeClearingFlag(userId, campaignId);
+				console.log("cleared in background via worker");
+			}
+			worker.terminate();
+		};
 		setValidLeads([]);
 		setInvalidLeads([]);
 		setFixedFile(null);
@@ -612,28 +659,16 @@ export default function LeadUploadModal({
 						</Typography>
 					</Stack>
 				) : (
-					<Stack direction="row">
+					<Stack direction="column">
+						{/* Mobile stepper — shows above content on mobile only */}
 						<Box
-							width={150}
-							flexShrink={0}
-							bgcolor="grey.50"
-							borderRight="1px solid"
-							borderColor="divider"
-							px={2}
-							py={3}
+							sx={{
+								display: { xs: "block", sm: "none" },
+								px: 2,
+								pt: 2,
+							}}
 						>
-							<Typography
-								variant="caption"
-								color="text.secondary"
-							>
-								Follow steps to upload your leads
-							</Typography>
-
-							<Stepper
-								activeStep={activeStep}
-								orientation="vertical"
-								sx={{ mt: 1, "& .MuiStep-root": { pb: 1 } }}
-							>
+							<Stepper activeStep={activeStep} alternativeLabel>
 								{LEAD_UPLOAD_STEPS.map(label => (
 									<Step key={label}>
 										<StepLabel>{label}</StepLabel>
@@ -641,255 +676,104 @@ export default function LeadUploadModal({
 								))}
 							</Stepper>
 						</Box>
-						{activeStep === 0 && (
-							<Stack>
-								<DialogTitle>Upload Leads</DialogTitle>
 
-								<Divider />
+						<Stack direction="row">
+							{/* Desktop sidebar stepper — hidden on mobile */}
+							<Box
+								width={150}
+								flexShrink={0}
+								bgcolor="grey.50"
+								borderRight="1px solid"
+								borderColor="divider"
+								px={2}
+								py={3}
+								sx={{ display: { xs: "none", sm: "block" } }}
+							>
+								<Typography
+									variant="caption"
+									color="text.secondary"
+								>
+									Follow steps to upload your leads
+								</Typography>
+								<Stepper
+									activeStep={activeStep}
+									orientation="vertical"
+									sx={{ mt: 1, "& .MuiStep-root": { pb: 1 } }}
+								>
+									{LEAD_UPLOAD_STEPS.map(label => (
+										<Step key={label}>
+											<StepLabel>{label}</StepLabel>
+										</Step>
+									))}
+								</Stepper>
+							</Box>
 
-								<Box px={2.5} py={3}>
-									<Stack spacing={4.5}>
-										<Box>
-											<Stack
-												direction="row"
-												alignItems="flex-start"
-												justifyContent="space-between"
-											>
-												<Stack spacing={0.5}>
-													<Typography
-														variant="body2"
-														color="text.secondary"
-													>
-														Download Leads Template
-													</Typography>
-													<Typography
-														variant="body2"
-														color="text.secondary"
-													>
-														Use this template to
-														format your leads file
-													</Typography>
-												</Stack>
-												<Button
-													size="small"
-													variant="text"
-													startIcon={<DownloadIcon />}
-													onClick={
-														handleDownloadTemplate
-													}
+							{activeStep === 0 && (
+								<Stack flex={1} width="100%">
+									<DialogTitle sx={{ px: { xs: 2, sm: 3 } }}>
+										Upload Leads
+									</DialogTitle>
+
+									<Divider />
+
+									<Box px={2.5} py={3}>
+										<Stack spacing={4.5}>
+											<Box>
+												<Stack
+													direction="row"
+													alignItems="flex-start"
+													justifyContent="space-between"
 												>
-													Download
-												</Button>
-											</Stack>
-										</Box>
-
-										<Box>
-											<Stack spacing={2}>
-												{isProcessing ? (
-													<Stack
-														alignItems="center"
-														spacing={1}
-														py={2}
-													>
-														<CircularProgress
-															size={28}
-														/>
+													<Stack spacing={0.5}>
 														<Typography
 															variant="body2"
 															color="text.secondary"
 														>
-															Validating{" "}
-															{selectedFile?.name}
-															...
+															Download Leads
+															Template
+														</Typography>
+														<Typography
+															variant="body2"
+															color="text.secondary"
+														>
+															Use this template to
+															format your leads
+															file
 														</Typography>
 													</Stack>
-												) : (
 													<Button
-														fullWidth
-														variant="outlined"
-														color="primary"
+														size="small"
+														variant="text"
 														startIcon={
-															<UploadFileIcon />
+															<DownloadIcon />
 														}
-														onClick={() =>
-															fileInputRef.current?.click()
+														onClick={
+															handleDownloadTemplate
 														}
 													>
-														Choose File
+														Download
 													</Button>
-												)}
-												<Typography
-													variant="body2"
-													color="text.secondary"
-												>
-													Choose a file to import
-													leads. Supported extensions
-													are (.xls, .xlsx)
-												</Typography>
-
-												<input
-													ref={fileInputRef}
-													type="file"
-													accept=".xlsx,.xls"
-													style={{ display: "none" }}
-													onChange={handleFileChange}
-												/>
-											</Stack>
-										</Box>
-									</Stack>
-								</Box>
-							</Stack>
-						)}
-						{activeStep === 1 && (
-							<Stack flex={1}>
-								<DialogTitle>Review Leads</DialogTitle>
-
-								<Divider />
-
-								<Box px={2.5} py={2}>
-									<Stack spacing={1.5}>
-										<Paper
-											variant="outlined"
-											sx={{
-												bgcolor: "#f0fdf4",
-												borderColor: "#bbf7d0",
-												borderRadius: 1,
-												px: 2,
-												py: 1.5,
-											}}
-										>
-											<Stack
-												direction="row"
-												alignItems="center"
-												justifyContent="space-between"
-											>
-												<Stack
-													direction="row"
-													alignItems="center"
-													spacing={1}
-												>
-													<CheckCircleOutlineIcon
-														color="success"
-														fontSize="small"
-													/>
-													<Typography
-														variant="body2"
-														fontWeight={600}
-														color="success.dark"
-													>
-														Valid Leads
-													</Typography>
-													<Typography
-														variant="body2"
-														fontWeight={700}
-														color="success.dark"
-													>
-														{validLeads.length}
-													</Typography>
 												</Stack>
-												<Button
-													size="small"
-													variant="text"
-													color="success"
-													startIcon={<DownloadIcon />}
-													disabled={
-														validLeads.length === 0
-													}
-													onClick={() =>
-														handleDownload("valid")
-													}
-												>
-													Download
-												</Button>
-											</Stack>
-										</Paper>
+											</Box>
 
-										<Paper
-											variant="outlined"
-											sx={{
-												bgcolor: "#fff5f5",
-												borderColor: "#fecaca",
-												borderRadius: 1,
-												px: 2,
-												py: 1.5,
-											}}
-										>
-											<Stack
-												direction="row"
-												alignItems="center"
-												justifyContent="space-between"
-											>
-												<Stack
-													direction="row"
-													alignItems="center"
-													spacing={1}
-												>
-													<ErrorOutlineIcon
-														color="error"
-														fontSize="small"
-													/>
-													<Typography
-														variant="body2"
-														fontWeight={600}
-														color="error.dark"
-													>
-														Invalid Leads
-													</Typography>
-													<Typography
-														variant="body2"
-														fontWeight={700}
-														color="error.dark"
-													>
-														{invalidLeads.length}
-													</Typography>
-												</Stack>
-												<Button
-													size="small"
-													variant="text"
-													color="error"
-													startIcon={<DownloadIcon />}
-													disabled={
-														invalidLeads.length ===
-														0
-													}
-													onClick={() =>
-														handleDownload(
-															"invalid"
-														)
-													}
-												>
-													Download
-												</Button>
-											</Stack>
-										</Paper>
-
-										{invalidLeads.length > 0 && (
-											<Box px={2} py={1}>
-												<Stack spacing={1}>
-													<Typography
-														variant="caption"
-														color="text.secondary"
-													>
-														Download invalid leads,
-														fix errors & re-upload
-														again
-													</Typography>
+											<Box>
+												<Stack spacing={2}>
 													{isProcessing ? (
 														<Stack
 															alignItems="center"
 															spacing={1}
-															py={1}
+															py={2}
 														>
 															<CircularProgress
-																size={24}
+																size={28}
 															/>
 															<Typography
-																variant="caption"
+																variant="body2"
 																color="text.secondary"
 															>
-																Processing{" "}
+																Validating{" "}
 																{
-																	fixedFile?.name
+																	selectedFile?.name
 																}
 																...
 															</Typography>
@@ -898,220 +782,62 @@ export default function LeadUploadModal({
 														<Button
 															fullWidth
 															variant="outlined"
+															color="primary"
 															startIcon={
 																<UploadFileIcon />
 															}
 															onClick={() =>
-																fixedFileInputRef.current?.click()
+																fileInputRef.current?.click()
 															}
 														>
-															Upload Fixed File
+															Choose File
 														</Button>
 													)}
+													<Typography
+														variant="body2"
+														color="text.secondary"
+													>
+														Choose a file to import
+														leads. Supported
+														extensions are (.xls,
+														.xlsx)
+													</Typography>
+
 													<input
-														ref={fixedFileInputRef}
+														ref={fileInputRef}
 														type="file"
 														accept=".xlsx,.xls"
 														style={{
 															display: "none",
 														}}
 														onChange={
-															handleFixedFileChange
+															handleFileChange
 														}
 													/>
 												</Stack>
 											</Box>
-										)}
-									</Stack>
-								</Box>
-
-								<DialogActions>
-									<Button
-										color="inherit"
-										variant="outlined"
-										onClick={handleClearAll}
-									>
-										Clear All
-									</Button>
-									<Button
-										variant="contained"
-										disableElevation
-										disabled={validLeads.length === 0}
-										onClick={async () => {
-											setActiveStep(2);
-											await handleSaveLeads();
-										}}
-									>
-										{`Save ${validLeads.length} Leads`}
-									</Button>
-								</DialogActions>
-							</Stack>
-						)}
-						{activeStep === 2 && (
-							<Stack flex={1}>
-								<DialogTitle>Save to Campaign</DialogTitle>
-								<Divider />
-
-								<Box px={2.5} py={3}>
-									<Stack spacing={3}>
-										<Stack
-											direction="row"
-											justifyContent="space-between"
-											px={1}
-										>
-											<Stack
-												alignItems="center"
-												spacing={0.5}
-											>
-												<Typography
-													variant="h6"
-													fontWeight={700}
-												>
-													{validLeads.length}
-												</Typography>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-												>
-													Total
-												</Typography>
-											</Stack>
-											<Stack
-												alignItems="center"
-												spacing={0.5}
-											>
-												<Typography
-													variant="h6"
-													fontWeight={700}
-													color="success.main"
-												>
-													{uploadProgress.uploaded}
-												</Typography>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-												>
-													Uploaded
-												</Typography>
-											</Stack>
-											<Stack
-												alignItems="center"
-												spacing={0.5}
-											>
-												<Typography
-													variant="h6"
-													fontWeight={700}
-													color="warning.main"
-												>
-													{validLeads.length -
-														uploadProgress.uploaded}
-												</Typography>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-												>
-													Remaining
-												</Typography>
-											</Stack>
-											<Stack
-												alignItems="center"
-												spacing={0.5}
-											>
-												<Typography
-													variant="h6"
-													fontWeight={700}
-													color="error.main"
-												>
-													{failedLeads.length}
-												</Typography>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-												>
-													Failed
-												</Typography>
-											</Stack>
 										</Stack>
+									</Box>
+								</Stack>
+							)}
+							{activeStep === 1 && (
+								<Stack flex={1} width="100%">
+									<DialogTitle sx={{ px: { xs: 2, sm: 3 } }}>
+										Review Leads
+									</DialogTitle>
 
-										<Stack spacing={0.5}>
-											<LinearProgress
-												variant={
-													isUploading
-														? "indeterminate"
-														: "determinate"
-												}
-												value={
-													validLeads.length > 0
-														? (uploadProgress.uploaded /
-																validLeads.length) *
-															100
-														: 100
-												}
-												color={
-													uploadError
-														? "error"
-														: "primary"
-												}
-												sx={{
-													borderRadius: 1,
-													height: 8,
-												}}
-											/>
-											<Stack
-												direction="row"
-												justifyContent="space-between"
-											>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-												>
-													{isUploading
-														? "Uploading..."
-														: uploadError
-															? "Upload interrupted"
-															: uploadProgress.uploaded >
-																  0
-																? "Upload complete"
-																: "Ready to upload"}
-												</Typography>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-												>
-													{Math.round(
-														(uploadProgress.uploaded /
-															validLeads.length) *
-															100
-													) || 0}
-													%
-												</Typography>
-											</Stack>
-										</Stack>
+									<Divider />
 
-										{uploadError && (
-											<Stack spacing={0.5}>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-												>
-													{uploadError}
-												</Typography>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-												>
-													{uploadProgress.uploaded}{" "}
-													leads already saved. Click
-													Resume to continue.
-												</Typography>
-											</Stack>
-										)}
-
-										{failedLeads.length > 0 && (
+									<Box px={2.5} py={2}>
+										<Stack spacing={1.5}>
+											{/* Valid Leads Paper */}
 											<Paper
 												variant="outlined"
 												sx={{
-													px: 2,
+													bgcolor: "#f0fdf4",
+													borderColor: "#bbf7d0",
+													borderRadius: 1,
+													px: 1.5,
 													py: 1.5,
 												}}
 											>
@@ -1123,7 +849,70 @@ export default function LeadUploadModal({
 													<Stack
 														direction="row"
 														alignItems="center"
-														spacing={1}
+														spacing={0.75}
+													>
+														<CheckCircleOutlineIcon
+															color="success"
+															fontSize="small"
+														/>
+														<Typography
+															variant="body2"
+															fontWeight={600}
+															color="success.dark"
+															noWrap
+														>
+															Valid
+														</Typography>
+														<Typography
+															variant="body2"
+															fontWeight={700}
+															color="success.dark"
+														>
+															{validLeads.length}
+														</Typography>
+													</Stack>
+													<Button
+														size="small"
+														variant="text"
+														color="success"
+														startIcon={
+															<DownloadIcon />
+														}
+														disabled={
+															validLeads.length ===
+															0
+														}
+														onClick={() =>
+															handleDownload(
+																"valid"
+															)
+														}
+													>
+														Download
+													</Button>
+												</Stack>
+											</Paper>
+
+											{/* Invalid Leads Paper - same changes */}
+											<Paper
+												variant="outlined"
+												sx={{
+													bgcolor: "#fff5f5",
+													borderColor: "#fecaca",
+													borderRadius: 1,
+													px: 1.5,
+													py: 1.5,
+												}}
+											>
+												<Stack
+													direction="row"
+													alignItems="center"
+													justifyContent="space-between"
+												>
+													<Stack
+														direction="row"
+														alignItems="center"
+														spacing={0.75}
 													>
 														<ErrorOutlineIcon
 															color="error"
@@ -1133,15 +922,18 @@ export default function LeadUploadModal({
 															variant="body2"
 															fontWeight={600}
 															color="error.dark"
+															noWrap
 														>
-															Failed Leads
+															Invalid
 														</Typography>
 														<Typography
 															variant="body2"
 															fontWeight={700}
 															color="error.dark"
 														>
-															{failedLeads.length}
+															{
+																invalidLeads.length
+															}
 														</Typography>
 													</Stack>
 													<Button
@@ -1151,71 +943,395 @@ export default function LeadUploadModal({
 														startIcon={
 															<DownloadIcon />
 														}
-														onClick={
-															handleDownloadFailedLeads
+														disabled={
+															invalidLeads.length ===
+															0
 														}
-														disabled={isUploading}
+														onClick={() =>
+															handleDownload(
+																"invalid"
+															)
+														}
 													>
 														Download
 													</Button>
 												</Stack>
 											</Paper>
-										)}
-									</Stack>
-								</Box>
 
-								<Divider />
+											{invalidLeads.length > 0 && (
+												<Box px={2} py={1}>
+													<Stack spacing={1}>
+														<Typography
+															variant="caption"
+															color="text.secondary"
+														>
+															Download invalid
+															leads, fix errors &
+															re-upload again
+														</Typography>
+														{isProcessing ? (
+															<Stack
+																alignItems="center"
+																spacing={1}
+																py={1}
+															>
+																<CircularProgress
+																	size={24}
+																/>
+																<Typography
+																	variant="caption"
+																	color="text.secondary"
+																>
+																	Processing{" "}
+																	{
+																		fixedFile?.name
+																	}
+																	...
+																</Typography>
+															</Stack>
+														) : (
+															<Button
+																fullWidth
+																variant="outlined"
+																startIcon={
+																	<UploadFileIcon />
+																}
+																onClick={() =>
+																	fixedFileInputRef.current?.click()
+																}
+															>
+																Upload Fixed
+																File
+															</Button>
+														)}
+														<input
+															ref={
+																fixedFileInputRef
+															}
+															type="file"
+															accept=".xlsx,.xls"
+															style={{
+																display: "none",
+															}}
+															onChange={
+																handleFixedFileChange
+															}
+														/>
+													</Stack>
+												</Box>
+											)}
+										</Stack>
+									</Box>
 
-								<DialogActions sx={{ px: 2.5, py: 1.5 }}>
-									<Button
-										fullWidth
-										variant="contained"
-										disableElevation
-										disabled={isUploading || isDone}
-										color={
-											isUploadComplete
-												? "success"
-												: "primary"
-										}
-										onClick={
-											isUploadComplete
-												? handleDone
-												: handleSaveLeads
-										}
-									>
-										{isUploading ? (
+									<DialogActions>
+										<Button
+											color="inherit"
+											variant="outlined"
+											disabled={isProcessing}
+											onClick={handleClearAll}
+											sx={{ whiteSpace: "nowrap" }}
+										>
+											Clear All
+										</Button>
+										<Button
+											variant="contained"
+											disableElevation
+											disabled={
+												validLeads.length === 0 ||
+												isProcessing
+											}
+											sx={{ whiteSpace: "nowrap" }}
+											onClick={async () => {
+												setActiveStep(2);
+												await handleSaveLeads();
+											}}
+										>
+											{`Save ${validLeads.length} Leads`}
+										</Button>
+									</DialogActions>
+								</Stack>
+							)}
+							{activeStep === 2 && (
+								<Stack flex={1} width="100%">
+									<DialogTitle sx={{ px: { xs: 2, sm: 3 } }}>
+										Save to Campaign
+									</DialogTitle>
+									<Divider />
+
+									<Box px={2.5} py={3}>
+										<Stack spacing={3}>
 											<Stack
 												direction="row"
-												alignItems="center"
-												spacing={1}
+												justifyContent="space-between"
+												px={1}
 											>
-												<CircularProgress
-													size={16}
-													color="inherit"
-												/>
-												<span>Uploading...</span>
+												<Stack
+													alignItems="center"
+													spacing={0.5}
+												>
+													<Typography
+														variant="h6"
+														fontWeight={700}
+													>
+														{validLeads.length}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														Total
+													</Typography>
+												</Stack>
+												<Stack
+													alignItems="center"
+													spacing={0.5}
+												>
+													<Typography
+														variant="h6"
+														fontWeight={700}
+														color="success.main"
+													>
+														{
+															uploadProgress.uploaded
+														}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														Uploaded
+													</Typography>
+												</Stack>
+												<Stack
+													alignItems="center"
+													spacing={0.5}
+												>
+													<Typography
+														variant="h6"
+														fontWeight={700}
+														color="warning.main"
+													>
+														{validLeads.length -
+															uploadProgress.uploaded}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														Remaining
+													</Typography>
+												</Stack>
+												<Stack
+													alignItems="center"
+													spacing={0.5}
+												>
+													<Typography
+														variant="h6"
+														fontWeight={700}
+														color="error.main"
+													>
+														{failedLeads.length}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														Failed
+													</Typography>
+												</Stack>
 											</Stack>
-										) : isDone ? (
-											<Stack
-												direction="row"
-												alignItems="center"
-												spacing={1}
-											>
-												<CircularProgress
-													size={16}
-													color="inherit"
+
+											<Stack spacing={0.5}>
+												<LinearProgress
+													variant={
+														isUploading
+															? "indeterminate"
+															: "determinate"
+													}
+													value={
+														validLeads.length > 0
+															? (uploadProgress.uploaded /
+																	validLeads.length) *
+																100
+															: 100
+													}
+													color={
+														uploadError
+															? "error"
+															: "primary"
+													}
+													sx={{
+														borderRadius: 1,
+														height: 8,
+													}}
 												/>
-												<span>Please wait...</span>
+												<Stack
+													direction="row"
+													justifyContent="space-between"
+												>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														{isUploading
+															? "Uploading..."
+															: uploadError
+																? "Upload interrupted"
+																: uploadProgress.uploaded >
+																	  0
+																	? "Upload complete"
+																	: "Ready to upload"}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														{Math.round(
+															(uploadProgress.uploaded /
+																validLeads.length) *
+																100
+														) || 0}
+														%
+													</Typography>
+												</Stack>
 											</Stack>
-										) : isUploadComplete ? (
-											"Done"
-										) : (
-											"Resume Upload"
-										)}
-									</Button>
-								</DialogActions>
-							</Stack>
-						)}
+
+											{uploadError && (
+												<Stack spacing={0.5}>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														{uploadError}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														{
+															uploadProgress.uploaded
+														}{" "}
+														leads already saved.
+														Click Resume to
+														continue.
+													</Typography>
+												</Stack>
+											)}
+
+											{failedLeads.length > 0 && (
+												<Paper
+													variant="outlined"
+													sx={{
+														px: 2,
+														py: 1.5,
+													}}
+												>
+													<Stack
+														direction="row"
+														alignItems="center"
+														justifyContent="space-between"
+													>
+														<Stack
+															direction="row"
+															alignItems="center"
+															spacing={1}
+														>
+															<ErrorOutlineIcon
+																color="error"
+																fontSize="small"
+															/>
+															<Typography
+																variant="body2"
+																fontWeight={600}
+																color="error.dark"
+															>
+																Failed Leads
+															</Typography>
+															<Typography
+																variant="body2"
+																fontWeight={700}
+																color="error.dark"
+															>
+																{
+																	failedLeads.length
+																}
+															</Typography>
+														</Stack>
+														<Button
+															size="small"
+															variant="text"
+															color="error"
+															startIcon={
+																<DownloadIcon />
+															}
+															onClick={
+																handleDownloadFailedLeads
+															}
+															disabled={
+																isUploading
+															}
+														>
+															Download
+														</Button>
+													</Stack>
+												</Paper>
+											)}
+										</Stack>
+									</Box>
+
+									<Divider />
+
+									<DialogActions sx={{ px: 2.5, py: 1.5 }}>
+										<Button
+											fullWidth
+											variant="contained"
+											disableElevation
+											disabled={isUploading || isDone}
+											color={
+												isUploadComplete
+													? "success"
+													: "primary"
+											}
+											onClick={
+												isUploadComplete
+													? handleDone
+													: handleSaveLeads
+											}
+										>
+											{isUploading ? (
+												<Stack
+													direction="row"
+													alignItems="center"
+													spacing={1}
+												>
+													<CircularProgress
+														size={16}
+														color="inherit"
+													/>
+													<span>Uploading...</span>
+												</Stack>
+											) : isDone ? (
+												<Stack
+													direction="row"
+													alignItems="center"
+													spacing={1}
+												>
+													<CircularProgress
+														size={16}
+														color="inherit"
+													/>
+													<span>Please wait...</span>
+												</Stack>
+											) : isUploadComplete ? (
+												"Done"
+											) : (
+												"Resume Upload"
+											)}
+										</Button>
+									</DialogActions>
+								</Stack>
+							)}
+						</Stack>
 					</Stack>
 				)}
 			</DialogContent>

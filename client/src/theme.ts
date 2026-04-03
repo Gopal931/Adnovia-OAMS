@@ -13,7 +13,7 @@ export const theme = createTheme({
 			main: "#2e7d32",
 		},
 		error: {
-			main: "#d32f2f",
+			main: "#e04b4b",
 		},
 		warning: {
 			main: "#ed6c02",
@@ -113,7 +113,7 @@ export const theme = createTheme({
 		MuiPaper: {
 			styleOverrides: {
 				root: {
-					borderRadius: 10,
+					// borderRadius: 10,
 				},
 			},
 		},
@@ -150,6 +150,38 @@ export const theme = createTheme({
 			styleOverrides: {
 				root: {
 					borderRadius: 6,
+				},
+			},
+		},
+		MuiDataGrid: {
+			styleOverrides: {
+				root: {
+					border: "1px solid #e0e0e0",
+
+					"& .MuiDataGrid-columnHeaders": {
+						borderBottom: "1px solid #e0e0e0",
+						backgroundColor: "#f9fafb",
+					},
+
+					"& .MuiDataGrid-cell": {
+						borderBottom: "1px solid #e0e0e0",
+					},
+
+					"& .MuiDataGrid-footerContainer": {
+						borderTop: "1px solid #e0e0e0",
+					},
+
+					"& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within":
+						{
+							outline: "none",
+						},
+					"& .MuiDataGrid-columnHeader:focus, & .MuiDataGrid-columnHeader:focus-within":
+						{
+							outline: "none",
+						},
+				},
+				columnHeaderTitle: {
+					fontWeight: 700,
 				},
 			},
 		},

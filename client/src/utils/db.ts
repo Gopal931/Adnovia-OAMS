@@ -1,12 +1,14 @@
 const DB_NAME = "leadDB";
 const STORE_NAME = "leads";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbInstance: IDBDatabase | null = null;
 
 type LeadRecord = {
 	id: string;
+	userId: string;
 	campaignId: string;
+	userCampaignKey: string;
 	data: Record<string, unknown>;
 	type: "valid" | "invalid";
 	status: "pending" | "uploaded" | "failed";
@@ -32,6 +34,19 @@ export const openDB = (): Promise<IDBDatabase> => {
 					});
 					store.createIndex("type", "type", { unique: false });
 					store.createIndex("status", "status", { unique: false });
+					store.createIndex("userCampaignKey", "userCampaignKey", {
+						unique: false,
+					});
+				}
+			}
+			if (event.oldVersion < 2) {
+				const store = (
+					event.target as IDBOpenDBRequest
+				).transaction!.objectStore(STORE_NAME);
+				if (!store.indexNames.contains("userCampaignKey")) {
+					store.createIndex("userCampaignKey", "userCampaignKey", {
+						unique: false,
+					});
 				}
 			}
 		};
@@ -50,6 +65,7 @@ export const openDB = (): Promise<IDBDatabase> => {
 
 export const saveLeads = async (
 	leads: (Record<string, unknown> & { id: string })[],
+	userId: string,
 	campaignId: string,
 	type: "valid" | "invalid",
 	batchNumber: number = 0
@@ -60,8 +76,10 @@ export const saveLeads = async (
 		const store = tx.objectStore(STORE_NAME);
 		leads.forEach(lead => {
 			store.put({
-				id: `${campaignId}-${lead.id}`,
+				id: `${userId}-${campaignId}-${lead.id}`,
+				userId,
 				campaignId,
+				userCampaignKey: `${userId}-${campaignId}`,
 				data: lead,
 				type,
 				status: "pending",
@@ -74,15 +92,18 @@ export const saveLeads = async (
 	});
 };
 
-export const getLeadsByCampaign = async (campaignId: string) => {
+export const getLeadsByCampaign = async (
+	userId: string,
+	campaignId: string
+) => {
 	const db = await openDB();
 
 	return new Promise<LeadRecord[]>((resolve, reject) => {
 		const tx = db.transaction(STORE_NAME, "readonly");
 		const store = tx.objectStore(STORE_NAME);
-		const index = store.index("campaignId");
+		const index = store.index("userCampaignKey");
 
-		const request = index.getAll(campaignId);
+		const request = index.getAll(`${userId}-${campaignId}`);
 
 		request.onsuccess = () => resolve(request.result);
 		request.onerror = () => reject(request.error);
@@ -115,15 +136,20 @@ export const markLeadsAsUploaded = async (ids: string[]) => {
 	});
 };
 
-export const clearCampaignLeads = async (campaignId: string) => {
+export const clearCampaignLeads = async (
+	userId: string,
+	campaignId: string
+) => {
 	const db = await openDB();
 
 	return new Promise<void>((resolve, reject) => {
 		const tx = db.transaction(STORE_NAME, "readwrite");
 		const store = tx.objectStore(STORE_NAME);
-		const index = store.index("campaignId");
+		const index = store.index("userCampaignKey");
 
-		const request = index.openCursor(IDBKeyRange.only(campaignId));
+		const request = index.openCursor(
+			IDBKeyRange.only(`${userId}-${campaignId}`)
+		);
 
 		request.onsuccess = (event: Event) => {
 			const cursor = (
@@ -140,15 +166,17 @@ export const clearCampaignLeads = async (campaignId: string) => {
 	});
 };
 
-export const clearInvalidLeads = async (campaignId: string) => {
+export const clearInvalidLeads = async (userId: string, campaignId: string) => {
 	const db = await openDB();
 
 	return new Promise<void>((resolve, reject) => {
 		const tx = db.transaction(STORE_NAME, "readwrite");
 		const store = tx.objectStore(STORE_NAME);
-		const index = store.index("campaignId");
+		const index = store.index("userCampaignKey");
 
-		const request = index.openCursor(IDBKeyRange.only(campaignId));
+		const request = index.openCursor(
+			IDBKeyRange.only(`${userId}-${campaignId}`)
+		);
 
 		request.onsuccess = (event: Event) => {
 			const cursor = (
@@ -167,13 +195,13 @@ export const clearInvalidLeads = async (campaignId: string) => {
 	});
 };
 
-export const getPendingBatches = async (campaignId: string) => {
+export const getPendingBatches = async (userId: string, campaignId: string) => {
 	const db = await openDB();
 	return new Promise<Map<number, LeadRecord[]>>((resolve, reject) => {
 		const tx = db.transaction(STORE_NAME, "readonly");
 		const store = tx.objectStore(STORE_NAME);
-		const index = store.index("campaignId");
-		const request = index.getAll(campaignId);
+		const index = store.index("userCampaignKey");
+		const request = index.getAll(`${userId}-${campaignId}`);
 
 		request.onsuccess = () => {
 			const pending = request.result.filter(

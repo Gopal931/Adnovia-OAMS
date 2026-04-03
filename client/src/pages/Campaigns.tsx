@@ -69,13 +69,6 @@ const getAssignedCallerCount = (campaign: Campaign) =>
 		? campaign.assignedToCaller.length
 		: 0;
 
-const truncateText = (text: string, wordLimit: number = 20) => {
-	if (!text) return "No description";
-	const words = text.split(" ");
-	if (words.length <= wordLimit) return text;
-	return words.slice(0, wordLimit).join(" ") + "...";
-};
-
 function CampaignsPage() {
 	const { showNotification } = useNotification();
 	const navigate = useNavigate();
@@ -255,7 +248,10 @@ function CampaignsPage() {
 			renderCell: (params: GridRenderCellParams<Campaign>) => (
 				<Switch
 					checked={params.row.campaignStatus === "Active"}
-					onChange={() => toggleStatus(params.row)}
+					onClick={event => {
+						event.stopPropagation();
+						toggleStatus(params.row);
+					}}
 					size="small"
 				/>
 			),

@@ -9,6 +9,11 @@ import {
 	TextField,
 	Button,
 	Stack,
+	DialogTitle,
+	DialogActions,
+	Dialog,
+	DialogContent,
+	Typography,
 } from "@mui/material";
 import {
 	DataGrid,
@@ -53,6 +58,8 @@ function Users() {
 
 	const [editModalOpen, setEditModalOpen] = useState(false);
 	const [editingUser, setEditingUser] = useState<User | null>(null);
+	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+	const [deleteLoading, setDeleteLoading] = useState(false);
 
 	const open = Boolean(anchorEl);
 
@@ -130,15 +137,34 @@ function Users() {
 		setSelectedUser(null);
 	};
 
-	const deleteUser = async (id: string) => {
-		if (!confirm("Delete this user?")) return;
+	// const deleteUser = async (id: string) => {
+	// 	if (!confirm("Delete this user?")) return;
 
+	// 	try {
+	// 		await apiClient.delete(`/api/users/delete-user/${id}`);
+	// 		showNotification("User deleted successfully", "success");
+	// 		fetchUsers();
+	// 	} catch (err) {
+	// 		showNotification(getErrorMessage(err), "error");
+	// 	}
+	// };
+
+	const deleteUser = async () => {
+		if (!selectedUser) return;
+
+		setDeleteLoading(true);
 		try {
-			await apiClient.delete(`/api/users/delete-user/${id}`);
+			await apiClient.delete(
+				`/api/users/delete-user/${selectedUser._id}`
+			);
 			showNotification("User deleted successfully", "success");
+			setDeleteDialogOpen(false);
+			setSelectedUser(null);
 			fetchUsers();
 		} catch (err) {
 			showNotification(getErrorMessage(err), "error");
+		} finally {
+			setDeleteLoading(false);
 		}
 	};
 
@@ -166,29 +192,34 @@ function Users() {
 			field: "name",
 			headerName: "Name",
 			flex: 1,
+			minWidth: 140,
 			valueGetter: (_, row) => `${row.firstName} ${row.lastName ?? ""}`,
 		},
 		{
 			field: "email",
 			headerName: "Email",
 			flex: 1,
+			minWidth: 180,
 		},
 		{
 			field: "mobile",
 			headerName: "Mobile",
 			flex: 1,
+			minWidth: 130,
 			valueGetter: (_, row) => `${row.countryCode} ${row.mobile}`,
 		},
 		{
 			field: "role",
 			headerName: "Role",
 			flex: 1,
+			minWidth: 100,
 			valueGetter: (_, row) => roleReturn(row.role),
 		},
 		{
 			field: "status",
 			headerName: "Status",
 			flex: 1,
+			minWidth: 100,
 			renderCell: (params: GridRenderCellParams) => (
 				<Chip
 					label={params.row.status === 1 ? "Active" : "Inactive"}
@@ -338,8 +369,8 @@ function Users() {
 
 				<MenuItem
 					onClick={() => {
-						if (selectedUser) deleteUser(selectedUser._id);
-						handleMenuClose();
+						setDeleteDialogOpen(true);
+						setAnchorEl(null);
 					}}
 					sx={{ color: "error.main" }}
 				>
@@ -357,6 +388,64 @@ function Users() {
 				onSuccess={fetchUsers}
 				userToEdit={editingUser}
 			/>
+			<Dialog
+				open={deleteDialogOpen}
+				onClose={() => {
+					if (deleteLoading) return;
+					setDeleteDialogOpen(false);
+					setSelectedUser(null);
+				}}
+				maxWidth="xs"
+				fullWidth
+			>
+				<DialogTitle sx={{ fontWeight: 600, fontSize: 18, pb: 1 }}>
+					Delete User
+				</DialogTitle>
+
+				<DialogContent>
+					<Typography variant="body2" color="text.secondary">
+						Are you sure you want to delete{" "}
+						<Typography
+							component="span"
+							variant="body2"
+							fontWeight={600}
+							color="text.primary"
+						>
+							{selectedUser
+								? `${selectedUser.firstName} ${selectedUser.lastName ?? ""}`.trim()
+								: "this user"}
+						</Typography>
+						? This action cannot be undone.
+					</Typography>
+				</DialogContent>
+
+				<DialogActions sx={{ px: 3, pb: 2.5, pt: 0 }}>
+					<Button
+						onClick={() => {
+							setDeleteDialogOpen(false);
+							setSelectedUser(null);
+						}}
+						disabled={deleteLoading}
+					>
+						Cancel
+					</Button>
+					<Button
+						variant="contained"
+						color="error"
+						disableElevation
+						disabled={deleteLoading}
+						onClick={deleteUser}
+						sx={{
+							"&.Mui-disabled": {
+								backgroundColor: "error.main",
+								color: "white",
+							},
+						}}
+					>
+						{deleteLoading ? "Deleting..." : "Delete"}
+					</Button>
+				</DialogActions>
+			</Dialog>
 		</Stack>
 	);
 }

@@ -5,6 +5,13 @@ import {
 	uploadLeadBatch,
 	getFailedLeads,
 	deleteFailedLeads,
+	getLeadStageCounts,
+	moveLeadsToNextStage,
+	assignCallerToLeads,
+	moveLeadsToPreviousStage,
+	updateLead,
+	deleteLead,
+	deleteLeads,
 } from "../controllers/lead.controller.js";
 import { checkLogin, checkIsAdmin } from "../middleware/auth.js";
 
@@ -14,5 +21,17 @@ router.post("/batch-upload/:id", checkLogin, checkIsAdmin, uploadLeadBatch);
 router.get("/failed/:id", checkLogin, checkIsAdmin, getFailedLeads);
 router.get("/campaign/:id", checkLogin, checkIsAdmin, getLeadsByCampaign);
 router.delete("/failed/:id", checkLogin, checkIsAdmin, deleteFailedLeads);
+router.get("/stage-counts/:id", checkLogin, checkIsAdmin, getLeadStageCounts);
+router.patch("/move-stage", checkLogin, checkIsAdmin, moveLeadsToNextStage);
+router.patch("/assign-caller", checkLogin, checkIsAdmin, assignCallerToLeads);
+router.patch(
+	"/move-stage-back",
+	checkLogin,
+	checkIsAdmin,
+	moveLeadsToPreviousStage
+);
+router.put("/update-lead/:id", checkLogin, checkIsAdmin, updateLead);
+router.delete("/delete-lead/:id", checkLogin, checkIsAdmin, deleteLead);
+router.delete("/delete-leads", checkLogin, checkIsAdmin, deleteLeads);
 
 export default router;

@@ -81,3 +81,24 @@ export interface Lead {
 	stage: string;
 	remarks?: string[];
 }
+
+export type LeadRow = {
+	_id: string;
+	firstName?: string;
+	middleName?: string;
+	lastName?: string;
+	leadStatus?: string;
+	studentMobile?: string;
+	parentMobile?: string;
+	whatsappNumber?: string;
+	city?: string;
+	class?: string;
+	stream?: string;
+	schoolName?: string;
+	sourceOfLead?: string;
+	assignedCaller?: {
+		_id?: string;
+		firstName?: string;
+		lastName?: string;
+	};
+};

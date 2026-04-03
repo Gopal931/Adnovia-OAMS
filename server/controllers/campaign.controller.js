@@ -329,3 +329,47 @@ export const getCampaignById = async (req, res) => {
 		res.status(500).json({ message: "Failed to fetch campaign" });
 	}
 };
+
+export const updateCampaignCallers = async (req, res) => {
+	try {
+		const { id } = req.params;
+		const { assignedToCaller } = req.body;
+
+		if (!mongoose.Types.ObjectId.isValid(id)) {
+			return res.status(400).json({ message: "Invalid campaign id" });
+		}
+
+		if (!Array.isArray(assignedToCaller)) {
+			return res
+				.status(400)
+				.json({ message: "assignedToCaller must be an array" });
+		}
+
+		const assignedCallerError =
+			await validateAssignedCallers(assignedToCaller);
+		if (assignedCallerError) {
+			return res.status(400).json({ message: assignedCallerError });
+		}
+
+		const campaign = await populateCampaign(
+			Campaign.findByIdAndUpdate(
+				id,
+				{ assignedToCaller },
+				{ new: true, runValidators: true }
+			)
+		);
+
+		if (!campaign) {
+			return res.status(404).json({ message: "Campaign not found" });
+		}
+
+		res.status(200).json({
+			success: true,
+			data: campaign,
+			message: "Callers updated successfully",
+		});
+	} catch (err) {
+		console.error("updateCampaignCallers error:", err);
+		res.status(500).json({ message: "Failed to update callers" });
+	}
+};
