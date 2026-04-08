@@ -11,6 +11,7 @@ import authRoutes from "./routes/auth.js";
 import userRoutes from "./routes/user.js";
 import campaignRoutes from "./routes/campaign.js";
 import leadRoutes from "./routes/lead.js";
+import activityRoutes from "./routes/activity.js";
 
 const app = express();
 const PORT = APP_CONFIG.PORT || 5005;
@@ -29,6 +30,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/campaigns", campaignRoutes);
 app.use("/api/lead", leadRoutes);
+app.use("/api/campaigns", activityRoutes);
 
 app.get("/", (_req, res) => {
 	res.send("Server is working for OMAS");

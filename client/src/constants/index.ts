@@ -31,3 +31,48 @@ export const STAGES = [
 	{ label: "In Progress", statuses: ["Contacted", "Interested"] },
 	{ label: "Qualified", statuses: ["Converted", "Not Interested"] },
 ] as const;
+
+export const activityLogActions = {
+	CAMPAIGN_CREATED: 1,
+	CAMPAIGN_UPDATED: 2,
+	CAMPAIGN_STATUS_CHANGED: 3,
+	CAMPAIGN_CALLERS_UPDATED: 4,
+	LEAD_BATCH_UPLOADED: 5,
+	LEAD_UPDATED: 6,
+	LEAD_DELETED: 7,
+	LEAD_BULK_DELETED: 8,
+	LEAD_CALLER_ASSIGNED: 9,
+	LEAD_STAGE_CHANGED: 10,
+} as const;
+
+export const callingStatusValues = {
+	New: 0,
+	ConnectedInterested: 5,
+	ConnectedNotInterested: 10,
+	ConnectedNeedsFollowUp: 15,
+	ConnectedParentDiscussion: 20,
+	ConnectedFinancialConcern: 25,
+	RingingNoAnswer: 30,
+	SwitchedOff: 35,
+	WrongNumber: 40,
+	CallBackLater: 45,
+	FollowUpScheduled: 50,
+	Admitted: 55,
+	NotEligible: 60,
+} as const;
+
+export const callingStatusNumToStr: Record<number, string> = {
+	0: "New",
+	5: "Connected - Interested",
+	10: "Connected - Not Interested",
+	15: "Connected - Needs Follow-up",
+	20: "Connected - Parent Discussion Required",
+	25: "Connected - Financial Concern",
+	30: "Ringing - No Answer",
+	35: "Switched Off / Out of Coverage",
+	40: "Wrong Number",
+	45: "Call Back Later",
+	50: "Follow-up Scheduled",
+	55: "Admitted",
+	60: "Not Eligible",
+};

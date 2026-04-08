@@ -81,6 +81,7 @@ export default function LeadUploadModal({
 	);
 	const [isUploadComplete, setIsUploadComplete] = useState(false);
 	const [isDone, setIsDone] = useState(false);
+	const [uploadSessionId, setUploadSessionId] = useState<string>("");
 
 	useEffect(() => {
 		if (!open) return;
@@ -109,6 +110,9 @@ export default function LeadUploadModal({
 					return;
 				}
 				const records = await getLeadsByCampaign(userId, campaignId);
+				const sessionFromDB =
+					records.find(r => r.uploadSessionId)?.uploadSessionId ?? "";
+				setUploadSessionId(sessionFromDB);
 
 				let backendFailed: Record<string, unknown>[] = [];
 				try {
@@ -138,12 +142,22 @@ export default function LeadUploadModal({
 					);
 
 					if (hasUploaded && hasPending) {
-						const alreadyUploaded = records.filter(
-							r => r.type === "valid" && r.status === "uploaded"
-						).length;
+						let backendUploaded = 0;
+						try {
+							const statsRes = await apiClient.get(
+								`/api/lead/session-stats/${campaignId}?uploadSessionId=${sessionFromDB}`
+							);
+							backendUploaded = statsRes.data.uploaded ?? 0;
+						} catch {
+							backendUploaded = records.filter(
+								r =>
+									r.type === "valid" &&
+									r.status === "uploaded"
+							).length;
+						}
 						setUploadProgress(prev => ({
 							...prev,
-							uploaded: alreadyUploaded,
+							uploaded: backendUploaded,
 						}));
 						if (backendFailed.length > 0) {
 							setFailedLeads(backendFailed);
@@ -199,7 +213,7 @@ export default function LeadUploadModal({
 		if (fixedFileInputRef.current) fixedFileInputRef.current.value = "";
 	};
 
-	const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+	const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
 		if (!file) return;
 
@@ -211,6 +225,20 @@ export default function LeadUploadModal({
 
 		if (!isExcel) {
 			showNotification("Please upload a valid Excel file", "error");
+			e.target.value = "";
+			return;
+		}
+		let sessionId = "";
+		try {
+			const { data } = await apiClient.get("/api/lead/session");
+			sessionId = data.uploadSessionId;
+			console.log(sessionId);
+			setUploadSessionId(sessionId);
+		} catch {
+			showNotification(
+				"Failed to start upload session. Please try again.",
+				"error"
+			);
 			e.target.value = "";
 			return;
 		}
@@ -246,12 +274,20 @@ export default function LeadUploadModal({
 								userId,
 								campaignId,
 								"valid",
-								batchNumber
+								batchNumber,
+								sessionId
 							);
 						}
 					}
 					if (invalid.length > 0) {
-						await saveLeads(invalid, userId, campaignId, "invalid");
+						await saveLeads(
+							invalid,
+							userId,
+							campaignId,
+							"invalid",
+							0,
+							sessionId
+						);
 					}
 					await loadLeadsFromDB();
 					setActiveStep(1);
@@ -312,6 +348,7 @@ export default function LeadUploadModal({
 				try {
 					await clearInvalidLeads(userId, campaignId);
 					const timestamp = Date.now();
+					const currentSessionId = uploadSessionId;
 					if (valid.length > 0) {
 						const existingRecords = await getLeadsByCampaign(
 							userId,
@@ -330,7 +367,6 @@ export default function LeadUploadModal({
 								id: `fix-${timestamp}-${lead.id}`,
 							})
 						);
-
 						for (
 							let i = 0;
 							i < renamedValid.length;
@@ -349,7 +385,8 @@ export default function LeadUploadModal({
 								userId,
 								campaignId,
 								"valid",
-								batchNumber
+								batchNumber,
+								currentSessionId
 							);
 						}
 					}
@@ -364,7 +401,9 @@ export default function LeadUploadModal({
 							renamedInvalid,
 							userId,
 							campaignId,
-							"invalid"
+							"invalid",
+							0,
+							currentSessionId
 						);
 					}
 
@@ -506,6 +545,7 @@ export default function LeadUploadModal({
 						leads,
 						batchNumber,
 						totalBatches,
+						uploadSessionId,
 					}
 				);
 				await markLeadsAsUploaded(ids);

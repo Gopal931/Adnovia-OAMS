@@ -5,15 +5,18 @@ export const theme = createTheme({
 	palette: {
 		primary: {
 			main: "#1976d2",
+			light: "#bfdbfe",
 		},
 		secondary: {
 			main: "#de6834",
 		},
 		success: {
 			main: "#2e7d32",
+			light: "#bbf7d0",
 		},
 		error: {
 			main: "#e04b4b",
+			light: "#fecaca",
 		},
 		warning: {
 			main: "#ed6c02",

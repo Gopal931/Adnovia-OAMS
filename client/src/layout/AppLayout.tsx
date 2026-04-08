@@ -63,7 +63,7 @@ function AppLayout() {
 					/> */}
 					<>
 						{/* Admin Controls */}
-						{(access.isAdmin || access.isCaller) && (
+						{access.isAdmin && (
 							<>
 								<Route
 									path="/dashboard"
@@ -87,6 +87,26 @@ function AppLayout() {
 									element={<CampaignDetailsPage />}
 								/>
 
+								<Route
+									path="/campaign/:id/leads"
+									element={<LeadsPage />}
+								/>
+							</>
+						)}
+						{access.isCaller && (
+							<>
+								<Route
+									path="/dashboard"
+									element={<Dashboard />}
+								/>
+								<Route
+									path="/campaigns"
+									element={<CampaignPage />}
+								/>
+								<Route
+									path="/campaign/:id"
+									element={<CampaignDetailsPage />}
+								/>
 								<Route
 									path="/campaign/:id/leads"
 									element={<LeadsPage />}

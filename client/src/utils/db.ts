@@ -13,6 +13,7 @@ type LeadRecord = {
 	type: "valid" | "invalid";
 	status: "pending" | "uploaded" | "failed";
 	batchNumber: number;
+	uploadSessionId: string;
 	createdAt: number;
 };
 
@@ -68,7 +69,8 @@ export const saveLeads = async (
 	userId: string,
 	campaignId: string,
 	type: "valid" | "invalid",
-	batchNumber: number = 0
+	batchNumber: number = 0,
+	uploadSessionId: string = ""
 ) => {
 	const db = await openDB();
 	return new Promise<void>((resolve, reject) => {
@@ -84,6 +86,7 @@ export const saveLeads = async (
 				type,
 				status: "pending",
 				batchNumber,
+				uploadSessionId,
 				createdAt: Date.now(),
 			});
 		});

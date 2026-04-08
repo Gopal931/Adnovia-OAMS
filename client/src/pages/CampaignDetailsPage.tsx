@@ -33,6 +33,9 @@ import LeadUploadModal from "../component/Modals/LeadUploadModal";
 import { getLeadsByCampaign } from "../utils/db";
 import { useAuth } from "../contexts/AuthContext";
 import { removeClearingFlag, isClearingPending } from "../utils/uploadCleanup";
+import HistoryIcon from "@mui/icons-material/History";
+import ActivityModal from "../component/Modals/ActivityModal";
+import { getAccess } from "../layout/accessRules";
 
 const getErrorMessage = (error: unknown) => {
 	if (isAxiosError(error)) {
@@ -52,6 +55,7 @@ function CampaignDetailsPage() {
 	const { showNotification } = useNotification();
 	const { user } = useAuth();
 	const userId = user?._id ?? "";
+	const access = getAccess(user!);
 
 	const [campaign, setCampaign] = useState<Campaign | null>(null);
 	const [campaignLoading, setCampaignLoading] = useState(true);
@@ -69,6 +73,7 @@ function CampaignDetailsPage() {
 	const [loadingCallers, setLoadingCallers] = useState(false);
 	const [savingCallers, setSavingCallers] = useState(false);
 	const [showAllCallers, setShowAllCallers] = useState(false);
+	const [activityModalOpen, setActivityModalOpen] = useState(false);
 
 	useEffect(() => {
 		if (!id || !userId) return;
@@ -304,72 +309,80 @@ function CampaignDetailsPage() {
 					</Stack>
 				</CardContent>
 			</Card>
-
-			<Card variant="outlined" sx={{ mb: 2, borderColor: "divider" }}>
-				<CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
-					<Stack
-						direction="row"
-						alignItems="center"
-						justifyContent="space-between"
-						mb={1.5}
-					>
-						<Typography variant="subtitle2" fontWeight={500}>
-							Assigned Callers
-						</Typography>
-						<Stack direction="row" alignItems="center" spacing={1}>
-							<Typography variant="body2" color="text.secondary">
-								{callerCount} caller
+			{access.isAdmin && (
+				<Card variant="outlined" sx={{ mb: 2, borderColor: "divider" }}>
+					<CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+						<Stack
+							direction="row"
+							alignItems="center"
+							justifyContent="space-between"
+							mb={1.5}
+						>
+							<Typography variant="subtitle2" fontWeight={500}>
+								Assigned Callers
 							</Typography>
-							<IconButton
-								size="small"
-								onClick={handleOpenEditCallers}
+							<Stack
+								direction="row"
+								alignItems="center"
+								spacing={1}
 							>
-								<EditIcon fontSize="small" />
-							</IconButton>
-						</Stack>
-					</Stack>
-
-					{callerCount === 0 ? (
-						<Typography variant="body2" color="text.secondary">
-							No callers assigned
-						</Typography>
-					) : (
-						<>
-							<Stack direction="row" flexWrap="wrap" gap={1}>
-								{(showAllCallers
-									? campaign.assignedToCaller
-									: campaign.assignedToCaller.slice(0, 10)
-								).map((caller, index) =>
-									typeof caller !== "string" ? (
-										<Chip
-											key={caller._id ?? index}
-											icon={<PersonOutlineIcon />}
-											label={`${caller.firstName ?? ""} ${caller.lastName ?? ""}`.trim()}
-											size="small"
-											variant="outlined"
-											sx={{ borderRadius: 99 }}
-										/>
-									) : null
-								)}
-							</Stack>
-							{callerCount > 10 && (
-								<Button
-									size="small"
-									variant="text"
-									onClick={() =>
-										setShowAllCallers(prev => !prev)
-									}
-									sx={{ mt: 1, p: 0, fontSize: 12 }}
+								<Typography
+									variant="body2"
+									color="text.secondary"
 								>
-									{showAllCallers
-										? "Hide"
-										: `+${callerCount - 10} more`}
-								</Button>
-							)}
-						</>
-					)}
-				</CardContent>
-			</Card>
+									{callerCount} caller
+								</Typography>
+								<IconButton
+									size="small"
+									onClick={handleOpenEditCallers}
+								>
+									<EditIcon fontSize="small" />
+								</IconButton>
+							</Stack>
+						</Stack>
+
+						{callerCount === 0 ? (
+							<Typography variant="body2" color="text.secondary">
+								No callers assigned
+							</Typography>
+						) : (
+							<>
+								<Stack direction="row" flexWrap="wrap" gap={1}>
+									{(showAllCallers
+										? campaign.assignedToCaller
+										: campaign.assignedToCaller.slice(0, 10)
+									).map((caller, index) =>
+										typeof caller !== "string" ? (
+											<Chip
+												key={caller._id ?? index}
+												icon={<PersonOutlineIcon />}
+												label={`${caller.firstName ?? ""} ${caller.lastName ?? ""}`.trim()}
+												size="small"
+												variant="outlined"
+												sx={{ borderRadius: 99 }}
+											/>
+										) : null
+									)}
+								</Stack>
+								{callerCount > 10 && (
+									<Button
+										size="small"
+										variant="text"
+										onClick={() =>
+											setShowAllCallers(prev => !prev)
+										}
+										sx={{ mt: 1, p: 0, fontSize: 12 }}
+									>
+										{showAllCallers
+											? "Hide"
+											: `+${callerCount - 10} more`}
+									</Button>
+								)}
+							</>
+						)}
+					</CardContent>
+				</Card>
+			)}
 
 			<Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
 				<Card
@@ -428,7 +441,7 @@ function CampaignDetailsPage() {
 								alignItems="center"
 								flexShrink={0}
 							>
-								{!isInactive && (
+								{access.isAdmin && !isInactive && (
 									<Tooltip
 										title={
 											isInactive
@@ -479,124 +492,167 @@ function CampaignDetailsPage() {
 								>
 									View Leads
 								</Button>
+								{access.isAdmin && (
+									<Button
+										variant="outlined"
+										disableElevation
+										size="small"
+										startIcon={
+											<HistoryIcon fontSize="small" />
+										}
+										onClick={() =>
+											setActivityModalOpen(true)
+										}
+										sx={{
+											borderRadius: 2,
+											fontWeight: 600,
+											whiteSpace: "nowrap",
+										}}
+									>
+										Activity
+									</Button>
+								)}
 							</Stack>
 						</Stack>
 					</CardContent>
 				</Card>
-
-				<Card
-					variant="outlined"
-					sx={{ flex: 1, borderColor: "divider" }}
-				>
-					<CardContent
-						sx={{
-							display: "flex",
-							alignItems: "center",
-							gap: 2,
-							p: 2.5,
-							"&:last-child": { pb: 2.5 },
-						}}
+				{access.isAdmin && (
+					<Card
+						variant="outlined"
+						sx={{ flex: 1, borderColor: "divider" }}
 					>
-						<Avatar
-							sx={{ bgcolor: "#FFF7ED", width: 40, height: 40 }}
-						>
-							<Box sx={{ color: "#EA580C", display: "flex" }}>
-								<ArrowDownwardIcon fontSize="small" />
-							</Box>
-						</Avatar>
-
-						<Box sx={{ flex: 1 }}>
-							<Typography variant="subtitle1" fontWeight={700}>
-								Reports
-							</Typography>
-							<Typography variant="body2" color="text.secondary">
-								Download calling reports
-							</Typography>
-						</Box>
-
-						<Button
-							variant="outlined"
-							onClick={() => {
-								/* report */
+						<CardContent
+							sx={{
+								display: "flex",
+								alignItems: "center",
+								gap: 2,
+								p: 2.5,
+								"&:last-child": { pb: 2.5 },
 							}}
-							sx={{ borderRadius: 2, whiteSpace: "nowrap" }}
 						>
-							View Reports
-						</Button>
-					</CardContent>
-				</Card>
+							<Avatar
+								sx={{
+									bgcolor: "#FFF7ED",
+									width: 40,
+									height: 40,
+								}}
+							>
+								<Box sx={{ color: "#EA580C", display: "flex" }}>
+									<ArrowDownwardIcon fontSize="small" />
+								</Box>
+							</Avatar>
+
+							<Box sx={{ flex: 1 }}>
+								<Typography
+									variant="subtitle1"
+									fontWeight={700}
+								>
+									Reports
+								</Typography>
+								<Typography
+									variant="body2"
+									color="text.secondary"
+								>
+									Download calling reports
+								</Typography>
+							</Box>
+
+							<Button
+								variant="outlined"
+								onClick={() => {
+									/* report */
+								}}
+								sx={{ borderRadius: 2, whiteSpace: "nowrap" }}
+							>
+								View Reports
+							</Button>
+						</CardContent>
+					</Card>
+				)}
 			</Stack>
-			<LeadUploadModal
-				open={uploadModalOpen}
-				onClose={() => setUploadModalOpen(false)}
-				campaignId={id || ""}
-				onSuccess={handleUploadSuccess}
-			/>
-			<Dialog
-				open={editCallersOpen}
-				onClose={() => setEditCallersOpen(false)}
-				fullWidth
-				maxWidth="sm"
-			>
-				<DialogTitle>Edit Assigned Callers</DialogTitle>
-				<DialogContent>
-					<Autocomplete
-						multiple
-						options={allCallers}
-						loading={loadingCallers}
-						disableCloseOnSelect
-						filterSelectedOptions
-						inputValue={callerSearchTerm}
-						noOptionsText="No callers found"
-						onClose={() => setCallerSearchTerm("")}
-						value={allCallers.filter(c =>
-							selectedCallerIds.includes(c._id)
-						)}
-						onInputChange={(_, value, reason) => {
-							if (reason === "input" || reason === "clear")
-								setCallerSearchTerm(value);
-						}}
-						onChange={(_, selected) =>
-							setSelectedCallerIds(selected.map(c => c._id))
-						}
-						getOptionLabel={option =>
-							`${option.firstName ?? ""} ${option.lastName ?? ""}`.trim() ||
-							option.email ||
-							option._id
-						}
-						isOptionEqualToValue={(option, value) =>
-							option._id === value._id
-						}
-						filterOptions={options => options}
-						sx={{ mt: 1 }}
-						renderInput={params => (
-							<TextField
-								{...params}
-								label="Assigned Callers"
-								placeholder="Search by name or email"
-								helperText={
-									loadingCallers
-										? "Loading callers..."
-										: "Search and select active callers"
-								}
-							/>
-						)}
-					/>
-				</DialogContent>
-				<DialogActions>
-					<Button onClick={() => setEditCallersOpen(false)}>
-						Cancel
-					</Button>
-					<Button
-						variant="contained"
-						disableElevation
-						disabled={savingCallers}
-						onClick={handleSaveCallers}
-					>
-						{savingCallers ? "Saving..." : "Update"}
-					</Button>
-				</DialogActions>
-			</Dialog>
+			{access.isAdmin && (
+				<LeadUploadModal
+					open={uploadModalOpen}
+					onClose={() => setUploadModalOpen(false)}
+					campaignId={id || ""}
+					onSuccess={handleUploadSuccess}
+				/>
+			)}
+			{access.isAdmin && (
+				<Dialog
+					open={editCallersOpen}
+					onClose={() => setEditCallersOpen(false)}
+					fullWidth
+					maxWidth="sm"
+				>
+					<DialogTitle>Edit Assigned Callers</DialogTitle>
+					<DialogContent>
+						<Autocomplete
+							multiple
+							options={allCallers}
+							loading={loadingCallers}
+							disableCloseOnSelect
+							filterSelectedOptions
+							inputValue={callerSearchTerm}
+							noOptionsText="No callers found"
+							onClose={() => setCallerSearchTerm("")}
+							value={allCallers.filter(c =>
+								selectedCallerIds.includes(c._id)
+							)}
+							onInputChange={(_, value, reason) => {
+								if (reason === "input" || reason === "clear")
+									setCallerSearchTerm(value);
+							}}
+							onChange={(_, selected) =>
+								setSelectedCallerIds(selected.map(c => c._id))
+							}
+							getOptionLabel={option =>
+								`${option.firstName ?? ""} ${option.lastName ?? ""}`.trim() ||
+								option.email ||
+								option._id
+							}
+							isOptionEqualToValue={(option, value) =>
+								option._id === value._id
+							}
+							filterOptions={options => options}
+							sx={{ mt: 1 }}
+							renderInput={params => (
+								<TextField
+									{...params}
+									label="Assigned Callers"
+									placeholder="Search by name or email"
+									helperText={
+										loadingCallers
+											? "Loading callers..."
+											: "Search and select active callers"
+									}
+								/>
+							)}
+						/>
+					</DialogContent>
+
+					<DialogActions>
+						<Button onClick={() => setEditCallersOpen(false)}>
+							Cancel
+						</Button>
+						<Button
+							variant="contained"
+							disableElevation
+							disabled={savingCallers}
+							onClick={handleSaveCallers}
+						>
+							{savingCallers ? "Saving..." : "Update"}
+						</Button>
+					</DialogActions>
+				</Dialog>
+			)}
+			{access.isAdmin && (
+				<ActivityModal
+					open={activityModalOpen}
+					onClose={() => setActivityModalOpen(false)}
+					campaignId={id ?? ""}
+				/>
+			)}
 		</Box>
 	);
 }

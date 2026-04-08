@@ -17,6 +17,7 @@ import {
 	useTheme,
 	Menu,
 	MenuItem,
+	Tooltip,
 } from "@mui/material";
 
 import {
@@ -32,6 +33,7 @@ import apiClient from "../config/axios";
 import { useNotification } from "../contexts/NotificationContext";
 
 import { useAuth } from "../contexts/AuthContext";
+import { getAccess } from "./accessRules";
 
 const drawerWidth = 260;
 const collapsedWidth = 80;
@@ -40,17 +42,24 @@ type Props = {
 	children: ReactNode;
 };
 
-const navItems = [
+const adminNavItems = [
 	{ label: "Dashboard", icon: DashboardOutlined, path: "/dashboard" },
 	{ label: "Users", icon: PeopleAltOutlined, path: "/users" },
 	{ label: "Campaigns", icon: CampaignOutlined, path: "/campaigns" },
 	{ label: "Reports", icon: DescriptionOutlined, path: "/reports" },
 ];
 
+const callerNavItems = [
+	{ label: "Dashboard", icon: DashboardOutlined, path: "/dashboard" },
+	{ label: "Campaigns", icon: CampaignOutlined, path: "/campaigns" },
+];
+
 export default function DashboardLayout({ children }: Props) {
 	const { user } = useAuth();
 	const location = useLocation();
 	const { showNotification } = useNotification();
+	const access = getAccess(user!);
+	const navItems = access.isAdmin ? adminNavItems : callerNavItems;
 
 	const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
@@ -58,9 +67,15 @@ export default function DashboardLayout({ children }: Props) {
 	const isMobile = useMediaQuery(theme.breakpoints.down("md"));
 	const menuOpen = Boolean(anchorEl);
 
-	const [open, setOpen] = useState(!isMobile);
+	const [mobileOpen, setMobileOpen] = useState(false);
+	const [desktopOpen, setDesktopOpen] = useState(true);
 
-	const toggleDrawer = () => setOpen(prev => !prev);
+	const open = isMobile ? mobileOpen : desktopOpen;
+
+	const toggleDrawer = () => {
+		if (isMobile) setMobileOpen(prev => !prev);
+		else setDesktopOpen(prev => !prev);
+	};
 
 	const currentPage = location.pathname.startsWith("/campaign/")
 		? "Leads"
@@ -169,13 +184,13 @@ export default function DashboardLayout({ children }: Props) {
 									to={item.path}
 									selected={location.pathname === item.path}
 									onClick={() => {
-										if (isMobile) setOpen(false); // close drawer on mobile
+										if (isMobile) setMobileOpen(false);
 									}}
 									sx={{
 										minHeight: 48,
 										px: 1.5,
 										mb: 0.5,
-										borderRadius: 2,
+										// borderRadius: 2,
 										display: "grid",
 										gridTemplateColumns: "36px 1fr",
 										alignItems: "center",
@@ -222,28 +237,44 @@ export default function DashboardLayout({ children }: Props) {
 							alignItems: "center",
 							gap: 1,
 							p: 1,
-							cursor: "pointer",
 						}}
-						onClick={handleMenuOpen}
 					>
 						<Avatar>{user?.firstName?.[0]}</Avatar>
 
 						{open && (
 							<>
-								<Box sx={{ flexGrow: 1 }}>
-									<Typography fontSize={14} fontWeight={600}>
+								<Box sx={{ flexGrow: 1, minWidth: 0 }}>
+									<Typography
+										fontSize={14}
+										fontWeight={600}
+										noWrap
+									>
 										{user?.firstName} {user?.secondName}
 									</Typography>
-
-									<Typography
-										fontSize={12}
-										color="text.secondary"
+									<Tooltip
+										title={user?.email}
+										placement="top"
+										arrow
 									>
-										{user?.email}
-									</Typography>
+										<Typography
+											fontSize={12}
+											color="text.secondary"
+											noWrap
+										>
+											{user?.email}
+										</Typography>
+									</Tooltip>
 								</Box>
 
-								<IconButton size="small">
+								<IconButton
+									size="small"
+									onClick={handleMenuOpen}
+									sx={{
+										flexShrink: 0,
+										p: 0.5,
+										cursor: "pointer",
+									}}
+								>
 									<MoreVert />
 								</IconButton>
 							</>

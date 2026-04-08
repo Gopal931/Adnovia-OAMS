@@ -33,7 +33,11 @@ const envSchema = z.object({
 
 	RECAPTCHA_SECRET_KEY: z.string().min(1),
 
-	REUPLOAD_ALLOWED: z.coerce.boolean().default(false),
+	S3_SPACES_KEY: z.string().min(1),
+	S3_SPACES_SECRET: z.string().min(1),
+	S3_SPACES_REGION: z.string().min(1),
+	S3_SPACES_BUCKET: z.string().min(1),
+	S3_SPACES_ENDPOINT: z.string().url(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);

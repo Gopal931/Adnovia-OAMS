@@ -74,11 +74,11 @@ export interface Lead {
 	whatsappNumber: string;
 	contactPerson: string;
 	marksObtained?: number;
-	leadStatus: string;
+	leadStatus: number;
 	interestedInEngineering?: boolean;
 	bootCampAttended?: boolean;
 	lastCallDate?: string;
-	stage: string;
+	stage: number;
 	remarks?: string[];
 }
 
@@ -87,7 +87,7 @@ export type LeadRow = {
 	firstName?: string;
 	middleName?: string;
 	lastName?: string;
-	leadStatus?: string;
+	leadStatus?: number;
 	studentMobile?: string;
 	parentMobile?: string;
 	whatsappNumber?: string;
@@ -96,6 +96,26 @@ export type LeadRow = {
 	stream?: string;
 	schoolName?: string;
 	sourceOfLead?: string;
+	stage?: number;
+	contactPerson?: string;
+	marksObtained?: number;
+	interestedInEngineering?: boolean;
+	bootCampAttended?: boolean;
+	lastCallDate?: string;
+	dateOfTest?: string;
+	placeOfTest?: string;
+	remarks?: {
+		_id?: string;
+		message: string;
+		stage?: number;
+		updatedBy?: {
+			_id?: string;
+			firstName?: string;
+			lastName?: string;
+		};
+		timestamp?: string;
+	}[];
+	createdAt?: string;
 	assignedCaller?: {
 		_id?: string;
 		firstName?: string;

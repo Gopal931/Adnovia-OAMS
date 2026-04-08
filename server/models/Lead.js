@@ -59,15 +59,9 @@ const leadSchema = new mongoose.Schema(
 			type: Number,
 		},
 		leadStatus: {
-			type: String,
-			enum: [
-				"New",
-				"Contacted",
-				"Interested",
-				"Not Interested",
-				"Converted",
-			],
-			default: "New",
+			type: Number,
+			enum: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+			default: 0,
 		},
 		campaignId: {
 			type: mongoose.Schema.Types.ObjectId,
@@ -97,7 +91,21 @@ const leadSchema = new mongoose.Schema(
 		},
 		remarks: [
 			{
-				type: String,
+				message: {
+					type: String,
+					required: true,
+				},
+				stage: {
+					type: Number,
+				},
+				updatedBy: {
+					type: mongoose.Schema.Types.ObjectId,
+					ref: "User",
+				},
+				timestamp: {
+					type: Date,
+					default: Date.now,
+				},
 			},
 		],
 	},

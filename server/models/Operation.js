@@ -13,6 +13,11 @@ const operationSchema = new mongoose.Schema(
 			ref: "User",
 			required: true,
 		},
+		uploadSessionId: {
+			type: mongoose.Schema.Types.ObjectId,
+			required: true,
+			index: true,
+		},
 		batchNumber: {
 			type: Number,
 			required: true,
