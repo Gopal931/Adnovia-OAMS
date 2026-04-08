@@ -18,8 +18,9 @@ const callLogsSchema = new mongoose.Schema(
 			required: true,
 		},
 		leadStatusAfterCall: {
-			type: String, // (Contacted / Interested / Not Interested / Converted)
-			required: true,
+			type: Number,
+			enum: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+			default: 0,
 		},
 		callRecordingUrl: {
 			type: String,

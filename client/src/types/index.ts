@@ -56,3 +56,69 @@ export interface Campaign {
 	createdAt: string;
 	updatedAt?: string;
 }
+
+export interface Lead {
+	_id: string;
+	firstName: string;
+	middleName?: string;
+	lastName?: string;
+	sourceOfLead: string;
+	city: string;
+	class: string;
+	stream: string;
+	schoolName: string;
+	dateOfTest?: string;
+	placeOfTest?: string;
+	studentMobile: string;
+	parentMobile: string;
+	whatsappNumber: string;
+	contactPerson: string;
+	marksObtained?: number;
+	leadStatus: number;
+	interestedInEngineering?: boolean;
+	bootCampAttended?: boolean;
+	lastCallDate?: string;
+	stage: number;
+	remarks?: string[];
+}
+
+export type LeadRow = {
+	_id: string;
+	firstName?: string;
+	middleName?: string;
+	lastName?: string;
+	leadStatus?: number;
+	studentMobile?: string;
+	parentMobile?: string;
+	whatsappNumber?: string;
+	city?: string;
+	class?: string;
+	stream?: string;
+	schoolName?: string;
+	sourceOfLead?: string;
+	stage?: number;
+	contactPerson?: string;
+	marksObtained?: number;
+	interestedInEngineering?: boolean;
+	bootCampAttended?: boolean;
+	lastCallDate?: string;
+	dateOfTest?: string;
+	placeOfTest?: string;
+	remarks?: {
+		_id?: string;
+		message: string;
+		stage?: number;
+		updatedBy?: {
+			_id?: string;
+			firstName?: string;
+			lastName?: string;
+		};
+		timestamp?: string;
+	}[];
+	createdAt?: string;
+	assignedCaller?: {
+		_id?: string;
+		firstName?: string;
+		lastName?: string;
+	};
+};

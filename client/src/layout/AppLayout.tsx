@@ -12,7 +12,8 @@ import Users from "../pages/Users";
 import CampaignPage from "../pages/Campaigns";
 import ForgotPassword from "../pages/ForgotPassword";
 import ResetPassword from "../pages/ResetPassword";
-
+import CampaignDetailsPage from "../pages/CampaignDetailsPage";
+import LeadsPage from "../pages/LeadsPage";
 function AppLayout() {
 	const { user, loading } = useAuth();
 
@@ -79,6 +80,36 @@ function AppLayout() {
 								<Route
 									path="/reports"
 									element={<div>repor</div>}
+								/>
+
+								<Route
+									path="/campaign/:id"
+									element={<CampaignDetailsPage />}
+								/>
+
+								<Route
+									path="/campaign/:id/leads"
+									element={<LeadsPage />}
+								/>
+							</>
+						)}
+						{access.isCaller && (
+							<>
+								<Route
+									path="/dashboard"
+									element={<Dashboard />}
+								/>
+								<Route
+									path="/campaigns"
+									element={<CampaignPage />}
+								/>
+								<Route
+									path="/campaign/:id"
+									element={<CampaignDetailsPage />}
+								/>
+								<Route
+									path="/campaign/:id/leads"
+									element={<LeadsPage />}
 								/>
 							</>
 						)}

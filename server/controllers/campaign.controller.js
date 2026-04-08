@@ -2,7 +2,13 @@ import mongoose from "mongoose";
 
 import { Campaign } from "../models/Campaign.js";
 import User from "../models/User.js";
-import { rolesValues, userStatus } from "../constants/index.js";
+import {
+	rolesValues,
+	userStatus,
+	activityLogActions,
+} from "../constants/index.js";
+import { logActivity } from "../utils/activityLog.js";
+import { Lead } from "../models/Lead.js";
 
 const campaignTypeValues = ["Bootcamp", "Admission"];
 const campaignStatusValues = ["Active", "Inactive"];
@@ -138,6 +144,18 @@ export const createCampaign = async (req, res) => {
 			Campaign.findById(campaign._id)
 		);
 
+		await logActivity({
+			createdBy: req.user,
+			action: activityLogActions.CAMPAIGN_CREATED,
+			summary: `Campaign "${campaign.campaignName}" created`,
+			campaignId: campaign._id,
+			metadata: {
+				campaignType: campaign.campaignType,
+				campaignStatus: campaign.campaignStatus,
+				callerCount: campaign.assignedToCaller?.length ?? 0,
+			},
+		});
+
 		res.status(201).json(populatedCampaign);
 	} catch (err) {
 		console.error("createCampaign error:", err);
@@ -180,6 +198,12 @@ export const updateCampaign = async (req, res) => {
 		if (existingCampaign) {
 			return res.status(400).json({ message: "Campaign already exists" });
 		}
+		const oldCampaign = await Campaign.findById(id).select(
+			"campaignName campaignDescription campaignType campaignStatus assignedToCaller bootcampCampaignMetaData"
+		);
+		if (!oldCampaign) {
+			return res.status(404).json({ message: "Campaign not found" });
+		}
 
 		const updatedCampaign = await populateCampaign(
 			Campaign.findByIdAndUpdate(id, buildCampaignPayload(req.body), {
@@ -190,6 +214,104 @@ export const updateCampaign = async (req, res) => {
 
 		if (!updatedCampaign) {
 			return res.status(404).json({ message: "Campaign not found" });
+		}
+		const changedFields = {};
+
+		if (oldCampaign.campaignName !== req.body.campaignName?.trim())
+			changedFields.campaignName = {
+				from: oldCampaign.campaignName,
+				to: req.body.campaignName.trim(),
+			};
+
+		if (
+			oldCampaign.campaignDescription !==
+			req.body.campaignDescription?.trim()
+		)
+			changedFields.campaignDescription = {
+				from: oldCampaign.campaignDescription,
+				to: req.body.campaignDescription?.trim() ?? "",
+			};
+
+		if (oldCampaign.campaignType !== req.body.campaignType?.trim())
+			changedFields.campaignType = {
+				from: oldCampaign.campaignType,
+				to: req.body.campaignType.trim(),
+			};
+
+		if (oldCampaign.campaignStatus !== req.body.campaignStatus?.trim())
+			changedFields.campaignStatus = {
+				from: oldCampaign.campaignStatus,
+				to: req.body.campaignStatus.trim(),
+			};
+
+		if (req.body.campaignType?.trim() === "Bootcamp") {
+			const oldDate = oldCampaign.bootcampCampaignMetaData
+				?.dateOfCertification
+				? new Date(
+						oldCampaign.bootcampCampaignMetaData.dateOfCertification
+					)
+						.toISOString()
+						.slice(0, 10)
+				: null;
+
+			const newDate = req.body.bootcampCampaignMetaData
+				?.dateOfCertification
+				? new Date(
+						req.body.bootcampCampaignMetaData.dateOfCertification
+					)
+						.toISOString()
+						.slice(0, 10)
+				: null;
+
+			if (oldDate !== newDate) {
+				changedFields.dateOfCertification = {
+					from: oldDate,
+					to: newDate,
+				};
+			}
+		}
+
+		const oldCallerIds = oldCampaign.assignedToCaller.map(id =>
+			id.toString()
+		);
+		const newCallerIds = (req.body.assignedToCaller ?? []).map(id =>
+			id.toString()
+		);
+		const addedIds = newCallerIds.filter(id => !oldCallerIds.includes(id));
+		const removedIds = oldCallerIds.filter(
+			id => !newCallerIds.includes(id)
+		);
+
+		const [addedCallers, removedCallers] = await Promise.all([
+			addedIds.length > 0
+				? User.find({ _id: { $in: addedIds } }).select(
+						"firstName lastName email"
+					)
+				: [],
+			removedIds.length > 0
+				? User.find({ _id: { $in: removedIds } }).select(
+						"firstName lastName email"
+					)
+				: [],
+		]);
+
+		const nothingChanged =
+			Object.keys(changedFields).length === 0 &&
+			addedIds.length === 0 &&
+			removedIds.length === 0;
+
+		if (!nothingChanged) {
+			await logActivity({
+				createdBy: req.user,
+				action: activityLogActions.CAMPAIGN_UPDATED,
+				summary: `Campaign "${updatedCampaign.campaignName}" updated`,
+				campaignId: updatedCampaign._id,
+				metadata: {
+					changedFields,
+					addedCallers,
+					removedCallers,
+				},
+			});
 		}
 
 		res.status(200).json({
@@ -215,6 +337,10 @@ export const getCampaigns = async (req, res) => {
 		const numericPage = Number(page);
 		const numericLimit = Number(limit);
 		const query = {};
+		if (req.user.role === rolesValues.Caller) {
+			query.assignedToCaller = { $in: [req.user._id] };
+			query.campaignStatus = "Active";
+		}
 
 		if (normalizedSearch) {
 			const escapedSearch = escapeRegex(normalizedSearch);
@@ -254,6 +380,30 @@ export const getCampaigns = async (req, res) => {
 		);
 
 		const total = await Campaign.countDocuments(query);
+		if (req.user.role === rolesValues.Caller) {
+			const campaignsWithCount = await Promise.all(
+				campaigns.map(async campaign => {
+					const assignedLeadCount = await Lead.countDocuments({
+						campaignId: campaign._id,
+						assignedCaller: req.user._id,
+						isDeleted: { $ne: true },
+					});
+					return {
+						...campaign.toObject(),
+						assignedLeadCount,
+					};
+				})
+			);
+			return res.status(200).json({
+				success: true,
+				data: campaignsWithCount,
+				pagination: {
+					total,
+					page: numericPage,
+					pages: Math.ceil(total / numericLimit),
+				},
+			});
+		}
 
 		res.status(200).json({
 			success: true,
@@ -298,6 +448,16 @@ export const updateCampaignStatus = async (req, res) => {
 			return res.status(404).json({ message: "Campaign not found" });
 		}
 
+		await logActivity({
+			createdBy: req.user,
+			action: activityLogActions.CAMPAIGN_STATUS_CHANGED,
+			summary: `Campaign status changed to ${campaignStatus}`,
+			campaignId: campaign._id,
+			metadata: {
+				campaignStatus,
+			},
+		});
+
 		res.status(200).json({
 			success: true,
 			data: campaign,
@@ -306,5 +466,113 @@ export const updateCampaignStatus = async (req, res) => {
 	} catch (error) {
 		console.error("updateCampaignStatus error:", error);
 		res.status(500).json({ message: "Failed to update campaign status" });
+	}
+};
+
+export const getCampaignById = async (req, res) => {
+	try {
+		const { id } = req.params;
+
+		if (!mongoose.Types.ObjectId.isValid(id)) {
+			return res.status(400).json({ message: "Invalid campaign id" });
+		}
+
+		const campaign = await populateCampaign(Campaign.findById(id));
+
+		if (!campaign) {
+			return res.status(404).json({ message: "Campaign not found" });
+		}
+
+		res.status(200).json({ success: true, data: campaign });
+	} catch (err) {
+		console.error("getCampaignById error:", err);
+		res.status(500).json({ message: "Failed to fetch campaign" });
+	}
+};
+
+export const updateCampaignCallers = async (req, res) => {
+	try {
+		const { id } = req.params;
+		const { assignedToCaller } = req.body;
+
+		if (!mongoose.Types.ObjectId.isValid(id)) {
+			return res.status(400).json({ message: "Invalid campaign id" });
+		}
+
+		if (!Array.isArray(assignedToCaller)) {
+			return res
+				.status(400)
+				.json({ message: "assignedToCaller must be an array" });
+		}
+
+		const assignedCallerError =
+			await validateAssignedCallers(assignedToCaller);
+		if (assignedCallerError) {
+			return res.status(400).json({ message: assignedCallerError });
+		}
+		const oldCampaign = await Campaign.findById(id).select(
+			"assignedToCaller campaignName"
+		);
+		if (!oldCampaign) {
+			return res.status(404).json({ message: "Campaign not found" });
+		}
+		const campaign = await populateCampaign(
+			Campaign.findByIdAndUpdate(
+				id,
+				{ assignedToCaller },
+				{ new: true, runValidators: true }
+			)
+		);
+
+		if (!campaign) {
+			return res.status(404).json({ message: "Campaign not found" });
+		}
+		const oldCallerIds = oldCampaign.assignedToCaller.map(id =>
+			id.toString()
+		);
+		const newCallerIds = assignedToCaller.map(id => id.toString());
+		const addedIds = newCallerIds.filter(id => !oldCallerIds.includes(id));
+		const removedIds = oldCallerIds.filter(
+			id => !newCallerIds.includes(id)
+		);
+
+		const [addedCallers, removedCallers] = await Promise.all([
+			addedIds.length > 0
+				? User.find({ _id: { $in: addedIds } }).select(
+						"firstName lastName email"
+					)
+				: [],
+			removedIds.length > 0
+				? User.find({ _id: { $in: removedIds } }).select(
+						"firstName lastName email"
+					)
+				: [],
+		]);
+
+		const nothingChanged = addedIds.length === 0 && removedIds.length === 0;
+
+		if (!nothingChanged) {
+			await logActivity({
+				createdBy: req.user,
+				action: activityLogActions.CAMPAIGN_CALLERS_UPDATED,
+				summary: `Campaign callers updated — ${addedIds.length} added, ${removedIds.length} removed`,
+				campaignId: campaign._id,
+				metadata: {
+					addedCallers,
+					removedCallers,
+					addedCount: addedIds.length,
+					removedCount: removedIds.length,
+				},
+			});
+		}
+
+		res.status(200).json({
+			success: true,
+			data: campaign,
+			message: "Callers updated successfully",
+		});
+	} catch (err) {
+		console.error("updateCampaignCallers error:", err);
+		res.status(500).json({ message: "Failed to update callers" });
 	}
 };

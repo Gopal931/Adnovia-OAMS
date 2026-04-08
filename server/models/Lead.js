@@ -28,7 +28,7 @@ const leadSchema = new mongoose.Schema(
 			type: String,
 			required: true,
 		},
-		schoolnName: {
+		schoolName: {
 			type: String,
 			required: true,
 		},
@@ -40,15 +40,15 @@ const leadSchema = new mongoose.Schema(
 		},
 		studentMobile: {
 			type: String,
-			required: true,
+			// required: true,
 		},
 		parentMobile: {
 			type: String,
-			required: true,
+			// required: true,
 		},
 		whatsappNumber: {
 			type: String,
-			required: true,
+			// required: true,
 		},
 		contactPerson: {
 			type: String,
@@ -59,8 +59,9 @@ const leadSchema = new mongoose.Schema(
 			type: Number,
 		},
 		leadStatus: {
-			type: String, // (New / Contacted / Interested / Not Interested / Converted)
-			required: true,
+			type: Number,
+			enum: [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+			default: 0,
 		},
 		campaignId: {
 			type: mongoose.Schema.Types.ObjectId,
@@ -76,12 +77,35 @@ const leadSchema = new mongoose.Schema(
 			type: Date,
 		},
 		stage: {
-			type: String,
-			required: true,
+			type: Number,
+			enum: [1, 2, 3],
+			default: 1,
+		},
+		assignedCaller: {
+			type: mongoose.Schema.Types.ObjectId,
+			ref: "User",
+		},
+		isDeleted: {
+			type: Boolean,
+			default: false,
 		},
 		remarks: [
 			{
-				type: String,
+				message: {
+					type: String,
+					required: true,
+				},
+				stage: {
+					type: Number,
+				},
+				updatedBy: {
+					type: mongoose.Schema.Types.ObjectId,
+					ref: "User",
+				},
+				timestamp: {
+					type: Date,
+					default: Date.now,
+				},
 			},
 		],
 	},

@@ -8,6 +8,12 @@ import {
 	MenuItem,
 	TextField,
 	Button,
+	Stack,
+	DialogTitle,
+	DialogActions,
+	Dialog,
+	DialogContent,
+	Typography,
 } from "@mui/material";
 import {
 	DataGrid,
@@ -18,6 +24,10 @@ import {
 
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import SearchIcon from "@mui/icons-material/Search";
+import EditIcon from "@mui/icons-material/Edit";
+import PersonOutlinedIcon from "@mui/icons-material/PersonOutlined";
+import PersonOffOutlinedIcon from "@mui/icons-material/PersonOffOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 
 import { rolesValuesNumToStr } from "../constants";
 import { useNotification } from "../contexts/NotificationContext";
@@ -48,6 +58,8 @@ function Users() {
 
 	const [editModalOpen, setEditModalOpen] = useState(false);
 	const [editingUser, setEditingUser] = useState<User | null>(null);
+	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+	const [deleteLoading, setDeleteLoading] = useState(false);
 
 	const open = Boolean(anchorEl);
 
@@ -125,15 +137,34 @@ function Users() {
 		setSelectedUser(null);
 	};
 
-	const deleteUser = async (id: string) => {
-		if (!confirm("Delete this user?")) return;
+	// const deleteUser = async (id: string) => {
+	// 	if (!confirm("Delete this user?")) return;
 
+	// 	try {
+	// 		await apiClient.delete(`/api/users/delete-user/${id}`);
+	// 		showNotification("User deleted successfully", "success");
+	// 		fetchUsers();
+	// 	} catch (err) {
+	// 		showNotification(getErrorMessage(err), "error");
+	// 	}
+	// };
+
+	const deleteUser = async () => {
+		if (!selectedUser) return;
+
+		setDeleteLoading(true);
 		try {
-			await apiClient.delete(`/api/users/delete-user/${id}`);
+			await apiClient.delete(
+				`/api/users/delete-user/${selectedUser._id}`
+			);
 			showNotification("User deleted successfully", "success");
+			setDeleteDialogOpen(false);
+			setSelectedUser(null);
 			fetchUsers();
 		} catch (err) {
 			showNotification(getErrorMessage(err), "error");
+		} finally {
+			setDeleteLoading(false);
 		}
 	};
 
@@ -161,29 +192,34 @@ function Users() {
 			field: "name",
 			headerName: "Name",
 			flex: 1,
+			minWidth: 140,
 			valueGetter: (_, row) => `${row.firstName} ${row.lastName ?? ""}`,
 		},
 		{
 			field: "email",
 			headerName: "Email",
 			flex: 1,
+			minWidth: 180,
 		},
 		{
 			field: "mobile",
 			headerName: "Mobile",
 			flex: 1,
+			minWidth: 130,
 			valueGetter: (_, row) => `${row.countryCode} ${row.mobile}`,
 		},
 		{
 			field: "role",
 			headerName: "Role",
 			flex: 1,
+			minWidth: 100,
 			valueGetter: (_, row) => roleReturn(row.role),
 		},
 		{
 			field: "status",
 			headerName: "Status",
 			flex: 1,
+			minWidth: 100,
 			renderCell: (params: GridRenderCellParams) => (
 				<Chip
 					label={params.row.status === 1 ? "Active" : "Inactive"}
@@ -195,7 +231,7 @@ function Users() {
 		{
 			field: "actions",
 			headerName: "Actions",
-			width: 80,
+			width: 100,
 			sortable: false,
 			renderCell: (params: GridRenderCellParams) => (
 				<IconButton
@@ -209,7 +245,7 @@ function Users() {
 	];
 
 	return (
-		<Box>
+		<Stack sx={{ height: "100%", overflow: "hidden" }}>
 			<Box
 				mb={2}
 				sx={{
@@ -218,6 +254,7 @@ function Users() {
 					justifyContent: "space-between",
 					alignItems: { xs: "stretch", sm: "center" },
 					gap: 2,
+					flexShrink: 0,
 				}}
 			>
 				<TextField
@@ -249,7 +286,14 @@ function Users() {
 				</Button>
 			</Box>
 
-			<Box height={600}>
+			<Box
+				sx={{
+					flex: 1,
+					overflow: "hidden",
+					minHeight: 0,
+					height: "100%",
+				}}
+			>
 				<DataGrid
 					rows={users}
 					columns={columns}
@@ -260,6 +304,10 @@ function Users() {
 					onPaginationModelChange={setPaginationModel}
 					pageSizeOptions={[5, 10, 25, 50]}
 					loading={loading}
+					autoHeight={false}
+					sx={{
+						height: "100%",
+					}}
 					slotProps={{
 						loadingOverlay: {
 							variant: "circular-progress",
@@ -269,12 +317,32 @@ function Users() {
 				/>
 			</Box>
 
-			<Menu anchorEl={anchorEl} open={open} onClose={handleMenuClose}>
+			<Menu
+				anchorEl={anchorEl}
+				open={open}
+				onClose={handleMenuClose}
+				transformOrigin={{
+					vertical: "top",
+					horizontal: "right",
+				}}
+				slotProps={{
+					paper: {
+						elevation: 3,
+						sx: {
+							"& .MuiMenuItem-root": {
+								fontSize: 14,
+								gap: 1.5,
+							},
+						},
+					},
+				}}
+			>
 				<MenuItem
 					onClick={() => {
 						if (selectedUser) handleEditUser(selectedUser);
 					}}
 				>
+					<EditIcon fontSize="small" color="info" />
 					Edit
 				</MenuItem>
 
@@ -284,16 +352,29 @@ function Users() {
 							toggleStatus(selectedUser._id, selectedUser.status);
 						handleMenuClose();
 					}}
+					sx={{
+						color:
+							selectedUser?.status === 1
+								? "error.main"
+								: "success.main",
+					}}
 				>
+					{selectedUser?.status === 1 ? (
+						<PersonOffOutlinedIcon fontSize="small" color="error" />
+					) : (
+						<PersonOutlinedIcon fontSize="small" color="success" />
+					)}
 					{selectedUser?.status === 1 ? "Disable" : "Enable"}
 				</MenuItem>
 
 				<MenuItem
 					onClick={() => {
-						if (selectedUser) deleteUser(selectedUser._id);
-						handleMenuClose();
+						setDeleteDialogOpen(true);
+						setAnchorEl(null);
 					}}
+					sx={{ color: "error.main" }}
 				>
+					<DeleteOutlineIcon fontSize="small" color="error" />
 					Delete
 				</MenuItem>
 			</Menu>
@@ -307,7 +388,65 @@ function Users() {
 				onSuccess={fetchUsers}
 				userToEdit={editingUser}
 			/>
-		</Box>
+			<Dialog
+				open={deleteDialogOpen}
+				onClose={() => {
+					if (deleteLoading) return;
+					setDeleteDialogOpen(false);
+					setSelectedUser(null);
+				}}
+				maxWidth="xs"
+				fullWidth
+			>
+				<DialogTitle sx={{ fontWeight: 600, fontSize: 18, pb: 1 }}>
+					Delete User
+				</DialogTitle>
+
+				<DialogContent>
+					<Typography variant="body2" color="text.secondary">
+						Are you sure you want to delete{" "}
+						<Typography
+							component="span"
+							variant="body2"
+							fontWeight={600}
+							color="text.primary"
+						>
+							{selectedUser
+								? `${selectedUser.firstName} ${selectedUser.lastName ?? ""}`.trim()
+								: "this user"}
+						</Typography>
+						? This action cannot be undone.
+					</Typography>
+				</DialogContent>
+
+				<DialogActions sx={{ px: 3, pb: 2.5, pt: 0 }}>
+					<Button
+						onClick={() => {
+							setDeleteDialogOpen(false);
+							setSelectedUser(null);
+						}}
+						disabled={deleteLoading}
+					>
+						Cancel
+					</Button>
+					<Button
+						variant="contained"
+						color="error"
+						disableElevation
+						disabled={deleteLoading}
+						onClick={deleteUser}
+						sx={{
+							"&.Mui-disabled": {
+								backgroundColor: "error.main",
+								color: "white",
+							},
+						}}
+					>
+						{deleteLoading ? "Deleting..." : "Delete"}
+					</Button>
+				</DialogActions>
+			</Dialog>
+		</Stack>
 	);
 }
 

@@ -120,7 +120,7 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
 						<Alert
 							key={notification.id}
 							severity={notification.severity}
-							variant="filled"
+							variant="standard"
 							onClose={() => hideNotification(notification.id)}
 							icon={getNotificationIcon(notification.severity)}
 							sx={{
