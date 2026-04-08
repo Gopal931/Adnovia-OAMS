@@ -5,21 +5,32 @@ import { SEND_EMAIL_JOB } from "../constants/jobs.js";
 
 let transporter;
 
-const createTransporter = () => {
-	const hasEmailAuth =
-		Boolean(APP_CONFIG.EMAIL_USER) && Boolean(APP_CONFIG.EMAIL_PASS);
-
-	return nodemailer.createTransport({
-		host: APP_CONFIG.EMAIL_HOST,
-		port: APP_CONFIG.EMAIL_PORT,
-		secure: APP_CONFIG.EMAIL_SECURE,
-		auth: hasEmailAuth
-			? {
-					user: APP_CONFIG.EMAIL_USER,
-					pass: APP_CONFIG.EMAIL_PASS,
-				}
-			: undefined,
-	});
+const createTransporter = async () => {
+	if (APP_CONFIG.isProduction) {
+		return (transporter = nodemailer.createTransport({
+			service: "Mailjet",
+			auth: {
+				user: APP_CONFIG.EMAIL_USER,
+				pass: APP_CONFIG.EMAIL_PASS,
+			},
+		}));
+	} else if (APP_CONFIG.isTest) {
+		return (transporter = nodemailer.createTransport({
+			host: APP_CONFIG.EMAIL_HOST,
+			port: APP_CONFIG.EMAIL_PORT,
+			auth: {
+				user: APP_CONFIG.EMAIL_USER,
+				pass: APP_CONFIG.EMAIL_PASS,
+			},
+		}));
+	} else {
+		return (transporter = nodemailer.createTransport({
+			host: APP_CONFIG.EMAIL_HOST || "localhost",
+			port: APP_CONFIG.EMAIL_PORT,
+			secure: false,
+			auth: null,
+		}));
+	}
 };
 
 const connectTransporter = async () => {
