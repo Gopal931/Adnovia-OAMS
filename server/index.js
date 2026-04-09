@@ -38,8 +38,12 @@ app.get("/", (_req, res) => {
 
 const startServer = async () => {
 	try {
+		const emailTransport = await initEmailService();
+		if (emailTransport) {
+			console.log("Email service initialized");
+		}
+
 		await connectToMongoDB();
-		await initEmailService();
 		await initAgenda();
 		registerEmailJobs();
 		await getAgenda().start();
