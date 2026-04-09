@@ -2,6 +2,15 @@
 	"name": "server",
 	"private": true,
 	"type": "module",
+	"scripts": {
+		"dev": "node index.js",
+		"create:admin": "node scripts/createAdmin.js",
+		"lint": "eslint .",
+		"lint:fix": "eslint . --fix",
+		"format": "prettier --write \"**/*.{js,json,md,mjs}\"",
+		"format:check": "prettier --check \"**/*.{js,json,md,mjs}\"",
+		"start": "node index.js"
+	},
 	"dependencies": {
 		"@agendajs/mongo-backend": "^4.0.0",
 		"@aws-sdk/client-s3": "^3.1026.0",
@@ -27,14 +36,5 @@
 		"eslint-plugin-prettier": "^5.5.5",
 		"globals": "^17.4.0",
 		"prettier": "^3.8.1"
-	},
-	"scripts": {
-		"lint": "eslint .",
-		"lint:fix": "eslint . --fix",
-		"format": "prettier --write \"**/*.{js,json,md,mjs}\"",
-		"format:check": "prettier --check \"**/*.{js,json,md,mjs}\"",
-		"start": "node index.js",
-		"dev": "node index.js",
-		"migration": "node migration/index.js"
 	}
 }
