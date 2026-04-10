@@ -9,6 +9,8 @@ interface StatCardProps {
 	trend?: string;
 	trendUp?: boolean;
 	borderColor?: string;
+	iconBg?: string;
+	iconColor?: string;
 }
 
 const StatCard = ({
@@ -18,6 +20,8 @@ const StatCard = ({
 	trend,
 	trendUp,
 	borderColor,
+	iconBg = "rgba(25, 118, 210, 0.1)",
+	iconColor = "#1976d2",
 }: StatCardProps) => {
 	return (
 		<Card
@@ -55,7 +59,7 @@ const StatCard = ({
 								variant="caption"
 								fontWeight={500}
 								color={trendUp ? "success.main" : "error.main"}
-								sx={{ mt: 0.5 }}
+								sx={{ mt: 0.5, display: "block" }}
 							>
 								{trend}
 							</Typography>
@@ -63,35 +67,23 @@ const StatCard = ({
 					</Box>
 					<Box
 						sx={{
-							width: 40,
-							height: 40,
-							borderRadius: 1,
-							bgcolor: "primary.main",
-							opacity: 0.1,
+							width: 42,
+							height: 42,
+							borderRadius: 1.5,
+							bgcolor: iconBg,
 							display: "flex",
 							alignItems: "center",
 							justifyContent: "center",
-							position: "relative",
+							flexShrink: 0,
 						}}
 					>
-						<Box
-							sx={{
-								position: "absolute",
-								inset: 0,
-								display: "flex",
-								alignItems: "center",
-								justifyContent: "center",
-								opacity: 10,
+						<Icon
+							style={{
+								width: 22,
+								height: 22,
+								color: iconColor,
 							}}
-						>
-							<Icon
-								style={{
-									width: 20,
-									height: 20,
-									color: "hsl(217, 91%, 60%)",
-								}}
-							/>
-						</Box>
+						/>
 					</Box>
 				</Box>
 			</CardContent>

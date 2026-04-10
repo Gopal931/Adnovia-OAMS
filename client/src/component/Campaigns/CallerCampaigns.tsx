@@ -22,7 +22,7 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 
 import type { Campaign } from "../../types/index";
 import { useNavigate } from "react-router-dom";
-
+import { formatDate } from "../common/index";
 interface CallerCampaignsProps {
 	campaigns: Campaign[];
 	loading: boolean;
@@ -34,17 +34,6 @@ interface CallerCampaignsProps {
 		React.SetStateAction<GridPaginationModel>
 	>;
 }
-
-const formatDate = (value?: string) => {
-	if (!value) return "-";
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return value;
-	return new Intl.DateTimeFormat("en-IN", {
-		day: "2-digit",
-		month: "short",
-		year: "numeric",
-	}).format(date);
-};
 
 function CallerCampaigns({
 	campaigns,

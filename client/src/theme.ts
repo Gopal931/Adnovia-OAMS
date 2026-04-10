@@ -13,13 +13,16 @@ export const theme = createTheme({
 		success: {
 			main: "#2e7d32",
 			light: "#bbf7d0",
+			dark: "#1b5e20",
 		},
 		error: {
 			main: "#e04b4b",
 			light: "#fecaca",
+			dark: "#b71c1c",
 		},
 		warning: {
 			main: "#ed6c02",
+			dark: "#e65100",
 		},
 		info: {
 			main: "#0288d1",

@@ -22,6 +22,9 @@ import {
 	IconButton,
 	Checkbox,
 	Tooltip,
+	SwipeableDrawer,
+	useMediaQuery,
+	useTheme,
 } from "@mui/material";
 import {
 	DataGrid,
@@ -33,8 +36,6 @@ import {
 import FilterListIcon from "@mui/icons-material/FilterList";
 import SearchIcon from "@mui/icons-material/Search";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import { isAxiosError } from "axios";
-
 import apiClient from "../config/axios";
 import type { Campaign, CampaignAssignedCaller, LeadRow } from "../types";
 import FullScreenLoader from "../component/FullScreenLoader";
@@ -54,51 +55,7 @@ import { getAccess } from "../layout/accessRules";
 import { useAuth } from "../contexts/AuthContext";
 import LeadPreviewDialog from "../component/Modals/LeadPreviewDialog";
 import VisibilityIcon from "@mui/icons-material/Visibility";
-
-const leadStatusColor = (
-	status: number
-): "default" | "info" | "success" | "warning" | "error" | "primary" => {
-	switch (status) {
-		case 5:
-			return "success"; // Connected - Interested
-		case 10:
-			return "error"; // Connected - Not Interested
-		case 15:
-			return "warning"; // Connected - Needs Follow-up
-		case 20:
-			return "warning"; // Connected - Parent Discussion
-		case 25:
-			return "warning"; // Connected - Financial Concern
-		case 30:
-			return "default"; // Ringing - No Answer
-		case 35:
-			return "default"; // Switched Off
-		case 40:
-			return "error"; // Wrong Number
-		case 45:
-			return "info"; // Call Back Later
-		case 50:
-			return "info"; // Follow-up Scheduled
-		case 55:
-			return "success"; // Admitted
-		case 60:
-			return "error"; // Not Eligible
-		default:
-			return "default";
-	}
-};
-
-const getErrorMessage = (error: unknown) => {
-	if (isAxiosError(error)) {
-		return (
-			error.response?.data?.message ||
-			error.response?.data?.error ||
-			error.message ||
-			"Something went wrong"
-		);
-	}
-	return "Something went wrong";
-};
+import { leadStatusColor, getErrorMessage } from "../component/common/index";
 
 const getCallerLabel = (caller: CampaignAssignedCaller) => {
 	const fullName =
@@ -118,17 +75,6 @@ const menuHandlerRef = {
 const EMPTY_SELECTION: GridRowSelectionModel = {
 	type: "include",
 	ids: new Set(),
-};
-
-const formatDate = (value?: string) => {
-	if (!value) return "-";
-	const date = new Date(value);
-	if (isNaN(date.getTime())) return "-";
-	return new Intl.DateTimeFormat("en-IN", {
-		day: "2-digit",
-		month: "short",
-		year: "numeric",
-	}).format(date);
 };
 
 const CallerFilterSelect = memo(function CallerFilterSelect({
@@ -224,6 +170,10 @@ function LeadsPage() {
 	const { user } = useAuth();
 	const access = getAccess(user!);
 
+	const theme = useTheme();
+	const isMobile = useMediaQuery(theme.breakpoints.down("sm")); // < 600px
+	const isTablet = useMediaQuery(theme.breakpoints.down("md")); // < 900px
+
 	const [campaign, setCampaign] = useState<Campaign | null>(null);
 	const [campaignLoading, setCampaignLoading] = useState(true);
 
@@ -265,6 +215,8 @@ function LeadsPage() {
 	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 	const [deleteLoading, setDeleteLoading] = useState(false);
 	const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
+	const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
 	menuHandlerRef.current = (anchor, row) => {
 		setRowMenuAnchor(anchor);
 		setActiveMenuRow(row);
@@ -333,7 +285,13 @@ function LeadsPage() {
 				);
 			},
 		},
-		{ field: "city", headerName: "City", flex: 1, minWidth: 120 },
+		{
+			field: "city",
+			headerName: "City",
+			flex: 1,
+			minWidth: 120,
+			valueGetter: (_, row) => row.city || "-",
+		},
 		{ field: "class", headerName: "Class", width: 120 },
 		{ field: "stream", headerName: "Stream", flex: 1, minWidth: 120 },
 		{
@@ -349,14 +307,13 @@ function LeadsPage() {
 				/>
 			),
 		},
-		{ field: "schoolName", headerName: "School", flex: 1, minWidth: 150 },
 		{
 			field: "studentMobile",
 			headerName: "Student Mobile",
 			flex: 1,
 			minWidth: 120,
 			valueGetter: (_: unknown, row: Record<string, string>) =>
-				row.studentMobile || "",
+				row.studentMobile || "-",
 		},
 		{
 			field: "parentMobile",
@@ -364,7 +321,7 @@ function LeadsPage() {
 			flex: 1,
 			minWidth: 120,
 			valueGetter: (_: unknown, row: Record<string, string>) =>
-				row.parentMobile || "",
+				row.parentMobile || "-",
 		},
 		{
 			field: "whatsappNumber",
@@ -372,7 +329,7 @@ function LeadsPage() {
 			flex: 1,
 			minWidth: 120,
 			valueGetter: (_: unknown, row: Record<string, string>) =>
-				row.whatsappNumber || "",
+				row.whatsappNumber || "-",
 		},
 		...(access.isAdmin
 			? [
@@ -422,63 +379,6 @@ function LeadsPage() {
 				]
 			: []),
 		{
-			field: "contactPerson",
-			headerName: "Contact Person",
-			flex: 0.8,
-			minWidth: 120,
-		},
-		{
-			field: "marksObtained",
-			headerName: "Marks",
-			flex: 0.5,
-			minWidth: 80,
-			valueGetter: (_, row) => row.marksObtained ?? "-",
-		},
-		{
-			field: "lastCallDate",
-			headerName: "Last Call Date",
-			flex: 0.7,
-			minWidth: 110,
-			valueFormatter: value => formatDate(value),
-		},
-		{
-			field: "dateOfTest",
-			headerName: "Date of Test",
-			flex: 0.7,
-			minWidth: 110,
-			valueFormatter: value => formatDate(value),
-		},
-		{
-			field: "placeOfTest",
-			headerName: "Place of Test",
-			flex: 0.8,
-			minWidth: 120,
-		},
-		{
-			field: "interestedInEngineering",
-			headerName: "Interested in Engg",
-			flex: 0.7,
-			minWidth: 130,
-			valueFormatter: value =>
-				value === true ? "Yes" : value === false ? "No" : "-",
-		},
-		// {
-		// 	field: "bootCampAttended",
-		// 	headerName: "Bootcamp Attended",
-		// 	flex: 0.7,
-		// 	minWidth: 130,
-		// 	valueFormatter: value =>
-		// 		value === true ? "Yes" : value === false ? "No" : "-",
-		// },
-		// {
-		// 	field: "remarks",
-		// 	headerName: "Remarks",
-		// 	flex: 1,
-		// 	minWidth: 150,
-		// 	valueGetter: (_, row) =>
-		// 		row.remarks?.length > 0 ? row.remarks.join(", ") : "-",
-		// },
-		{
 			field: "actions",
 			headerName: "Actions",
 			width: 80,
@@ -508,10 +408,13 @@ function LeadsPage() {
 			),
 		[campaign]
 	);
-	const currentPageRowIds = new Set(leads.map(lead => lead._id));
+	const currentPageRowIds = useMemo(
+		() => new Set(leads.map(l => l._id)),
+		[leads]
+	);
 	const selectedLeadCount =
 		selectedRows.type === "exclude"
-			? leads.length - selectedRows.ids.size // 10 - 2 = 8
+			? leads.length - selectedRows.ids.size
 			: selectedRows.ids.size;
 	const selectedLeadIds = useMemo(() => {
 		if (selectedRows.type === "exclude") {
@@ -538,6 +441,7 @@ function LeadsPage() {
 
 	const handleClearSelection = () => {
 		setSelectedRows(EMPTY_SELECTION);
+		setMobileDrawerOpen(false);
 	};
 
 	const handleRemoveLead = (leadId: string) => {
@@ -559,6 +463,7 @@ function LeadsPage() {
 				leadIds: targetIds,
 				callerId: selectedCaller._id,
 				campaignId: id,
+				stage: activeStage + 1,
 			});
 
 			showNotification(res.data.message, "success");
@@ -567,6 +472,7 @@ function LeadsPage() {
 			setSelectedRows(EMPTY_SELECTION);
 			setLeadCache({});
 			setActiveMenuRow(null);
+			setMobileDrawerOpen(false);
 
 			setPaginationModel(prev => ({ ...prev, page: 0 }));
 		} catch (error) {
@@ -591,6 +497,7 @@ function LeadsPage() {
 
 			setSelectedRows(EMPTY_SELECTION);
 			setLeadCache({});
+			setMobileDrawerOpen(false);
 
 			const countsRes = await apiClient.get(
 				`/api/lead/stage-counts/${id}`
@@ -620,6 +527,7 @@ function LeadsPage() {
 
 			setSelectedRows(EMPTY_SELECTION);
 			setLeadCache({});
+			setMobileDrawerOpen(false);
 
 			const countsRes = await apiClient.get(
 				`/api/lead/stage-counts/${id}`
@@ -706,6 +614,7 @@ function LeadsPage() {
 		setSearchTerm("");
 		setSelectedRows(EMPTY_SELECTION);
 		setLeadCache({});
+		setMobileDrawerOpen(false);
 	}, [activeStage]);
 
 	useEffect(() => {
@@ -834,6 +743,7 @@ function LeadsPage() {
 			setBulkDeleteDialogOpen(false);
 			setSelectedRows(EMPTY_SELECTION);
 			setLeadCache({});
+			setMobileDrawerOpen(false);
 
 			const countsRes = await apiClient.get(
 				`/api/lead/stage-counts/${id}`
@@ -848,6 +758,246 @@ function LeadsPage() {
 		}
 	};
 
+	//Selected Leads Panel (shared content for sidebar & bottom drawer)
+	const selectedLeadsPanel = (
+		<Box
+			sx={{
+				width: isMobile ? "100%" : 320,
+				height: "100%",
+				display: "flex",
+				flexDirection: "column",
+				overflowY: "hidden",
+				px: 2.5,
+				py: 2,
+				bgcolor: "background.paper",
+			}}
+		>
+			<Stack
+				direction="row"
+				alignItems="center"
+				justifyContent="space-between"
+				mb={2}
+			>
+				<Stack direction="row" alignItems="center" spacing={1.5}>
+					<Typography variant="h6" fontWeight={600}>
+						Selected Leads
+					</Typography>
+					<Chip
+						label={selectedLeadCount}
+						color="primary"
+						size="small"
+						sx={{
+							fontWeight: 600,
+							fontSize: 13,
+							height: 26,
+							minWidth: 26,
+							borderRadius: "50px",
+						}}
+					/>
+				</Stack>
+				<Stack direction="row" spacing={1} alignItems="center">
+					<Button
+						size="small"
+						variant="outlined"
+						endIcon={<KeyboardArrowDownIcon />}
+						onClick={e => setActionsMenuAnchor(e.currentTarget)}
+						disabled={actionLoading}
+					>
+						Actions
+					</Button>
+					{isMobile && (
+						<IconButton
+							size="small"
+							onClick={() => setMobileDrawerOpen(false)}
+						>
+							<CloseIcon fontSize="small" />
+						</IconButton>
+					)}
+				</Stack>
+			</Stack>
+
+			<Menu
+				anchorEl={actionsMenuAnchor}
+				open={Boolean(actionsMenuAnchor)}
+				onClose={() => setActionsMenuAnchor(null)}
+				slotProps={{
+					paper: {
+						elevation: 3,
+						sx: {
+							borderRadius: 1,
+							minWidth: 200,
+							mt: 2,
+						},
+					},
+				}}
+			>
+				{activeStage < 2 && (
+					<MenuItem
+						onClick={() => {
+							handleMoveSelectedLeads();
+							setActionsMenuAnchor(null);
+						}}
+					>
+						<ArrowForwardIcon
+							fontSize="small"
+							sx={{ mr: 1.5, color: "text.secondary" }}
+						/>
+						<Typography fontSize={14}>
+							{activeStage === 0
+								? "Move to In Progress"
+								: "Move to Qualified"}
+						</Typography>
+					</MenuItem>
+				)}
+
+				{activeStage > 0 && (
+					<MenuItem
+						onClick={() => {
+							handleMoveLeadsBack();
+							setActionsMenuAnchor(null);
+						}}
+					>
+						<ArrowBackIcon
+							fontSize="small"
+							sx={{ mr: 1.5, color: "text.secondary" }}
+						/>
+						<Typography fontSize={14}>
+							{activeStage === 1
+								? "Move back to New Leads"
+								: "Move back to In Progress"}
+						</Typography>
+					</MenuItem>
+				)}
+
+				<MenuItem
+					onClick={() => {
+						setAssignCallerDialogOpen(true);
+						setActionsMenuAnchor(null);
+					}}
+				>
+					<PersonAddAlt1Icon
+						fontSize="small"
+						sx={{ mr: 1.5, color: "text.secondary" }}
+					/>
+					<Typography fontSize={14}>Assign Caller</Typography>
+				</MenuItem>
+				<MenuItem
+					onClick={() => {
+						setBulkDeleteDialogOpen(true);
+						setActionsMenuAnchor(null);
+					}}
+					sx={{ color: "error.main" }}
+				>
+					<DeleteIcon
+						fontSize="small"
+						sx={{ mr: 1.5, color: "error.main" }}
+					/>
+					<Typography fontSize={14} color="error">
+						Delete All
+					</Typography>
+				</MenuItem>
+			</Menu>
+
+			<Divider sx={{ mb: 2 }} />
+
+			<Stack spacing={1} sx={{ flex: 1, overflowY: "auto" }}>
+				{selectedLeads.map(lead => (
+					<Box
+						key={lead._id}
+						sx={{
+							px: 1.5,
+							py: 1.25,
+							borderRadius: 2,
+							border: "1px solid",
+							borderColor: "divider",
+							bgcolor: "background.default",
+						}}
+					>
+						<Stack
+							direction="row"
+							alignItems="center"
+							justifyContent="space-between"
+							mb={0.5}
+						>
+							<Typography
+								variant="body2"
+								fontWeight={600}
+								noWrap
+								sx={{ flex: 1, mr: 1 }}
+							>
+								{getLeadName(lead) || lead._id}
+							</Typography>
+							<Chip
+								size="small"
+								label={
+									callingStatusNumToStr[
+										lead.leadStatus ?? 0
+									] ?? "-"
+								}
+								color={leadStatusColor(lead.leadStatus ?? 0)}
+								sx={{ fontSize: 11, height: 20, flexShrink: 0 }}
+							/>
+							<IconButton
+								size="small"
+								onClick={() => handleRemoveLead(lead._id)}
+								sx={{ ml: 0.5, p: 0.3 }}
+							>
+								<CloseIcon sx={{ fontSize: 14 }} />
+							</IconButton>
+						</Stack>
+						<Typography
+							variant="caption"
+							color="text.secondary"
+							sx={{
+								display: "flex",
+								alignItems: "center",
+								gap: 0.5,
+							}}
+						>
+							{lead.studentMobile ||
+								lead.parentMobile ||
+								lead.whatsappNumber}
+						</Typography>
+						<Stack
+							direction="row"
+							alignItems="center"
+							spacing={0.5}
+							mt={0.3}
+						>
+							<PersonIcon
+								sx={{ fontSize: 12, color: "text.secondary" }}
+							/>
+							<Typography
+								variant="caption"
+								color="text.secondary"
+							>
+								{lead.assignedCaller?.firstName
+									? [
+											lead.assignedCaller.firstName,
+											lead.assignedCaller.lastName,
+										]
+											.filter(Boolean)
+											.join(" ")
+									: "Unassigned"}
+							</Typography>
+						</Stack>
+					</Box>
+				))}
+			</Stack>
+
+			<Divider sx={{ mt: 2, mb: 1.5 }} />
+
+			<Button
+				variant="outlined"
+				fullWidth
+				sx={{ borderRadius: 2 }}
+				onClick={handleClearSelection}
+			>
+				Clear Selection
+			</Button>
+		</Box>
+	);
+
 	if (campaignLoading) return <FullScreenLoader />;
 
 	return (
@@ -855,7 +1005,10 @@ function LeadsPage() {
 			sx={{
 				height: "100%",
 				overflow: "hidden",
-				paddingRight: access.isAdmin && sidebarOpen ? "320px" : 0,
+				paddingRight:
+					access.isAdmin && sidebarOpen && !isMobile ? "320px" : 0,
+				paddingBottom:
+					access.isAdmin && sidebarOpen && isMobile ? "64px" : 0,
 			}}
 		>
 			<Stack
@@ -874,28 +1027,48 @@ function LeadsPage() {
 					Back to Campaign
 				</Typography>
 			</Stack>
-			<Typography variant="h5" fontWeight={600} mb={1}>
+
+			<Typography
+				variant={isMobile ? "h6" : "h5"}
+				fontWeight={600}
+				noWrap
+				sx={{
+					mb: 0.5,
+					whiteSpace: "pre-wrap",
+					wordBreak: "break-word",
+				}}
+			>
 				{campaign?.campaignName}
 			</Typography>
+
 			{access.isAdmin && (
 				<Tabs
 					value={activeStage}
 					onChange={(_e, val) => setActiveStage(val)}
+					variant={isTablet ? "scrollable" : "standard"}
+					scrollButtons={isTablet ? "auto" : false}
+					allowScrollButtonsMobile
 					sx={{
 						borderBottom: 1,
 						borderColor: "divider",
-						mb: 3,
+						mb: 2,
 						flexShrink: 0,
 					}}
 				>
 					{STAGES.map((stage, i) => (
 						<Tab
 							key={stage.label}
-							label={`Stage ${i + 1} - ${stage.label} (${stageCounts[i]})`}
+							label={
+								isMobile
+									? `S${i + 1} (${stageCounts[i]})`
+									: `Stage ${i + 1} - ${stage.label} (${stageCounts[i]})`
+							}
 							sx={{
 								fontWeight: 400,
 								textTransform: "none",
-								fontSize: 14,
+								fontSize: isMobile ? 12 : 14,
+								minWidth: isMobile ? 60 : 160,
+								px: isMobile ? 1 : 2,
 							}}
 						/>
 					))}
@@ -908,7 +1081,6 @@ function LeadsPage() {
 					minHeight: 0,
 					display: "flex",
 					flexDirection: "row",
-					// gap: 1,
 					overflow: "hidden",
 				}}
 			>
@@ -924,13 +1096,13 @@ function LeadsPage() {
 				>
 					<Card
 						variant="outlined"
-						sx={{ mb: 2.5, borderColor: "divider", flexShrink: 0 }}
+						sx={{ mb: 2, borderColor: "divider", flexShrink: 0 }}
 					>
 						<Stack
 							direction="row"
 							alignItems="center"
 							gap={1}
-							px={2}
+							px={isMobile ? 1.5 : 2}
 							py={1.5}
 							flexWrap="wrap"
 						>
@@ -962,11 +1134,20 @@ function LeadsPage() {
 									display: { xs: "none", sm: "block" },
 								}}
 							/>
+
 							<TextField
-								placeholder="Search by name or mobile..."
+								placeholder={
+									isMobile
+										? "Search..."
+										: "Search by name or mobile..."
+								}
 								value={searchTerm}
 								onChange={e => setSearchTerm(e.target.value)}
 								size="small"
+								sx={{
+									flex: 1,
+									minWidth: isMobile ? 100 : 180,
+								}}
 								slotProps={{
 									input: {
 										startAdornment: (
@@ -982,11 +1163,12 @@ function LeadsPage() {
 									},
 								}}
 							/>
+
 							<Select
 								size="small"
 								value={streamFilter}
 								onChange={e => setStreamFilter(e.target.value)}
-								sx={{ flex: 1, minWidth: 110, fontSize: 13 }}
+								sx={{ flex: 1, minWidth: 100, fontSize: 13 }}
 							>
 								<MenuItem value="All">
 									<Typography fontSize={13}>
@@ -1006,7 +1188,7 @@ function LeadsPage() {
 								size="small"
 								value={classFilter}
 								onChange={e => setClassFilter(e.target.value)}
-								sx={{ flex: 1, minWidth: 100, fontSize: 13 }}
+								sx={{ flex: 1, minWidth: 90, fontSize: 13 }}
 							>
 								<MenuItem value="All">
 									<Typography fontSize={13}>
@@ -1021,11 +1203,12 @@ function LeadsPage() {
 									</MenuItem>
 								))}
 							</Select>
+
 							<Select
 								size="small"
 								value={statusFilter}
 								onChange={e => setStatusFilter(e.target.value)}
-								sx={{ flex: 1, minWidth: 120, fontSize: 13 }}
+								sx={{ flex: 1, minWidth: 110, fontSize: 13 }}
 								MenuProps={{
 									PaperProps: {
 										sx: {
@@ -1050,6 +1233,7 @@ function LeadsPage() {
 									)
 								)}
 							</Select>
+
 							{access.isAdmin && (
 								<CallerFilterSelect
 									callerFilter={callerFilter}
@@ -1060,12 +1244,7 @@ function LeadsPage() {
 						</Stack>
 					</Card>
 
-					<Box
-						sx={{
-							flex: 1,
-							minHeight: 0,
-						}}
-					>
+					<Box sx={{ flex: 1, minHeight: 0 }}>
 						<DataGrid
 							rows={leads}
 							columns={columns}
@@ -1096,22 +1275,20 @@ function LeadsPage() {
 									borderLeft: "1px solid",
 									borderColor: "divider",
 								},
-
-								"& .MuiDataGrid-columnHeaders": {
-									overflow: "visible",
-								},
-
 								[`& .MuiDataGrid-columnHeader.${PINNED_CLASS}`]:
 									{
 										position: "sticky",
 										right: 0,
-										zIndex: 4,
+										zIndex: 5,
+										backgroundColor: "background.paper",
 										borderLeft: "1px solid",
 										borderColor: "divider",
 									},
-
 								"& .MuiDataGrid-footerContainer": {
 									zIndex: 4,
+								},
+								"& .MuiDataGrid-virtualScroller": {
+									overflowX: "auto",
 								},
 							}}
 							slotProps={{
@@ -1123,7 +1300,8 @@ function LeadsPage() {
 						/>
 					</Box>
 				</Box>
-				{access.isAdmin && (
+
+				{access.isAdmin && !isMobile && (
 					<Box
 						sx={{
 							position: "fixed",
@@ -1140,270 +1318,92 @@ function LeadsPage() {
 								: "none",
 						}}
 					>
-						<Box
-							sx={{
-								width: 320,
-								height: "100%",
-								display: "flex",
-								flexDirection: "column",
-								overflowY: "hidden",
-								px: 2.5,
-								py: 2,
-								bgcolor: "background.paper",
-							}}
-						>
-							<Stack
-								direction="row"
-								alignItems="center"
-								justifyContent="space-between"
-								mb={2}
-							>
-								<Stack
-									direction="row"
-									alignItems="center"
-									spacing={1.5}
-								>
-									<Typography variant="h6" fontWeight={600}>
-										Selected Leads
-									</Typography>
-									<Chip
-										label={selectedLeadCount}
-										color="primary"
-										size="small"
-										sx={{
-											fontWeight: 600,
-											fontSize: 13,
-											height: 26,
-											minWidth: 26,
-											borderRadius: "50px",
-										}}
-									/>
-								</Stack>
-								<Button
-									size="small"
-									variant="outlined"
-									endIcon={<KeyboardArrowDownIcon />}
-									onClick={e =>
-										setActionsMenuAnchor(e.currentTarget)
-									}
-									disabled={actionLoading}
-								>
-									Actions
-								</Button>
-							</Stack>
-
-							<Menu
-								anchorEl={actionsMenuAnchor}
-								open={Boolean(actionsMenuAnchor)}
-								onClose={() => setActionsMenuAnchor(null)}
-								slotProps={{
-									paper: {
-										elevation: 3,
-										sx: {
-											borderRadius: 1,
-											minWidth: 200,
-											mt: 2,
-										},
-									},
-								}}
-							>
-								{activeStage < 2 && (
-									<MenuItem
-										onClick={() => {
-											handleMoveSelectedLeads();
-											setActionsMenuAnchor(null);
-										}}
-									>
-										<ArrowForwardIcon
-											fontSize="small"
-											sx={{
-												mr: 1.5,
-												color: "text.secondary",
-											}}
-										/>
-										<Typography fontSize={14}>
-											{activeStage === 0
-												? "Move to In Progress"
-												: "Move to Qualified"}
-										</Typography>
-									</MenuItem>
-								)}
-
-								{activeStage > 0 && (
-									<MenuItem
-										onClick={() => {
-											handleMoveLeadsBack();
-											setActionsMenuAnchor(null);
-										}}
-									>
-										<ArrowBackIcon
-											fontSize="small"
-											sx={{
-												mr: 1.5,
-												color: "text.secondary",
-											}}
-										/>
-										<Typography fontSize={14}>
-											{activeStage === 1
-												? "Move back to New Leads"
-												: "Move back to In Progress"}
-										</Typography>
-									</MenuItem>
-								)}
-
-								<MenuItem
-									onClick={() => {
-										setAssignCallerDialogOpen(true);
-										setActionsMenuAnchor(null);
-									}}
-								>
-									<PersonAddAlt1Icon
-										fontSize="small"
-										sx={{
-											mr: 1.5,
-											color: "text.secondary",
-										}}
-									/>
-									<Typography fontSize={14}>
-										Assign Caller
-									</Typography>
-								</MenuItem>
-								<MenuItem
-									onClick={() => {
-										setBulkDeleteDialogOpen(true);
-										setActionsMenuAnchor(null);
-									}}
-									sx={{ color: "error.main" }}
-								>
-									<DeleteIcon
-										fontSize="small"
-										sx={{ mr: 1.5, color: "error.main" }}
-									/>
-									<Typography fontSize={14} color="error">
-										Delete All
-									</Typography>
-								</MenuItem>
-							</Menu>
-
-							<Divider sx={{ mb: 2 }} />
-
-							<Stack
-								spacing={1}
-								sx={{ flex: 1, overflowY: "auto" }}
-							>
-								{selectedLeads.map(lead => (
-									<Box
-										key={lead._id}
-										sx={{
-											px: 1.5,
-											py: 1.25,
-											borderRadius: 2,
-											border: "1px solid",
-											borderColor: "divider",
-											bgcolor: "background.default",
-										}}
-									>
-										<Stack
-											direction="row"
-											alignItems="center"
-											justifyContent="space-between"
-											mb={0.5}
-										>
-											<Typography
-												variant="body2"
-												fontWeight={600}
-												noWrap
-												sx={{ flex: 1, mr: 1 }}
-											>
-												{getLeadName(lead) || lead._id}
-											</Typography>
-											<Chip
-												size="small"
-												label={
-													callingStatusNumToStr[
-														lead.leadStatus ?? 0
-													] ?? "-"
-												}
-												color={leadStatusColor(
-													lead.leadStatus ?? 0
-												)}
-												sx={{
-													fontSize: 11,
-													height: 20,
-													flexShrink: 0,
-												}}
-											/>
-											<IconButton
-												size="small"
-												onClick={() =>
-													handleRemoveLead(lead._id)
-												}
-												sx={{ ml: 0.5, p: 0.3 }}
-											>
-												<CloseIcon
-													sx={{ fontSize: 14 }}
-												/>
-											</IconButton>
-										</Stack>
-										<Typography
-											variant="caption"
-											color="text.secondary"
-											sx={{
-												display: "flex",
-												alignItems: "center",
-												gap: 0.5,
-											}}
-										>
-											{lead.studentMobile ||
-												lead.parentMobile ||
-												lead.whatsappNumber}
-										</Typography>
-										<Stack
-											direction="row"
-											alignItems="center"
-											spacing={0.5}
-											mt={0.3}
-										>
-											<PersonIcon
-												sx={{
-													fontSize: 12,
-													color: "text.secondary",
-												}}
-											/>
-											<Typography
-												variant="caption"
-												color="text.secondary"
-											>
-												{lead.assignedCaller?.firstName
-													? [
-															lead.assignedCaller
-																.firstName,
-															lead.assignedCaller
-																.lastName,
-														]
-															.filter(Boolean)
-															.join(" ")
-													: "Unassigned"}
-											</Typography>
-										</Stack>
-									</Box>
-								))}
-							</Stack>
-
-							<Divider sx={{ mt: 2, mb: 1.5 }} />
-
-							<Button
-								variant="outlined"
-								fullWidth
-								sx={{ borderRadius: 2 }}
-								onClick={handleClearSelection}
-							>
-								Clear Selection
-							</Button>
-						</Box>
+						{sidebarOpen && selectedLeadsPanel}
 					</Box>
 				)}
 			</Box>
+
+			{access.isAdmin && isMobile && sidebarOpen && (
+				<Box
+					sx={{
+						position: "fixed",
+						bottom: 0,
+						left: 0,
+						right: 0,
+						zIndex: 1300,
+						bgcolor: "background.paper",
+						borderTop: "1px solid",
+						borderColor: "divider",
+						px: 2,
+						py: 1,
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "space-between",
+						boxShadow: "0 -2px 12px rgba(0,0,0,0.08)",
+					}}
+				>
+					<Stack direction="row" alignItems="center" spacing={1}>
+						<Chip
+							label={selectedLeadCount}
+							color="primary"
+							size="small"
+							sx={{ fontWeight: 700 }}
+						/>
+						<Typography variant="body2" fontWeight={500}>
+							Lead{selectedLeadCount > 1 ? "s" : ""} selected
+						</Typography>
+					</Stack>
+					<Stack direction="row" spacing={1}>
+						<Button
+							size="small"
+							variant="outlined"
+							onClick={handleClearSelection}
+						>
+							Clear
+						</Button>
+						<Button
+							size="small"
+							variant="contained"
+							disableElevation
+							onClick={() => setMobileDrawerOpen(true)}
+						>
+							View
+						</Button>
+					</Stack>
+				</Box>
+			)}
+
+			{access.isAdmin && isMobile && (
+				<SwipeableDrawer
+					anchor="bottom"
+					open={mobileDrawerOpen}
+					onOpen={() => setMobileDrawerOpen(true)}
+					onClose={() => setMobileDrawerOpen(false)}
+					disableSwipeToOpen
+					sx={{
+						"& .MuiDrawer-paper": {
+							borderTopLeftRadius: 16,
+							borderTopRightRadius: 16,
+							maxHeight: "75vh",
+							overflow: "hidden",
+						},
+					}}
+				>
+					<Box
+						sx={{
+							width: 40,
+							height: 4,
+							bgcolor: "divider",
+							borderRadius: 2,
+							mx: "auto",
+							mt: 1.5,
+							mb: 0.5,
+						}}
+					/>
+					{selectedLeadsPanel}
+				</SwipeableDrawer>
+			)}
+
 			{access.isAdmin && (
 				<Dialog
 					open={assignCallerDialogOpen}
@@ -1443,7 +1443,6 @@ function LeadsPage() {
 						>
 							Assign a caller to selected leads
 						</Typography>
-
 						<Autocomplete
 							options={availableCallers}
 							value={selectedCaller}
@@ -1471,11 +1470,7 @@ function LeadsPage() {
 										overflow: "hidden",
 									},
 								},
-								listbox: {
-									sx: {
-										maxHeight: 220,
-									},
-								},
+								listbox: { sx: { maxHeight: 220 } },
 							}}
 							renderInput={params => (
 								<TextField
@@ -1502,6 +1497,7 @@ function LeadsPage() {
 					</DialogActions>
 				</Dialog>
 			)}
+
 			<Menu
 				anchorEl={rowMenuAnchor}
 				open={Boolean(rowMenuAnchor)}
@@ -1512,12 +1508,7 @@ function LeadsPage() {
 				anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
 				transformOrigin={{ vertical: "top", horizontal: "right" }}
 				slotProps={{
-					paper: {
-						elevation: 3,
-						sx: {
-							minWidth: 150,
-						},
-					},
+					paper: { elevation: 3, sx: { minWidth: 150 } },
 				}}
 			>
 				<MenuItem
@@ -1577,6 +1568,7 @@ function LeadsPage() {
 					</MenuItem>
 				)}
 			</Menu>
+
 			<EditLeadDialog
 				open={editLeadOpen}
 				onClose={() => {
@@ -1591,6 +1583,7 @@ function LeadsPage() {
 					setPaginationModel(prev => ({ ...prev, page: 0 }));
 				}}
 			/>
+
 			{access.isAdmin && (
 				<Dialog
 					open={deleteDialogOpen}
@@ -1605,7 +1598,6 @@ function LeadsPage() {
 					<DialogTitle sx={{ fontWeight: 600, fontSize: 18, pb: 1 }}>
 						Delete Lead
 					</DialogTitle>
-
 					<DialogContent>
 						<Typography variant="body2" color="text.secondary">
 							Are you sure you want to delete{" "}
@@ -1622,7 +1614,6 @@ function LeadsPage() {
 							? This action cannot be undone.
 						</Typography>
 					</DialogContent>
-
 					<DialogActions sx={{ px: 3, pb: 2.5, pt: 0 }}>
 						<Button
 							onClick={() => {
@@ -1651,6 +1642,7 @@ function LeadsPage() {
 					</DialogActions>
 				</Dialog>
 			)}
+
 			{access.isAdmin && (
 				<Dialog
 					open={bulkDeleteDialogOpen}
@@ -1664,7 +1656,6 @@ function LeadsPage() {
 					<DialogTitle sx={{ fontWeight: 600, fontSize: 18, pb: 1 }}>
 						Delete Selected Leads
 					</DialogTitle>
-
 					<DialogContent>
 						<Typography variant="body2" color="text.secondary">
 							Are you sure you want to delete{" "}
@@ -1680,7 +1671,6 @@ function LeadsPage() {
 							? This action cannot be undone.
 						</Typography>
 					</DialogContent>
-
 					<DialogActions sx={{ px: 3, pb: 2.5, pt: 0 }}>
 						<Button
 							onClick={() => setBulkDeleteDialogOpen(false)}
@@ -1708,6 +1698,7 @@ function LeadsPage() {
 					</DialogActions>
 				</Dialog>
 			)}
+
 			<LeadPreviewDialog
 				open={Boolean(previewLead)}
 				onClose={() => setPreviewLead(null)}

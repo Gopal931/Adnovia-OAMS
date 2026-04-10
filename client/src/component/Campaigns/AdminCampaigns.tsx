@@ -17,8 +17,6 @@ import {
 	type GridPaginationModel,
 	type GridRenderCellParams,
 } from "@mui/x-data-grid";
-import { isAxiosError } from "axios";
-
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import SearchIcon from "@mui/icons-material/Search";
 
@@ -33,6 +31,7 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import EditIcon from "@mui/icons-material/Edit";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
+import { getErrorMessage, formatDate } from "../common/index";
 
 interface AdminCampaignsProps {
 	campaigns: Campaign[];
@@ -46,36 +45,6 @@ interface AdminCampaignsProps {
 	>;
 	fetchCampaigns: () => void;
 }
-
-const getErrorMessage = (error: unknown) => {
-	if (isAxiosError(error)) {
-		return (
-			error.response?.data?.message ||
-			error.response?.data?.error ||
-			error.message ||
-			"Something went wrong"
-		);
-	}
-
-	return "Something went wrong";
-};
-
-const formatDate = (value?: string) => {
-	if (!value) {
-		return "-";
-	}
-
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) {
-		return value;
-	}
-
-	return new Intl.DateTimeFormat("en-IN", {
-		day: "2-digit",
-		month: "short",
-		year: "numeric",
-	}).format(date);
-};
 
 const getAssignedCallerCount = (campaign: Campaign) =>
 	Array.isArray(campaign.assignedToCaller)
@@ -116,7 +85,6 @@ function AdminCampaigns({
 
 	const handleMenuClose = () => {
 		setAnchorEl(null);
-		setSelectedCampaign(null);
 	};
 
 	const handleEditCampaign = (campaign: Campaign) => {

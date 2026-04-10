@@ -34,7 +34,6 @@ import { useNotification } from "../contexts/NotificationContext";
 import { isAxiosError } from "axios";
 import CreateUserModal from "../component/Modals/userCreateModal";
 import apiClient from "../config/axios";
-
 import type { User } from "../types";
 
 function Users() {
@@ -134,20 +133,8 @@ function Users() {
 
 	const handleMenuClose = () => {
 		setAnchorEl(null);
-		setSelectedUser(null);
+		// setSelectedUser(null);
 	};
-
-	// const deleteUser = async (id: string) => {
-	// 	if (!confirm("Delete this user?")) return;
-
-	// 	try {
-	// 		await apiClient.delete(`/api/users/delete-user/${id}`);
-	// 		showNotification("User deleted successfully", "success");
-	// 		fetchUsers();
-	// 	} catch (err) {
-	// 		showNotification(getErrorMessage(err), "error");
-	// 	}
-	// };
 
 	const deleteUser = async () => {
 		if (!selectedUser) return;

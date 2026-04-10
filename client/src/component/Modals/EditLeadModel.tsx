@@ -32,29 +32,7 @@ import type { LeadRow, CampaignAssignedCaller } from "../../types/index";
 import { useAuth } from "../../contexts/AuthContext";
 import { getAccess } from "../../layout/accessRules";
 import { callingStatusNumToStr } from "../../constants/index";
-
-type LeadForm = {
-	firstName: string;
-	middleName: string;
-	lastName: string;
-	leadStatus: string;
-	studentMobile: string;
-	parentMobile: string;
-	whatsappNumber: string;
-	city: string;
-	class: string;
-	stream: string;
-	schoolName: string;
-	sourceOfLead: string;
-	contactPerson: string;
-	marksObtained: string;
-	lastCallDate: string;
-	dateOfTest: string;
-	placeOfTest: string;
-	interestedInEngineering: string;
-	bootCampAttended: string;
-	remarks: string;
-};
+import type { LeadForm } from "../../types/index";
 
 const defaultForm: LeadForm = {
 	firstName: "",
@@ -71,7 +49,6 @@ const defaultForm: LeadForm = {
 	sourceOfLead: "",
 	contactPerson: "",
 	marksObtained: "",
-	lastCallDate: "",
 	dateOfTest: "",
 	placeOfTest: "",
 	interestedInEngineering: "",
@@ -152,9 +129,6 @@ const EditLeadModel = ({
 					leadToEdit.marksObtained !== undefined
 						? String(leadToEdit.marksObtained)
 						: "",
-				lastCallDate: leadToEdit.lastCallDate
-					? leadToEdit.lastCallDate.slice(0, 10)
-					: "",
 				dateOfTest: leadToEdit.dateOfTest
 					? leadToEdit.dateOfTest.slice(0, 10)
 					: "",
@@ -167,11 +141,17 @@ const EditLeadModel = ({
 					leadToEdit.bootCampAttended !== undefined
 						? String(leadToEdit.bootCampAttended)
 						: "",
-				remarks: "",
+				remarks: (() => {
+					const remarks = leadToEdit?.remarks ?? [];
+					const lastRemark = remarks[remarks.length - 1];
+					return lastRemark?.message ?? "";
+				})(),
 			});
 			const alreadyAssigned =
 				availableCallers.find(
-					caller => caller._id === leadToEdit.assignedCaller?._id
+					caller =>
+						caller._id ===
+						leadToEdit.assignedCaller?._id?.toString()
 				) ?? null;
 			setSelectedCaller(alreadyAssigned);
 		} else {
@@ -190,8 +170,8 @@ const EditLeadModel = ({
 		const newErrors: Record<string, string> = {};
 		if (!form.firstName.trim())
 			newErrors.firstName = "First name is required";
-		if (!form.sourceOfLead.trim())
-			newErrors.sourceOfLead = "Source of lead is required";
+		// if (access.isAdmin && !form.sourceOfLead.trim())
+		// 	newErrors.sourceOfLead = "Source of lead is required";
 		if (!form.city.trim()) newErrors.city = "City is required";
 		if (!form.class) newErrors.class = "Class is required";
 		if (!form.stream) newErrors.stream = "Stream is required";
@@ -226,7 +206,6 @@ const EditLeadModel = ({
 						},
 					}
 				);
-				console.log(data);
 
 				const formData = new FormData();
 				Object.keys(data.presignedUrl.fields).forEach(key => {

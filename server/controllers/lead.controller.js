@@ -6,7 +6,6 @@ import { FailedLead } from "../models/FailedLead.js";
 import { leadValidationSchema } from "../validations/lead.validation.js";
 import { activityLogActions, rolesValues } from "../constants/index.js";
 import { logActivity } from "../utils/activityLog.js";
-import User from "../models/User.js";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { spacesClient } from "../config/spaces.js";
 import { APP_CONFIG } from "../config/env.js";
@@ -397,6 +396,43 @@ export const getLeadsByCampaign = async (req, res) => {
 			Lead.countDocuments(query),
 		]);
 
+		if (req.user.role === rolesValues.Caller) {
+			const callerLeads = leads.map(lead => ({
+				_id: lead._id,
+				firstName: lead.firstName,
+				middleName: lead.middleName,
+				lastName: lead.lastName,
+				stage: lead.stage,
+				leadStatus: lead.leadStatus,
+				studentMobile: lead.studentMobile,
+				parentMobile: lead.parentMobile,
+				whatsappNumber: lead.whatsappNumber,
+				city: lead.city,
+				class: lead.class,
+				stream: lead.stream,
+				schoolName: lead.schoolName,
+				contactPerson: lead.contactPerson,
+				marksObtained: lead.marksObtained,
+				dateOfTest: lead.dateOfTest,
+				placeOfTest: lead.placeOfTest,
+				interestedInEngineering: lead.interestedInEngineering,
+				bootCampAttended: lead.bootCampAttended,
+				lastCallDate: lead.lastCallDate,
+				remarks: lead.remarks,
+				createdAt: lead.createdAt,
+			}));
+
+			return res.status(200).json({
+				success: true,
+				data: callerLeads,
+				pagination: {
+					total,
+					page: numericPage,
+					pages: Math.ceil(total / numericLimit),
+				},
+			});
+		}
+
 		res.status(200).json({
 			success: true,
 			data: leads,
@@ -409,6 +445,35 @@ export const getLeadsByCampaign = async (req, res) => {
 	} catch (err) {
 		console.error("getLeadsByCampaign error:", err);
 		res.status(500).json({ message: "Failed to fetch leads" });
+	}
+};
+
+export const getLeadById = async (req, res) => {
+	try {
+		const { id: leadId } = req.params;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+			return res.status(400).json({ message: "Invalid lead ID." });
+		}
+
+		const lead = await Lead.findOne({
+			_id: leadId,
+			isDeleted: { $ne: true },
+		})
+			.populate("assignedCaller", "firstName lastName")
+			.populate("remarks.updatedBy", "firstName lastName")
+			.populate("callerHistory.callerFrom", "firstName lastName")
+			.populate("callerHistory.callerTo", "firstName lastName")
+			.populate("callerHistory.assignedBy", "firstName lastName");
+
+		if (!lead) {
+			return res.status(404).json({ message: "Lead not found." });
+		}
+
+		return res.status(200).json({ success: true, data: lead });
+	} catch (err) {
+		console.error("getLeadById error:", err);
+		res.status(500).json({ message: "Failed to fetch lead." });
 	}
 };
 
@@ -461,6 +526,7 @@ export const moveLeadsToNextStage = async (req, res) => {
 				message: "No leads selected. Please select at least one lead.",
 			});
 		}
+
 		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({ message: "Invalid campaign." });
 		}
@@ -473,9 +539,9 @@ export const moveLeadsToNextStage = async (req, res) => {
 			});
 		}
 
-		const validIds = leadIds.filter(id =>
-			mongoose.Types.ObjectId.isValid(id)
-		);
+		const validIds = leadIds
+			.filter(id => mongoose.Types.ObjectId.isValid(id))
+			.map(id => new mongoose.Types.ObjectId(id));
 
 		if (validIds.length === 0) {
 			return res.status(400).json({
@@ -483,19 +549,54 @@ export const moveLeadsToNextStage = async (req, res) => {
 			});
 		}
 
-		const result = await Lead.updateMany(
+		const existingLeads = await Lead.find(
 			{
 				_id: { $in: validIds },
 				campaignId: new mongoose.Types.ObjectId(campaignId),
 				stage: currentStage,
+				isDeleted: { $ne: true },
 			},
-			{
+			{ _id: 1, assignedCaller: 1 }
+		);
+
+		if (existingLeads.length === 0) {
+			return res.status(404).json({ message: "No leads found." });
+		}
+
+		const now = new Date();
+
+		const bulkOps = existingLeads.map(lead => {
+			const callerFrom = lead.assignedCaller ?? null;
+
+			const update = {
 				$set: {
 					stage: nextStage,
-					assignedCaller: null, //null when user move one stage to another
+					assignedCaller: null,
 				},
+			};
+
+			if (callerFrom) {
+				update.$push = {
+					callerHistory: {
+						action: "stage-moved",
+						callerFrom,
+						callerTo: null,
+						stage: currentStage,
+						assignedBy: req.user._id,
+						timestamp: now,
+					},
+				};
 			}
-		);
+
+			return {
+				updateOne: {
+					filter: { _id: lead._id },
+					update,
+				},
+			};
+		});
+
+		const result = await Lead.bulkWrite(bulkOps);
 
 		await logActivity({
 			createdBy: req.user,
@@ -525,7 +626,7 @@ export const moveLeadsToNextStage = async (req, res) => {
 
 export const assignCallerToLeads = async (req, res) => {
 	try {
-		const { leadIds, callerId, campaignId } = req.body;
+		const { leadIds, callerId, campaignId, stage } = req.body;
 
 		if (!Array.isArray(leadIds) || leadIds.length === 0) {
 			return res.status(400).json({
@@ -543,33 +644,73 @@ export const assignCallerToLeads = async (req, res) => {
 			return res.status(400).json({ message: "Invalid campaign." });
 		}
 
-		const validIds = leadIds.filter(id =>
-			mongoose.Types.ObjectId.isValid(id)
-		);
+		const validIds = leadIds
+			.filter(id => mongoose.Types.ObjectId.isValid(id))
+			.map(id => new mongoose.Types.ObjectId(id));
 
 		if (validIds.length === 0) {
 			return res.status(400).json({
 				message: "Invalid lead IDs provided.",
 			});
 		}
-		const caller = await User.findById(callerId).select(
-			"firstName lastName email"
+
+		//fetch current leads to know each one
+		const existingLeads = await Lead.find(
+			{
+				_id: { $in: validIds },
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				isDeleted: { $ne: true },
+			},
+			{ _id: 1, assignedCaller: 1, stage: 1 }
 		);
-		const result = await Lead.updateMany(
-			{ _id: { $in: validIds } },
-			{ $set: { assignedCaller: new mongoose.Types.ObjectId(callerId) } }
-		);
+
+		if (existingLeads.length === 0) {
+			return res.status(404).json({ message: "No leads found." });
+		}
+
+		const now = new Date();
+		const callerObjectId = new mongoose.Types.ObjectId(callerId);
+
+		const bulkOps = existingLeads.map(lead => {
+			const callerFrom = lead.assignedCaller ?? null;
+			const action =
+				callerFrom &&
+				callerFrom.toString() !== callerObjectId.toString()
+					? "reassigned"
+					: !callerFrom
+						? "assigned"
+						: "assigned"; // same caller re-assigned
+
+			return {
+				updateOne: {
+					filter: { _id: lead._id },
+					update: {
+						$set: { assignedCaller: callerObjectId },
+						$push: {
+							callerHistory: {
+								action,
+								callerFrom,
+								callerTo: callerObjectId,
+								stage: stage ?? lead.stage,
+								assignedBy: req.user._id,
+								timestamp: now,
+							},
+						},
+					},
+				},
+			};
+		});
+
+		const result = await Lead.bulkWrite(bulkOps);
+
 		await logActivity({
 			createdBy: req.user,
 			action: activityLogActions.LEAD_CALLER_ASSIGNED,
-			summary:
-				`${caller?.firstName ?? ""} ${caller?.lastName ?? ""} assigned to ${result.modifiedCount} Leads`.trim(),
+			summary: `Caller assigned to ${result.modifiedCount} Leads`,
 			campaignId,
 			leadIds: validIds,
 			metadata: {
 				callerId,
-				callerName:
-					`${caller?.firstName ?? ""} ${caller?.lastName ?? ""}`.trim(),
 				count: result.modifiedCount,
 			},
 		});
@@ -607,29 +748,64 @@ export const moveLeadsToPreviousStage = async (req, res) => {
 
 		const prevStage = Number(currentStage) - 1;
 
-		const validIds = leadIds.filter(id =>
-			mongoose.Types.ObjectId.isValid(id)
-		);
+		const validIds = leadIds
+			.filter(id => mongoose.Types.ObjectId.isValid(id))
+			.map(id => new mongoose.Types.ObjectId(id));
 
 		if (validIds.length === 0) {
-			return res
-				.status(400)
-				.json({ message: "Invalid lead IDs provided." });
+			return res.status(400).json({
+				message: "Invalid lead IDs provided.",
+			});
 		}
 
-		const result = await Lead.updateMany(
+		const existingLeads = await Lead.find(
 			{
 				_id: { $in: validIds },
 				campaignId: new mongoose.Types.ObjectId(campaignId),
 				stage: Number(currentStage),
+				isDeleted: { $ne: true },
 			},
-			{
+			{ _id: 1, assignedCaller: 1 }
+		);
+
+		if (existingLeads.length === 0) {
+			return res.status(404).json({ message: "No leads found." });
+		}
+
+		const now = new Date();
+
+		const bulkOps = existingLeads.map(lead => {
+			const callerFrom = lead.assignedCaller ?? null;
+
+			const update = {
 				$set: {
 					stage: prevStage,
-					assignedCaller: null, //null when user move one stage to another
+					assignedCaller: null,
 				},
+			};
+
+			if (callerFrom) {
+				update.$push = {
+					callerHistory: {
+						action: "stage-moved",
+						callerFrom,
+						callerTo: null,
+						stage: Number(currentStage),
+						assignedBy: req.user._id,
+						timestamp: now,
+					},
+				};
 			}
-		);
+
+			return {
+				updateOne: {
+					filter: { _id: lead._id },
+					update,
+				},
+			};
+		});
+
+		const result = await Lead.bulkWrite(bulkOps);
 
 		await logActivity({
 			createdBy: req.user,
@@ -681,7 +857,6 @@ export const updateLead = async (req, res) => {
 			callerId,
 			contactPerson,
 			marksObtained,
-			lastCallDate,
 			dateOfTest,
 			placeOfTest,
 			interestedInEngineering,
@@ -703,6 +878,7 @@ export const updateLead = async (req, res) => {
 				message: "At least one mobile number is required.",
 			});
 		}
+
 		const oldLead = await Lead.findOne({
 			_id: leadId,
 			isDeleted: { $ne: true },
@@ -710,6 +886,41 @@ export const updateLead = async (req, res) => {
 
 		if (!oldLead) {
 			return res.status(404).json({ message: "Lead not found." });
+		}
+
+		const oldCallerId = oldLead.assignedCaller?.toString() ?? null;
+		const newCallerId =
+			callerId !== undefined
+				? callerId && mongoose.Types.ObjectId.isValid(callerId)
+					? callerId.toString()
+					: null
+				: oldCallerId;
+		const callerChanged = oldCallerId !== newCallerId;
+
+		let callerHistoryEntry = null;
+
+		if (callerChanged) {
+			let action;
+			if (!oldCallerId && newCallerId) {
+				action = "assigned";
+			} else if (oldCallerId && newCallerId) {
+				action = "reassigned";
+			} else if (oldCallerId && !newCallerId) {
+				action = "removed";
+			}
+
+			callerHistoryEntry = {
+				action,
+				callerFrom: oldCallerId
+					? new mongoose.Types.ObjectId(oldCallerId)
+					: null,
+				callerTo: newCallerId
+					? new mongoose.Types.ObjectId(newCallerId)
+					: null,
+				stage: oldLead.stage,
+				assignedBy: req.user._id,
+				timestamp: new Date(),
+			};
 		}
 
 		const updateData = {
@@ -728,30 +939,38 @@ export const updateLead = async (req, res) => {
 			sourceOfLead,
 			contactPerson,
 			marksObtained,
-			lastCallDate: lastCallDate || null, //check it later
+			lastCallDate:
+				oldLead.leadStatus !== Number(leadStatus)
+					? new Date()
+					: oldLead.lastCallDate,
 			dateOfTest: dateOfTest || null,
 			placeOfTest,
 			interestedInEngineering,
 			bootCampAttended,
+			assignedCaller: newCallerId
+				? new mongoose.Types.ObjectId(newCallerId)
+				: null,
 		};
-
-		if (callerId && mongoose.Types.ObjectId.isValid(callerId)) {
-			updateData.assignedCaller = new mongoose.Types.ObjectId(callerId);
-		} else {
-			updateData.assignedCaller = null;
-		}
 
 		const updateQuery = { $set: updateData };
 
+		const pushObj = {};
+
 		if (remarks && remarks.trim()) {
-			updateQuery.$push = {
-				remarks: {
-					message: remarks.trim(),
-					stage: oldLead.stage,
-					updatedBy: req.user._id,
-					timestamp: new Date(),
-				},
+			pushObj.remarks = {
+				message: remarks.trim(),
+				stage: oldLead.stage,
+				updatedBy: req.user._id,
+				timestamp: new Date(),
 			};
+		}
+
+		if (callerHistoryEntry) {
+			pushObj.callerHistory = callerHistoryEntry;
+		}
+
+		if (Object.keys(pushObj).length > 0) {
+			updateQuery.$push = pushObj;
 		}
 
 		const updatedLead = await Lead.findOneAndUpdate(
@@ -765,8 +984,10 @@ export const updateLead = async (req, res) => {
 		if (!updatedLead) {
 			return res.status(404).json({ message: "Lead not found." });
 		}
+		const statusChanged =
+			oldLead.leadStatus !== Number(leadStatus ?? oldLead.leadStatus);
 
-		if (callRecordingUrl) {
+		if (callRecordingUrl || statusChanged) {
 			await CallLogs.create({
 				campaignId: updatedLead.campaignId,
 				leadId: updatedLead._id,
@@ -843,42 +1064,14 @@ export const updateLead = async (req, res) => {
 				to: sourceOfLead?.trim() ?? "",
 			};
 
-		const oldCallerId = oldLead.assignedCaller?.toString() ?? null;
-		const newCallerId =
-			callerId && mongoose.Types.ObjectId.isValid(callerId)
-				? callerId.toString()
-				: null;
-
-		let callerChanged = oldCallerId !== newCallerId;
-		let newCallerName = null;
-		let oldCallerName = null;
-
 		if (callerChanged) {
-			const [oldCaller, newCaller] = await Promise.all([
-				oldCallerId
-					? User.findById(oldCallerId).select("firstName lastName")
-					: null,
-				newCallerId
-					? User.findById(newCallerId).select("firstName lastName")
-					: null,
-			]);
-
-			oldCallerName = oldCaller
-				? `${oldCaller.firstName ?? ""} ${oldCaller.lastName ?? ""}`.trim()
-				: null;
-			newCallerName = newCaller
-				? `${newCaller.firstName ?? ""} ${newCaller.lastName ?? ""}`.trim()
-				: null;
-
 			changedFields.assignedCaller = {
-				from: oldCallerName,
-				to: newCallerName,
+				from: oldCallerId,
+				to: newCallerId,
 			};
 		}
 
-		const nothingChanged = Object.keys(changedFields).length === 0;
-
-		if (!nothingChanged) {
+		if (Object.keys(changedFields).length > 0) {
 			await logActivity({
 				createdBy: req.user,
 				action: activityLogActions.LEAD_UPDATED,
@@ -915,17 +1108,15 @@ export const deleteLead = async (req, res) => {
 			return res.status(400).json({ message: "Invalid lead ID." });
 		}
 
-		const lead = await Lead.findOne({
-			_id: leadId,
-			isDeleted: { $ne: true },
-		});
+		const lead = await Lead.findOneAndUpdate(
+			{ _id: leadId, isDeleted: { $ne: true } },
+			{ $set: { isDeleted: true } },
+			{ new: true }
+		);
 
 		if (!lead) {
 			return res.status(404).json({ message: "Lead not found." });
 		}
-
-		lead.isDeleted = true;
-		await lead.save();
 
 		await Campaign.findByIdAndUpdate(lead.campaignId, {
 			$inc: { leadCount: -1 },
