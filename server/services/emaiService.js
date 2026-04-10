@@ -34,7 +34,7 @@ const createTransporter = async () => {
 };
 
 const connectTransporter = async () => {
-	const nextTransporter = createTransporter();
+	const nextTransporter = await createTransporter();
 	await nextTransporter.verify();
 	transporter = nextTransporter;
 	return transporter;
@@ -44,7 +44,7 @@ export const initEmailService = async () => {
 	try {
 		await connectTransporter();
 		console.log(
-			`Email service connected: ${APP_CONFIG.EMAIL_HOST}:${APP_CONFIG.EMAIL_PORT} secure=${APP_CONFIG.EMAIL_SECURE}`
+			`Email service connected: ${APP_CONFIG.EMAIL_HOST}:${APP_CONFIG.EMAIL_PORT}`
 		);
 	} catch (error) {
 		transporter = undefined;
