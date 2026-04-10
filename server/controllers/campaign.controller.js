@@ -17,6 +17,7 @@ const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const validateCampaignPayload = ({
 	campaignName,
+	campaignDescription,
 	campaignType,
 	campaignStatus,
 	assignedToCaller,
@@ -25,6 +26,14 @@ const validateCampaignPayload = ({
 }) => {
 	if (!campaignName || !campaignType || !campaignStatus) {
 		return "campaignName, campaignType, and campaignStatus are required";
+	}
+
+	if (campaignName.trim().length > 100) {
+		return "Campaign name cannot exceed 100 characters";
+	}
+
+	if (campaignDescription && campaignDescription.trim().length > 500) {
+		return "Description cannot exceed 500 characters";
 	}
 
 	if (!campaignTypeValues.includes(campaignType)) {
@@ -389,7 +398,12 @@ export const getCampaigns = async (req, res) => {
 						isDeleted: { $ne: true },
 					});
 					return {
-						...campaign.toObject(),
+						_id: campaign._id,
+						campaignName: campaign.campaignName,
+						campaignDescription: campaign.campaignDescription,
+						campaignType: campaign.campaignType,
+						campaignStatus: campaign.campaignStatus,
+						createdAt: campaign.createdAt,
 						assignedLeadCount,
 					};
 				})
@@ -481,6 +495,20 @@ export const getCampaignById = async (req, res) => {
 
 		if (!campaign) {
 			return res.status(404).json({ message: "Campaign not found" });
+		}
+
+		if (req.user.role === rolesValues.Caller) {
+			return res.status(200).json({
+				success: true,
+				data: {
+					_id: campaign._id,
+					campaignName: campaign.campaignName,
+					campaignDescription: campaign.campaignDescription,
+					campaignType: campaign.campaignType,
+					campaignStatus: campaign.campaignStatus,
+					createdAt: campaign.createdAt,
+				},
+			});
 		}
 
 		res.status(200).json({ success: true, data: campaign });

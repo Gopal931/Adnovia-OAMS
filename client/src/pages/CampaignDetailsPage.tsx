@@ -17,13 +17,14 @@ import {
 	DialogContent,
 	DialogTitle,
 	TextField,
+	useMediaQuery,
+	useTheme,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import BarChartIcon from "@mui/icons-material/BarChart";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
-import { isAxiosError } from "axios";
 
 import apiClient from "../config/axios";
 import type { Campaign } from "../types";
@@ -36,18 +37,7 @@ import { removeClearingFlag, isClearingPending } from "../utils/uploadCleanup";
 import HistoryIcon from "@mui/icons-material/History";
 import ActivityModal from "../component/Modals/ActivityModal";
 import { getAccess } from "../layout/accessRules";
-
-const getErrorMessage = (error: unknown) => {
-	if (isAxiosError(error)) {
-		return (
-			error.response?.data?.message ||
-			error.response?.data?.error ||
-			error.message ||
-			"Something went wrong"
-		);
-	}
-	return "Something went wrong";
-};
+import { getErrorMessage } from "../component/common/index";
 
 function CampaignDetailsPage() {
 	const { id } = useParams<{ id: string }>();
@@ -56,6 +46,9 @@ function CampaignDetailsPage() {
 	const { user } = useAuth();
 	const userId = user?._id ?? "";
 	const access = getAccess(user!);
+
+	const theme = useTheme();
+	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
 	const [campaign, setCampaign] = useState<Campaign | null>(null);
 	const [campaignLoading, setCampaignLoading] = useState(true);
@@ -101,7 +94,18 @@ function CampaignDetailsPage() {
 			try {
 				const res = await apiClient.get(`/api/campaigns/${id}`);
 				setCampaign(res.data.data);
-				setTotalLeads(res.data.data?.leadCount ?? 0);
+
+				if (access.isAdmin) {
+					setTotalLeads(res.data.data?.leadCount ?? 0);
+				} else {
+					const leadsRes = await apiClient.get(
+						`/api/lead/campaign/${id}`,
+						{
+							params: { page: 1, limit: 1 },
+						}
+					);
+					setTotalLeads(leadsRes.data.pagination?.total ?? 0);
+				}
 			} catch (error) {
 				showNotification(getErrorMessage(error), "error");
 			} finally {
@@ -253,62 +257,72 @@ function CampaignDetailsPage() {
 				<CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
 					<Stack
 						direction="row"
-						alignItems="flex-start"
-						justifyContent="space-between"
-						gap={2}
+						alignItems="center"
+						gap={1}
+						flexWrap="wrap"
+						mb={0.75}
 					>
-						<Box sx={{ flex: 1, minWidth: 0 }}>
-							<Typography
-								variant="h6"
-								fontWeight={700}
-								gutterBottom
-							>
-								{campaign.campaignName}
-							</Typography>
-							<Typography
-								variant="body2"
-								color="text.secondary"
-								sx={{
-									wordBreak: "break-word",
-								}}
-							>
-								{campaign.campaignDescription ||
-									"No description provided."}
-							</Typography>
-						</Box>
-						<Stack
-							direction="column"
-							spacing={0.75}
-							alignItems="flex-end"
-							flexShrink={0}
-						>
-							<Chip
-								label={campaign.campaignType}
-								variant="outlined"
-								sx={{
-									color: "#2563eb",
-									borderColor: "#2563eb",
-									fontWeight: 700,
-									borderRadius: "100px",
-									height: 28,
-									fontSize: 12,
-								}}
-							/>
-							<Chip
-								label={campaign.campaignStatus}
-								sx={{
-									bgcolor: isInactive ? "#94a3b8" : "#22c55e",
-									color: "#ffffff",
-									fontWeight: 700,
-									borderRadius: "100px",
-									height: 28,
-									fontSize: 12,
-								}}
-							/>
-						</Stack>
+						<Chip
+							label={campaign.campaignType}
+							size="small"
+							sx={{
+								bgcolor: "primary.light",
+								color: "primary.main",
+								fontWeight: 600,
+								borderRadius: "100px",
+								height: 24,
+								fontSize: 11,
+							}}
+						/>
+						<Chip
+							label={isInactive ? "Inactive" : "● Active"}
+							size="small"
+							sx={{
+								bgcolor: isInactive
+									? "divider"
+									: "success.light",
+								color: isInactive
+									? "text.secondary"
+									: "success.main",
+								fontWeight: 600,
+								borderRadius: "100px",
+								height: 24,
+								fontSize: 11,
+							}}
+						/>
 					</Stack>
+
+					<Typography
+						variant="h6"
+						fontWeight={600}
+						noWrap
+						sx={{
+							mb: 0.5,
+							whiteSpace: "pre-wrap",
+							wordBreak: "break-word",
+						}}
+					>
+						{campaign.campaignName}
+					</Typography>
+
+					<Typography
+						variant="body2"
+						color="text.secondary"
+						sx={{
+							overflow: "hidden",
+							display: "-webkit-box",
+							WebkitLineClamp: 2,
+							WebkitBoxOrient: "vertical",
+							textOverflow: "ellipsis",
+							lineHeight: 1.6,
+						}}
+					>
+						{campaign.campaignDescription ||
+							"No description provided."}
+					</Typography>
 				</CardContent>
 			</Card>
+
 			{access.isAdmin && (
 				<Card variant="outlined" sx={{ mb: 2, borderColor: "divider" }}>
 					<CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
@@ -385,137 +399,121 @@ function CampaignDetailsPage() {
 			)}
 
 			<Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+				{/* ── Total Leads Card ── */}
 				<Card
 					variant="outlined"
 					sx={{ flex: 1, borderColor: "divider" }}
 				>
 					<CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+						{/* Top row: icon + count */}
 						<Stack
 							direction="row"
 							alignItems="center"
-							justifyContent="space-between"
-							flexWrap="wrap"
-							gap={1.5}
+							spacing={2}
+							mb={2}
 						>
-							<Stack
-								direction="row"
-								alignItems="center"
-								spacing={2}
+							<Avatar
+								sx={{
+									bgcolor: "#EEF2FF",
+									width: 40,
+									height: 40,
+									flexShrink: 0,
+								}}
 							>
-								<Avatar
-									sx={{
-										bgcolor: "#EEF2FF",
-										width: 40,
-										height: 40,
-									}}
-								>
-									<Box
-										sx={{
-											color: "#4F46E5",
-											display: "flex",
-										}}
-									>
-										<BarChartIcon fontSize="small" />
-									</Box>
-								</Avatar>
-								<Box>
-									<Typography
-										variant="h5"
-										fontWeight={700}
-										lineHeight={1.2}
-									>
-										{totalLeads}
-									</Typography>
-									<Typography
-										variant="body2"
-										color="text.secondary"
-									>
-										Total Leads
-									</Typography>
+								<Box sx={{ color: "#4F46E5", display: "flex" }}>
+									<BarChartIcon fontSize="small" />
 								</Box>
-							</Stack>
+							</Avatar>
+							<Box>
+								<Typography
+									variant="h5"
+									fontWeight={700}
+									lineHeight={1.2}
+								>
+									{totalLeads}
+								</Typography>
+								<Typography
+									variant="body2"
+									color="text.secondary"
+								>
+									{access.isAdmin
+										? "Total Leads"
+										: "Assigned Leads"}
+								</Typography>
+							</Box>
+						</Stack>
 
-							<Stack
-								direction="row"
-								spacing={2}
-								alignItems="center"
-								flexShrink={0}
+						{/* Buttons row — wraps on mobile */}
+						<Stack direction="row" flexWrap="wrap" gap={1}>
+							{access.isAdmin && !isInactive && (
+								<Tooltip
+									title={
+										isInactive ? "Campaign is inactive" : ""
+									}
+								>
+									<span>
+										<Button
+											variant={
+												hasPendingUpload
+													? "contained"
+													: "outlined"
+											}
+											color={uploadColor}
+											startIcon={
+												<CloudUploadIcon fontSize="small" />
+											}
+											onClick={() =>
+												setUploadModalOpen(true)
+											}
+											disabled={uploadLoading}
+											disableElevation
+											size="small"
+											sx={{
+												borderRadius: 2,
+												fontWeight: 600,
+												whiteSpace: "nowrap",
+											}}
+										>
+											{uploadLabel}
+										</Button>
+									</span>
+								</Tooltip>
+							)}
+							<Button
+								variant="contained"
+								disableElevation
+								size="small"
+								onClick={() =>
+									navigate(`/campaign/${id}/leads`)
+								}
+								sx={{
+									borderRadius: 2,
+									fontWeight: 600,
+									whiteSpace: "nowrap",
+								}}
 							>
-								{access.isAdmin && !isInactive && (
-									<Tooltip
-										title={
-											isInactive
-												? "Campaign is inactive"
-												: ""
-										}
-									>
-										<span>
-											<Button
-												variant={
-													hasPendingUpload
-														? "contained"
-														: "outlined"
-												}
-												color={uploadColor}
-												startIcon={
-													<CloudUploadIcon fontSize="small" />
-												}
-												onClick={() =>
-													setUploadModalOpen(true)
-												}
-												disabled={uploadLoading}
-												disableElevation
-												size="small"
-												sx={{
-													borderRadius: 2,
-													fontWeight: 600,
-													whiteSpace: "nowrap",
-												}}
-											>
-												{uploadLabel}
-											</Button>
-										</span>
-									</Tooltip>
-								)}
+								View Leads
+							</Button>
+							{access.isAdmin && (
 								<Button
-									variant="contained"
+									variant="outlined"
 									disableElevation
 									size="small"
-									onClick={() =>
-										navigate(`/campaign/${id}/leads`)
-									}
+									startIcon={<HistoryIcon fontSize="small" />}
+									onClick={() => setActivityModalOpen(true)}
 									sx={{
 										borderRadius: 2,
 										fontWeight: 600,
 										whiteSpace: "nowrap",
 									}}
 								>
-									View Leads
+									{isMobile ? "Activity" : "Activity"}
 								</Button>
-								{access.isAdmin && (
-									<Button
-										variant="outlined"
-										disableElevation
-										size="small"
-										startIcon={
-											<HistoryIcon fontSize="small" />
-										}
-										onClick={() =>
-											setActivityModalOpen(true)
-										}
-										sx={{
-											borderRadius: 2,
-											fontWeight: 600,
-											whiteSpace: "nowrap",
-										}}
-									>
-										Activity
-									</Button>
-								)}
-							</Stack>
+							)}
 						</Stack>
 					</CardContent>
 				</Card>
+
 				{access.isAdmin && (
 					<Card
 						variant="outlined"
@@ -535,6 +533,7 @@ function CampaignDetailsPage() {
 									bgcolor: "#FFF7ED",
 									width: 40,
 									height: 40,
+									flexShrink: 0,
 								}}
 							>
 								<Box sx={{ color: "#EA580C", display: "flex" }}>
@@ -542,7 +541,7 @@ function CampaignDetailsPage() {
 								</Box>
 							</Avatar>
 
-							<Box sx={{ flex: 1 }}>
+							<Box sx={{ flex: 1, minWidth: 0 }}>
 								<Typography
 									variant="subtitle1"
 									fontWeight={700}
@@ -562,7 +561,11 @@ function CampaignDetailsPage() {
 								onClick={() => {
 									/* report */
 								}}
-								sx={{ borderRadius: 2, whiteSpace: "nowrap" }}
+								sx={{
+									borderRadius: 2,
+									whiteSpace: "nowrap",
+									flexShrink: 0,
+								}}
 							>
 								View Reports
 							</Button>
@@ -570,6 +573,7 @@ function CampaignDetailsPage() {
 					</Card>
 				)}
 			</Stack>
+
 			{access.isAdmin && (
 				<LeadUploadModal
 					open={uploadModalOpen}
@@ -578,6 +582,7 @@ function CampaignDetailsPage() {
 					onSuccess={handleUploadSuccess}
 				/>
 			)}
+
 			{access.isAdmin && (
 				<Dialog
 					open={editCallersOpen}
@@ -630,7 +635,6 @@ function CampaignDetailsPage() {
 							)}
 						/>
 					</DialogContent>
-
 					<DialogActions>
 						<Button onClick={() => setEditCallersOpen(false)}>
 							Cancel
@@ -646,6 +650,7 @@ function CampaignDetailsPage() {
 					</DialogActions>
 				</Dialog>
 			)}
+
 			{access.isAdmin && (
 				<ActivityModal
 					open={activityModalOpen}

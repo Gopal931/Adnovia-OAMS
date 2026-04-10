@@ -108,6 +108,36 @@ const leadSchema = new mongoose.Schema(
 				},
 			},
 		],
+		callerHistory: [
+			{
+				action: {
+					type: String,
+					enum: ["assigned", "reassigned", "removed", "stage-moved"],
+					required: true,
+				},
+				callerFrom: {
+					type: mongoose.Schema.Types.ObjectId,
+					ref: "User",
+					default: null,
+				},
+				callerTo: {
+					type: mongoose.Schema.Types.ObjectId,
+					ref: "User",
+					default: null,
+				},
+				stage: {
+					type: Number,
+				},
+				assignedBy: {
+					type: mongoose.Schema.Types.ObjectId,
+					ref: "User",
+				},
+				timestamp: {
+					type: Date,
+					default: Date.now,
+				},
+			},
+		],
 	},
 	{ timestamps: true }
 );

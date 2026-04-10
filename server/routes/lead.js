@@ -14,6 +14,7 @@ import {
 	deleteLeads,
 	createUploadSession,
 	getRecordingUploadUrl,
+	getLeadById,
 } from "../controllers/lead.controller.js";
 import { checkLogin, checkIsAdmin } from "../middleware/auth.js";
 
@@ -37,5 +38,6 @@ router.put("/update-lead/:id", checkLogin, updateLead);
 router.delete("/delete-lead/:id", checkLogin, checkIsAdmin, deleteLead);
 router.delete("/delete-leads", checkLogin, checkIsAdmin, deleteLeads);
 router.get("/recording-upload-url", checkLogin, getRecordingUploadUrl);
+router.get("/:id", checkLogin, checkIsAdmin, getLeadById);
 
 export default router;

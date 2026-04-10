@@ -2,6 +2,7 @@ import {
 	Avatar,
 	Box,
 	Chip,
+	CircularProgress,
 	Dialog,
 	DialogContent,
 	Divider,
@@ -10,7 +11,7 @@ import {
 	Typography,
 	Button,
 } from "@mui/material";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import CloseIcon from "@mui/icons-material/Close";
 import PhoneAndroidIcon from "@mui/icons-material/PhoneAndroid";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
@@ -27,71 +28,22 @@ import SourceOutlinedIcon from "@mui/icons-material/SourceOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
 import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
-import type { LeadRow } from "../../types/index";
+import HistoryIcon from "@mui/icons-material/History";
+import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
+import type {
+	LeadRow,
+	CallerHistoryEntry,
+	CallerUser,
+} from "../../types/index";
 import { callingStatusNumToStr } from "../../constants/index";
+import apiClient from "../../config/axios";
+import { leadStatusColor, stageLabel, formatDate } from "../common/index";
 
 type Props = {
 	open: boolean;
 	onClose: () => void;
 	lead: LeadRow | null;
 	showHistory?: boolean;
-};
-
-const leadStatusColor = (
-	status: number
-): "default" | "info" | "success" | "warning" | "error" | "primary" => {
-	switch (status) {
-		case 5:
-			return "success";
-		case 10:
-			return "error";
-		case 15:
-			return "warning";
-		case 20:
-			return "warning";
-		case 25:
-			return "warning";
-		case 30:
-			return "default";
-		case 35:
-			return "default";
-		case 40:
-			return "error";
-		case 45:
-			return "info";
-		case 50:
-			return "info";
-		case 55:
-			return "success";
-		case 60:
-			return "error";
-		default:
-			return "default";
-	}
-};
-
-const stageLabel = (stage?: number) => {
-	switch (stage) {
-		case 1:
-			return "Stage 1";
-		case 2:
-			return "Stage 2";
-		case 3:
-			return "Stage 3";
-		default:
-			return "-";
-	}
-};
-
-const formatDate = (value?: string) => {
-	if (!value) return "N/A";
-	const date = new Date(value);
-	if (isNaN(date.getTime())) return "N/A";
-	return new Intl.DateTimeFormat("en-IN", {
-		day: "2-digit",
-		month: "short",
-		year: "numeric",
-	}).format(date);
 };
 
 const boolLabel = (value?: boolean) => {
@@ -104,6 +56,26 @@ const getInitials = (name: string) => {
 	if (parts.length === 0) return "?";
 	if (parts.length === 1) return parts[0][0].toUpperCase();
 	return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
+const getUserName = (user?: CallerUser | null) => {
+	if (!user) return "None";
+	return [user.firstName, user.lastName].filter(Boolean).join(" ");
+};
+
+const actionChip = (
+	action: CallerHistoryEntry["action"]
+): { label: string; color: "success" | "warning" | "error" | "default" } => {
+	switch (action) {
+		case "assigned":
+			return { label: "Assigned", color: "success" };
+		case "reassigned":
+			return { label: "Reassigned", color: "warning" };
+		case "removed":
+			return { label: "Removed", color: "error" };
+		case "stage-moved":
+			return { label: "Stage Move", color: "default" };
+	}
 };
 
 const ContactCard = ({
@@ -192,6 +164,40 @@ const LeadPreviewDialog = ({
 	showHistory = true,
 }: Props) => {
 	const [showAllRemarks, setShowAllRemarks] = useState(false);
+	const [showCallerHistory, setShowCallerHistory] = useState(false);
+	const [callerHistory, setCallerHistory] = useState<CallerHistoryEntry[]>(
+		[]
+	);
+	const [historyLoading, setHistoryLoading] = useState(false);
+	useEffect(() => {
+		if (!open) {
+			setShowCallerHistory(false);
+			setCallerHistory([]);
+			setShowAllRemarks(false);
+		}
+	}, [open]);
+
+	const handleToggleCallerHistory = async () => {
+		if (showCallerHistory) {
+			setShowCallerHistory(false);
+			return;
+		}
+		if (callerHistory.length > 0) {
+			setShowCallerHistory(true);
+			return;
+		}
+		setHistoryLoading(true);
+		try {
+			const res = await apiClient.get(`/api/lead/${lead!._id}`);
+			setCallerHistory(res.data.data.callerHistory ?? []);
+			setShowCallerHistory(true);
+		} catch {
+			// silently fail
+		} finally {
+			setHistoryLoading(false);
+		}
+	};
+
 	if (!lead) return null;
 
 	const fullName = [lead.firstName, lead.middleName, lead.lastName]
@@ -202,7 +208,7 @@ const LeadPreviewDialog = ({
 		? [lead.assignedCaller.firstName, lead.assignedCaller.lastName]
 				.filter(Boolean)
 				.join(" ")
-		: "—";
+		: "N/A";
 
 	const currentStageRemarks = (lead.remarks ?? []).filter(
 		r => r.stage === lead.stage
@@ -553,6 +559,198 @@ const LeadPreviewDialog = ({
 													</Stack>
 												</Box>
 											))}
+									</Stack>
+								)}
+							</Box>
+						</>
+					)}
+
+					{showHistory && (
+						<>
+							<Divider />
+							<Box>
+								<Stack
+									direction="row"
+									alignItems="center"
+									justifyContent="space-between"
+									mb={1}
+								>
+									<Stack
+										direction="row"
+										alignItems="center"
+										gap={0.5}
+									>
+										<HistoryIcon
+											fontSize="small"
+											color="primary"
+										/>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											color="text.secondary"
+										>
+											Caller History
+										</Typography>
+									</Stack>
+									<Button
+										size="small"
+										variant="text"
+										disabled={historyLoading}
+										onClick={handleToggleCallerHistory}
+										sx={{ fontSize: 12, p: 0, minWidth: 0 }}
+									>
+										{historyLoading ? (
+											<CircularProgress size={12} />
+										) : showCallerHistory ? (
+											"Close"
+										) : (
+											"View History"
+										)}
+									</Button>
+								</Stack>
+
+								{showCallerHistory && (
+									<Stack spacing={1}>
+										{callerHistory.length === 0 ? (
+											<Typography
+												variant="body2"
+												color="text.disabled"
+												fontStyle="italic"
+											>
+												No caller history yet
+											</Typography>
+										) : (
+											[...callerHistory]
+												.reverse()
+												.map((entry, index) => {
+													const { label, color } =
+														actionChip(
+															entry.action
+														);
+													return (
+														<Box
+															key={
+																entry._id ??
+																index
+															}
+															sx={{
+																px: 1.5,
+																py: 1.25,
+																borderRadius: 2,
+																border: "1px solid",
+																borderColor:
+																	"divider",
+																bgcolor:
+																	"background.default",
+															}}
+														>
+															<Stack
+																direction="row"
+																alignItems="center"
+																justifyContent="space-between"
+																mb={0.75}
+															>
+																<Chip
+																	label={
+																		label
+																	}
+																	color={
+																		color
+																	}
+																	size="small"
+																	sx={{
+																		fontSize: 11,
+																		height: 20,
+																	}}
+																/>
+																<Typography
+																	variant="caption"
+																	color="text.secondary"
+																>
+																	Stage{" "}
+																	{entry.stage ??
+																		"-"}
+																</Typography>
+															</Stack>
+
+															<Stack
+																direction="row"
+																alignItems="center"
+																spacing={0.75}
+																mb={0.4}
+															>
+																<Typography
+																	variant="body2"
+																	fontWeight={
+																		500
+																	}
+																	color={
+																		entry.callerFrom
+																			? "text.primary"
+																			: "text.disabled"
+																	}
+																>
+																	{getUserName(
+																		entry.callerFrom
+																	)}
+																</Typography>
+																<ArrowForwardIcon
+																	sx={{
+																		fontSize: 14,
+																		color: "text.secondary",
+																		flexShrink: 0,
+																	}}
+																/>
+																<Typography
+																	variant="body2"
+																	fontWeight={
+																		500
+																	}
+																	color={
+																		entry.callerTo
+																			? "text.primary"
+																			: "text.disabled"
+																	}
+																>
+																	{getUserName(
+																		entry.callerTo
+																	)}
+																</Typography>
+															</Stack>
+
+															<Stack
+																direction="row"
+																spacing={1}
+																alignItems="center"
+															>
+																<Typography
+																	variant="caption"
+																	color="text.secondary"
+																>
+																	By{" "}
+																	{getUserName(
+																		entry.assignedBy
+																	)}
+																</Typography>
+																<Typography
+																	variant="caption"
+																	color="divider"
+																>
+																	•
+																</Typography>
+																<Typography
+																	variant="caption"
+																	color="text.secondary"
+																>
+																	{formatDate(
+																		entry.timestamp
+																	)}
+																</Typography>
+															</Stack>
+														</Box>
+													);
+												})
+										)}
 									</Stack>
 								)}
 							</Box>

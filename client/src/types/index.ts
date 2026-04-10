@@ -122,3 +122,93 @@ export type LeadRow = {
 		lastName?: string;
 	};
 };
+
+export type CallerUser = {
+	_id: string;
+	firstName: string;
+	lastName?: string;
+};
+
+export type CallerHistoryEntry = {
+	_id?: string;
+	action: "assigned" | "reassigned" | "removed" | "stage-moved";
+	callerFrom?: CallerUser | null;
+	callerTo?: CallerUser | null;
+	stage?: number;
+	assignedBy?: CallerUser | null;
+	timestamp?: string;
+};
+
+export type LeadForm = {
+	firstName: string;
+	middleName: string;
+	lastName: string;
+	leadStatus: string;
+	studentMobile: string;
+	parentMobile: string;
+	whatsappNumber: string;
+	city: string;
+	class: string;
+	stream: string;
+	schoolName: string;
+	sourceOfLead: string;
+	contactPerson: string;
+	marksObtained: string;
+	dateOfTest: string;
+	placeOfTest: string;
+	interestedInEngineering: string;
+	bootCampAttended: string;
+	remarks: string;
+};
+
+export type CallDetail = {
+	leadName: string;
+	campaign: string;
+	status: "Connected" | "Not Connected" | "Follow-up";
+	time: string;
+};
+
+export type ChartDataPoint = {
+	label: string;
+	totalCalls: number;
+	connected: number;
+	notConnected: number;
+	followUps: number;
+	details: CallDetail[];
+};
+
+export type ChartTotals = {
+	total: number;
+	connected: number;
+	notConnected: number;
+	followUps: number;
+};
+
+export type RecentLead = {
+	_id: string;
+	firstName?: string;
+	middleName?: string;
+	lastName?: string;
+	leadStatus: number;
+	lastCallDate?: string;
+	campaignId?: { _id: string; campaignName: string };
+};
+
+export type DashboardData = {
+	assignedCampaigns: number;
+	totalLeads: number;
+	pendingFollowUps: number;
+	leadsByStatus: Record<number, number>;
+	recentLeads: RecentLead[];
+};
+
+export type ChartMode = "today" | "week" | "custom";
+
+export type CustomBarShapeProps = {
+	x?: number;
+	y?: number;
+	width?: number;
+	height?: number;
+	label?: string;
+	index?: number;
+};

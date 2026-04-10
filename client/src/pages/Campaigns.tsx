@@ -5,20 +5,9 @@ import { useNotification } from "../contexts/NotificationContext";
 import apiClient from "../config/axios";
 import type { Campaign } from "../types/index";
 import type { GridPaginationModel } from "@mui/x-data-grid";
-import { isAxiosError } from "axios";
 import AdminCampaigns from "../component/Campaigns/AdminCampaigns";
 import CallerCampaigns from "../component/Campaigns/CallerCampaigns";
-
-const getErrorMessage = (error: unknown) => {
-	if (isAxiosError(error)) {
-		return (
-			error.response?.data?.message ||
-			error.message ||
-			"Something went wrong"
-		);
-	}
-	return "Something went wrong";
-};
+import { getErrorMessage } from "../component/common/index";
 
 const CampaignPage = () => {
 	const { user } = useAuth();

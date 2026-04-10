@@ -218,6 +218,13 @@ function CreateCampaignModal({
 
 		if (!form.campaignName.trim()) {
 			newErrors.campaignName = "Campaign name is required";
+		} else if (form.campaignName.length > 100) {
+			newErrors.campaignName = "Name cannot exceed 100 characters";
+		}
+
+		if (form.campaignDescription.length > 500) {
+			newErrors.campaignDescription =
+				"Description cannot exceed 500 characters";
 		}
 
 		if (!form.campaignType.trim()) {
@@ -310,7 +317,13 @@ function CreateCampaignModal({
 						required
 						value={form.campaignName}
 						error={!!errors.campaignName}
-						helperText={errors.campaignName}
+						helperText={
+							errors.campaignName ||
+							`${form.campaignName.length}/100`
+						}
+						slotProps={{
+							htmlInput: { maxLength: 100 },
+						}}
 						onChange={event =>
 							handleChange("campaignName", event.target.value)
 						}
@@ -323,7 +336,13 @@ function CreateCampaignModal({
 						minRows={3}
 						value={form.campaignDescription}
 						error={!!errors.campaignDescription}
-						helperText={errors.campaignDescription}
+						helperText={
+							errors.campaignDescription ||
+							`${form.campaignDescription.length}/500`
+						}
+						slotProps={{
+							htmlInput: { maxLength: 500 },
+						}}
 						onChange={event =>
 							handleChange(
 								"campaignDescription",
