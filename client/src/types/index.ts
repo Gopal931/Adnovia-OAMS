@@ -182,6 +182,7 @@ export type CallDetail = {
 	leadName: string;
 	campaign: string;
 	status: "Connected" | "Not Connected" | "Follow-up";
+	actualStatus: number;
 	time: string;
 };
 

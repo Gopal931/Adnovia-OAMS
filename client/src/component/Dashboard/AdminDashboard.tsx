@@ -1,439 +1,1925 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
 	Box,
-	Typography,
 	Card,
 	CardContent,
+	Chip,
+	CircularProgress,
+	Grid,
+	MenuItem,
+	Select,
+	Stack,
 	Table,
 	TableBody,
 	TableCell,
-	TableContainer,
 	TableHead,
 	TableRow,
-	Chip,
-	LinearProgress,
-	Link as MuiLink,
-	Grid,
-	Button,
-	Menu,
-	MenuItem,
+	TextField,
+	Typography,
+	Dialog,
+	DialogContent,
+	DialogTitle,
+	IconButton,
 } from "@mui/material";
-import PeopleIcon from "@mui/icons-material/People";
-import PhoneIcon from "@mui/icons-material/Phone";
-import TrendingUpIcon from "@mui/icons-material/TrendingUp";
-import HowToRegIcon from "@mui/icons-material/HowToReg";
-import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
-import GpsFixedIcon from "@mui/icons-material/GpsFixed";
-import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
-import PersonAddOutlined from "@mui/icons-material/PersonAddOutlined";
-import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
-import StatCard from "../StatCard/index";
-import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../../contexts/AuthContext";
-import { getAccess } from "../../layout/accessRules";
-import CreateUserModal from "../../component/Modals/userCreateModal";
+import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
+import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
+import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
+import TrendingUpOutlinedIcon from "@mui/icons-material/TrendingUpOutlined";
+import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
+import LocalFireDepartmentOutlinedIcon from "@mui/icons-material/LocalFireDepartmentOutlined";
+import DeviceThermostatOutlinedIcon from "@mui/icons-material/DeviceThermostatOutlined";
+import AcUnitOutlinedIcon from "@mui/icons-material/AcUnitOutlined";
+import NorthEastIcon from "@mui/icons-material/NorthEast";
+import {
+	BarChart,
+	Bar,
+	XAxis,
+	YAxis,
+	CartesianGrid,
+	Tooltip,
+	Legend,
+	ResponsiveContainer,
+	PieChart,
+	Pie,
+	AreaChart,
+	Area,
+} from "recharts";
+import { useTheme } from "@mui/material/styles";
+import apiClient from "../../config/axios";
+import { callingStatusNumToStr } from "../../constants/index";
+import { leadStatusColor } from "../common/index";
+import FullScreenLoader from "../FullScreenLoader";
+import CloseIcon from "@mui/icons-material/Close";
 
-const recentLeads = [
-	{
-		id: "S001",
-		name: "Rahul Sharma",
-		school: "DPS Noida",
-		class: "12th",
-		status: "New",
-		source: "School",
-	},
-	{
-		id: "S002",
-		name: "Priya Gupta",
-		school: "St. Mary's",
-		class: "11th",
-		status: "Contacted",
-		source: "TTN",
-	},
-	{
-		id: "S003",
-		name: "Amit Kumar",
-		school: "Ryan International",
-		class: "12th",
-		status: "Interested",
-		source: "BTL",
-	},
-	{
-		id: "S004",
-		name: "Sneha Patel",
-		school: "Kendriya Vidyalaya",
-		class: "11th",
-		status: "Converted",
-		source: "School",
-	},
-	{
-		id: "S005",
-		name: "Vikash Singh",
-		school: "DAV Public School",
-		class: "12th",
-		status: "Not Interested",
-		source: "Data Handover",
-	},
-];
+type DashboardMode = "today" | "week" | "month" | "custom";
 
-const statusChipColor: Record<
-	string,
-	"info" | "warning" | "success" | "error" | "primary"
-> = {
-	New: "info",
-	Contacted: "warning",
-	Interested: "success",
-	"Not Interested": "error",
-	Converted: "primary",
+interface StagePipelineItem {
+	stage: number;
+	leads: number;
+}
+
+interface TopCaller {
+	rank: number;
+	callerId: string;
+	name: string;
+	totalCalls: number;
+	converted: number;
+	conversionRate: number;
+}
+
+interface RecentLead {
+	_id: string;
+	firstName: string;
+	middleName?: string;
+	lastName?: string;
+	schoolName: string;
+	class: string;
+	sourceOfLead: string;
+	leadStatus: number;
+	createdAt: string;
+}
+
+interface LeadSource {
+	source: string;
+	count: number;
+}
+
+interface Campaign {
+	_id: string;
+	campaignName: string;
+}
+
+interface AdminDashData {
+	totalLeads: number;
+	admitted: number;
+	conversionRate: number;
+	activeCampaigns: number;
+	callerCount: number;
+	hot: number;
+	warm: number;
+	cold: number;
+	stagePipeline: StagePipelineItem[];
+	leadsByStatus: Record<number, number>;
+	recentLeads: RecentLead[];
+	topCallers: TopCaller[];
+	leadSources: LeadSource[];
+	campaigns: Campaign[];
+}
+
+interface CallDetail {
+	leadName: string;
+	campaign: string;
+	status: string;
+	actualStatus: number;
+	time: string;
+}
+
+interface ActivityDataPoint {
+	label: string;
+	connected: number;
+	notConnected: number;
+	followUps: number;
+	details: CallDetail[];
+}
+
+interface GrowthDataPoint {
+	label: string;
+	value: number;
+}
+
+const STAGE_COLORS = ["#1976d2", "#f57c00", "#388e3c"];
+
+const LEAD_STATUS_COLORS: Record<number, string> = {
+	0: "#1976d2",
+	5: "#388e3c",
+	10: "#d32f2f",
+	15: "#f57c00",
+	20: "#0288d1",
+	25: "#7b1fa2",
+	30: "#9e9e9e",
+	35: "#616161",
+	40: "#ef5350",
+	45: "#ff9800",
+	50: "#ffc107",
+	55: "#43a047",
+	60: "#e53935",
 };
 
-const activeCampaigns = [
-	{
-		name: "Bootcamp Calling – March 15",
-		type: "Bootcamp",
-		leads: 120,
-		connected: 78,
-	},
-	{
-		name: "Admission Calling – March 10",
-		type: "Admission",
-		leads: 200,
-		connected: 145,
-	},
-];
+const modeLabel: Record<DashboardMode, string> = {
+	today: "Today",
+	week: "This Week",
+	month: "This Month",
+	custom: "Custom Range",
+};
 
-const AdminDashboard = () => {
-	const { user } = useAuth();
-	const navigate = useNavigate();
-	const access = getAccess(user!);
-	const [actionAnchor, setActionAnchor] = useState<null | HTMLElement>(null);
-	const actionOpen = Boolean(actionAnchor);
-	const [openCreateUser, setOpenCreateUser] = useState(false);
+const getLeadName = (lead: RecentLead) =>
+	[lead.firstName, lead.middleName, lead.lastName]
+		.filter(Boolean)
+		.join(" ") || "—";
 
-	const handleOpenCreateUser = () => setOpenCreateUser(true);
-	const handleCloseCreateUser = () => setOpenCreateUser(false);
-
-	const handleActionOpen = (event: React.MouseEvent<HTMLElement>) => {
-		setActionAnchor(event.currentTarget);
-	};
-
-	const handleActionClose = () => {
-		setActionAnchor(null);
-	};
-
-	const handleCreateUser = () => {
-		handleActionClose();
-		handleOpenCreateUser();
-	};
-
-	const handleCreateCampaign = () => {
-		handleActionClose();
-		navigate("/campaigns/create");
-	};
-
+const CustomTooltip = ({
+	active,
+	payload,
+	label,
+}: {
+	active?: boolean;
+	payload?: { value: number; name: string; color: string }[];
+	label?: string;
+}) => {
+	if (!active || !payload?.length) return null;
 	return (
-		<Box sx={{ p: 1 }}>
-			{access.isAdmin && (
-				<Box
-					sx={{
-						display: "flex",
-						justifyContent: "space-between",
-						mb: 4,
-					}}
+		<Box
+			sx={{
+				bgcolor: "background.paper",
+				border: "1px solid",
+				borderColor: "divider",
+				borderRadius: 2,
+				p: 1.5,
+				boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+				minWidth: 160,
+			}}
+		>
+			<Typography variant="body2" fontWeight={600} mb={0.5}>
+				{label}
+			</Typography>
+			{payload.map(p => (
+				<Typography
+					key={p.name}
+					variant="caption"
+					display="block"
+					sx={{ color: p.color, fontWeight: 500 }}
 				>
+					{p.name === "connected"
+						? "Connected"
+						: p.name === "notConnected"
+							? "Not Connected"
+							: "Follow-ups"}
+					: {p.value}
+				</Typography>
+			))}
+		</Box>
+	);
+};
+
+const StatCard = ({
+	title,
+	value,
+	trend,
+	icon: Icon,
+	iconBg,
+	iconColor,
+	loading,
+}: {
+	title: string;
+	value: string | number;
+	trend: string;
+	icon: React.ElementType;
+	iconBg: string;
+	iconColor: string;
+	loading: boolean;
+}) => (
+	<Card>
+		<CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
+			<Box
+				sx={{
+					display: "flex",
+					alignItems: "flex-start",
+					justifyContent: "space-between",
+				}}
+			>
+				<Box>
 					<Typography
 						variant="body2"
 						color="text.secondary"
-						// sx={{ mb: 3 }}
+						fontWeight={500}
 					>
-						Welcome back! Here&apos;s your dashboard overview.
+						{title}
 					</Typography>
-					<Button
-						variant="contained"
-						endIcon={<KeyboardArrowDown />}
-						onClick={handleActionOpen}
+					{loading ? (
+						<CircularProgress size={20} sx={{ mt: 0.75 }} />
+					) : (
+						<Typography
+							variant="h5"
+							fontWeight={700}
+							sx={{ mt: 0.5 }}
+						>
+							{value}
+						</Typography>
+					)}
+					<Box
+						sx={{
+							display: "flex",
+							alignItems: "center",
+							gap: 0.4,
+							mt: 0.5,
+						}}
 					>
-						Action
-					</Button>
+						<NorthEastIcon
+							sx={{ fontSize: 14, color: "success.main" }}
+						/>
+						<Typography
+							variant="caption"
+							color="success.main"
+							fontWeight={600}
+						>
+							{trend}
+						</Typography>
+					</Box>
 				</Box>
-			)}
+				<Box
+					sx={{
+						width: 42,
+						height: 42,
+						borderRadius: 1.5,
+						bgcolor: iconBg,
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+						flexShrink: 0,
+					}}
+				>
+					<Icon style={{ width: 22, height: 22, color: iconColor }} />
+				</Box>
+			</Box>
+		</CardContent>
+	</Card>
+);
 
-			{/* Stats */}
+const ModeSegment = ({
+	mode,
+	activeMode,
+	onClick,
+}: {
+	mode: DashboardMode;
+	activeMode: DashboardMode;
+	onClick: () => void;
+}) => (
+	<Box
+		onClick={onClick}
+		sx={{
+			px: 2,
+			py: 0.75,
+			borderRadius: 1.5,
+			cursor: "pointer",
+			fontSize: 13,
+			fontWeight: 600,
+			whiteSpace: "nowrap",
+			transition: "all 0.15s ease",
+			display: "flex",
+			alignItems: "center",
+			gap: 0.5,
+			bgcolor: activeMode === mode ? "primary.main" : "transparent",
+			color: activeMode === mode ? "#fff" : "text.secondary",
+			boxShadow:
+				activeMode === mode ? "0 1px 3px rgba(0,0,0,0.2)" : "none",
+			userSelect: "none",
+			"&:hover": {
+				bgcolor:
+					activeMode === mode ? "primary.main" : "action.selected",
+				color: activeMode === mode ? "#fff" : "text.primary",
+			},
+		}}
+	>
+		{mode === "custom" && (
+			<CalendarTodayOutlinedIcon sx={{ fontSize: 13 }} />
+		)}
+		{mode === "today"
+			? "Today"
+			: mode === "week"
+				? "This Week"
+				: mode === "month"
+					? "Month"
+					: "Custom"}
+	</Box>
+);
+
+const AdminDashboard = () => {
+	const theme = useTheme();
+	const [dashData, setDashData] = useState<AdminDashData | null>(null);
+	const [dashLoading, setDashLoading] = useState(true);
+
+	const [mode, setMode] = useState<DashboardMode>("today");
+	const [customFrom, setCustomFrom] = useState("");
+	const [customTo, setCustomTo] = useState("");
+
+	const [activityData, setActivityData] = useState<ActivityDataPoint[]>([]);
+	const [growthData, setGrowthData] = useState<GrowthDataPoint[]>([]);
+	const [chartLoading, setChartLoading] = useState(true);
+
+	const [selectedCampaignId, setSelectedCampaignId] = useState<string>("");
+	const [stagePipeline, setStagePipeline] = useState<StagePipelineItem[]>([]);
+	const [pipelineLoading, setPipelineLoading] = useState(false);
+	const [modalData, setModalData] = useState<{
+		label: string;
+		details: CallDetail[];
+	} | null>(null);
+
+	const handleBarClick = useCallback(
+		(data: { activeLabel?: string | number }) => {
+			if (!data?.activeLabel) return;
+			const pt = activityData.find(c => c.label === data.activeLabel);
+			if (!pt || !pt.details || pt.details.length === 0) return;
+			setModalData({ label: pt.label, details: pt.details });
+		},
+		[activityData]
+	);
+
+	const handleCloseModal = () => {
+		setModalData(null);
+	};
+
+	const fetchDashboard = useCallback(
+		async (m: DashboardMode, from?: string, to?: string) => {
+			setDashLoading(true);
+			try {
+				const params: Record<string, string> = { mode: m };
+				if (m === "custom" && from && to) {
+					params.from = from;
+					params.to = to;
+				}
+				const res = await apiClient.get("/api/dashboard/admin", {
+					params,
+				});
+				const data: AdminDashData = res.data.data;
+				setDashData(data);
+				setStagePipeline(data.stagePipeline);
+			} catch {
+				setDashData(null);
+			} finally {
+				setDashLoading(false);
+			}
+		},
+		[]
+	);
+
+	useEffect(() => {
+		if (mode !== "custom") fetchDashboard(mode);
+	}, [mode, fetchDashboard]);
+
+	useEffect(() => {
+		if (mode === "custom" && customFrom && customTo) {
+			fetchDashboard("custom", customFrom, customTo);
+		}
+	}, [mode, customFrom, customTo, fetchDashboard]);
+
+	const fetchActivity = useCallback(
+		async (m: DashboardMode, from?: string, to?: string) => {
+			setChartLoading(true);
+			try {
+				const params: Record<string, string> = { mode: m };
+				if (m === "custom" && from && to) {
+					params.from = from;
+					params.to = to;
+				}
+				const res = await apiClient.get(
+					"/api/dashboard/admin/activity",
+					{ params }
+				);
+				setActivityData(res.data.data.activityData ?? []);
+				setGrowthData(res.data.data.growthData ?? []);
+			} catch {
+				setActivityData([]);
+				setGrowthData([]);
+			} finally {
+				setChartLoading(false);
+			}
+		},
+		[]
+	);
+
+	useEffect(() => {
+		if (mode !== "custom") fetchActivity(mode);
+	}, [mode, fetchActivity]);
+
+	useEffect(() => {
+		if (mode === "custom" && customFrom && customTo) {
+			fetchActivity("custom", customFrom, customTo);
+		}
+	}, [mode, customFrom, customTo, fetchActivity]);
+
+	const fetchStagePipeline = useCallback(
+		async (campaignId: string) => {
+			setPipelineLoading(true);
+			try {
+				const params: Record<string, string> = { mode };
+				if (campaignId) params.campaignId = campaignId;
+				if (mode === "custom" && customFrom && customTo) {
+					params.from = customFrom;
+					params.to = customTo;
+				}
+				const res = await apiClient.get("/api/dashboard/admin", {
+					params,
+				});
+				setStagePipeline(res.data.data.stagePipeline);
+			} catch {
+				// keep previous data on error
+			} finally {
+				setPipelineLoading(false);
+			}
+		},
+		[mode, customFrom, customTo]
+	);
+
+	useEffect(() => {
+		fetchStagePipeline(selectedCampaignId);
+	}, [selectedCampaignId, fetchStagePipeline]);
+
+	const totalPipeline = stagePipeline.reduce((s, i) => s + i.leads, 0);
+
+	const leadStatusChartData = Object.entries(dashData?.leadsByStatus ?? {})
+		.map(([statusNum, count]) => ({
+			name:
+				callingStatusNumToStr[Number(statusNum)] ??
+				`Status ${statusNum}`,
+			value: count,
+			color: LEAD_STATUS_COLORS[Number(statusNum)],
+			fill: LEAD_STATUS_COLORS[Number(statusNum)],
+		}))
+		.filter(item => item.value > 0);
+
+	const leadSourcesData = (dashData?.leadSources ?? []).map(s => ({
+		source: s.source,
+		leads: s.count,
+	}));
+
+	const recentLeadsRows = (dashData?.recentLeads ?? []).map(lead => ({
+		_id: lead._id,
+		name: getLeadName(lead),
+		school: lead.schoolName,
+		class: lead.class,
+		source: lead.sourceOfLead,
+		leadStatus: lead.leadStatus,
+		statusLabel: callingStatusNumToStr[lead.leadStatus] ?? "—",
+		statusColor: leadStatusColor(lead.leadStatus),
+	}));
+	const totalLeadStatus = leadStatusChartData.reduce(
+		(sum, item) => sum + item.value,
+		0
+	);
+	if (dashLoading) return <FullScreenLoader />;
+
+	return (
+		<Box sx={{ p: 1 }}>
+			<Box
+				sx={{
+					display: "flex",
+					alignItems: { xs: "flex-start", sm: "center" },
+					justifyContent: "space-between",
+					flexDirection: { xs: "column", sm: "row" },
+					gap: 1.5,
+					mb: 3,
+				}}
+			>
+				<Box>
+					<Typography variant="body2" color="text.secondary">
+						Welcome back, Admin. Showing data for{" "}
+						<Box
+							component="span"
+							fontWeight={700}
+							color="text.primary"
+						>
+							{modeLabel[mode]}
+						</Box>
+					</Typography>
+				</Box>
+				<Box
+					sx={{
+						display: "flex",
+						flexDirection: "column",
+						alignItems: "flex-end",
+						gap: 1,
+						flexShrink: 0,
+					}}
+				>
+					<Box
+						sx={{
+							display: "flex",
+							bgcolor: "action.hover",
+							borderRadius: 2,
+							p: 0.5,
+							gap: 0.5,
+						}}
+					>
+						{(
+							[
+								"today",
+								"week",
+								"month",
+								"custom",
+							] as DashboardMode[]
+						).map(m => (
+							<ModeSegment
+								key={m}
+								mode={m}
+								activeMode={mode}
+								onClick={() => setMode(m)}
+							/>
+						))}
+					</Box>
+
+					{mode === "custom" && (
+						<Stack direction="row" spacing={1} alignItems="center">
+							<TextField
+								type="date"
+								size="small"
+								value={customFrom}
+								onChange={e => setCustomFrom(e.target.value)}
+								slotProps={{ inputLabel: { shrink: true } }}
+								sx={{ width: 145 }}
+							/>
+							<Typography variant="body2" color="text.secondary">
+								To
+							</Typography>
+							<TextField
+								type="date"
+								size="small"
+								value={customTo}
+								onChange={e => setCustomTo(e.target.value)}
+								slotProps={{ inputLabel: { shrink: true } }}
+								sx={{ width: 145 }}
+							/>
+						</Stack>
+					)}
+				</Box>
+			</Box>
+
 			<Grid container spacing={2} sx={{ mb: 3 }}>
-				<Grid size={{ xs: 12, md: 6, lg: 3 }}>
+				<Grid size={{ xs: 12, sm: 6, lg: 3 }}>
 					<StatCard
 						title="Total Leads"
-						value="1,248"
-						icon={PeopleIcon}
-						trend="+12% this week"
-						trendUp
+						value={dashData?.totalLeads ?? 0}
+						trend={`${dashData?.totalLeads ?? 0} total`}
+						icon={PeopleAltOutlinedIcon}
+						iconBg="rgba(25, 118, 210, 0.1)"
+						iconColor={theme.palette.primary.main}
+						loading={dashLoading}
 					/>
 				</Grid>
-				<Grid size={{ xs: 12, md: 6, lg: 3 }}>
-					<StatCard
-						title="Active Campaigns"
-						value="4"
-						trend="+10 this week"
-						trendUp
-						icon={PhoneIcon}
-					/>
-				</Grid>
-				<Grid size={{ xs: 12, md: 6, lg: 3 }}>
-					<StatCard
-						title="Conversion Rate"
-						value="18.5%"
-						icon={TrendingUpIcon}
-						trend="+2.3%"
-						trendUp
-					/>
-				</Grid>
-				<Grid size={{ xs: 12, md: 6, lg: 3 }}>
+				<Grid size={{ xs: 12, sm: 6, lg: 3 }}>
 					<StatCard
 						title="Admitted"
-						value="231"
-						icon={HowToRegIcon}
-						trend="+8 today"
-						trendUp
+						value={dashData?.admitted ?? 0}
+						trend={`${dashData?.admitted ?? 0} admitted`}
+						icon={SchoolOutlinedIcon}
+						iconBg="rgba(56, 142, 60, 0.1)"
+						iconColor={theme.palette.success.main}
+						loading={dashLoading}
+					/>
+				</Grid>
+				<Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+					<StatCard
+						title="Conversion Rate (Admitted lead)"
+						value={`${dashData?.conversionRate ?? 0}%`}
+						trend={`${dashData?.conversionRate ?? 0}% overall`}
+						icon={TrendingUpOutlinedIcon}
+						iconBg="rgba(25, 118, 210, 0.08)"
+						iconColor={theme.palette.primary.main}
+						loading={dashLoading}
+					/>
+				</Grid>
+				<Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+					<StatCard
+						title="Active Campaigns"
+						value={dashData?.activeCampaigns ?? 0}
+						trend={`${dashData?.callerCount ?? 0} callers`}
+						icon={PhoneOutlinedIcon}
+						iconBg="rgba(237, 108, 2, 0.1)"
+						iconColor={theme.palette.warning.main}
+						loading={dashLoading}
 					/>
 				</Grid>
 			</Grid>
 
-			{/* Quick Stats */}
+			{/* ── Lead Temperature + Stage Pipeline ── */}
 			<Grid container spacing={2} sx={{ mb: 3 }}>
-				<Grid size={{ xs: 12, md: 4 }}>
-					<StatCard
-						title="Hot Leads"
-						value="42"
-						icon={TrendingUpIcon}
-						borderColor="hsl(0, 84%, 60%)"
-					/>
-				</Grid>
-				<Grid size={{ xs: 12, md: 4 }}>
-					<StatCard
-						title="Warm Leads"
-						value="87"
-						icon={CalendarTodayIcon}
-						borderColor="hsl(38, 92%, 50%)"
-					/>
-				</Grid>
-				<Grid size={{ xs: 12, md: 4 }}>
-					<StatCard
-						title="Cold Leads"
-						value="156"
-						icon={PeopleIcon}
-						borderColor="hsl(199, 89%, 48%)"
-					/>
-				</Grid>
-			</Grid>
-
-			<Grid container spacing={3} sx={{ mb: 3 }}>
-				{/* Recent Leads */}
-				<Grid size={{ xs: 12, lg: 8 }}>
-					<Card>
-						<Box
-							sx={{
-								p: 2,
-								display: "flex",
-								justifyContent: "space-between",
-								alignItems: "center",
-								borderBottom: 1,
-								borderColor: "divider",
-							}}
+				{/* Lead Temperature */}
+				<Grid size={{ xs: 12, lg: 5 }}>
+					<Card sx={{ height: "100%" }}>
+						<CardContent
+							sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}
 						>
-							<Typography variant="subtitle1" fontWeight={600}>
-								Recent Leads
-							</Typography>
-							<MuiLink
-								component={Link}
-								to="/leads"
-								underline="hover"
-								fontSize={14}
+							<Typography
+								variant="subtitle1"
+								fontWeight={700}
+								mb={2}
 							>
-								View all
-							</MuiLink>
-						</Box>
-						<TableContainer>
-							<Table size="small">
-								<TableHead>
-									<TableRow>
-										<TableCell>ID</TableCell>
-										<TableCell>Name</TableCell>
-										<TableCell>School</TableCell>
-										<TableCell>Class</TableCell>
-										<TableCell>Source</TableCell>
-										<TableCell>Status</TableCell>
-									</TableRow>
-								</TableHead>
-								<TableBody>
-									{recentLeads.map(lead => (
-										<TableRow key={lead.id} hover>
-											<TableCell
-												sx={{
-													fontFamily: "monospace",
-													fontSize: 12,
-													color: "text.secondary",
-												}}
-											>
-												{lead.id}
-											</TableCell>
-											<TableCell sx={{ fontWeight: 500 }}>
-												{lead.name}
-											</TableCell>
-											<TableCell
-												sx={{ color: "text.secondary" }}
-											>
-												{lead.school}
-											</TableCell>
-											<TableCell
-												sx={{ color: "text.secondary" }}
-											>
-												{lead.class}
-											</TableCell>
-											<TableCell
-												sx={{ color: "text.secondary" }}
-											>
-												{lead.source}
-											</TableCell>
-											<TableCell>
-												<Chip
-													label={lead.status}
-													color={
-														statusChipColor[
-															lead.status
-														]
-													}
-													size="small"
-													variant="outlined"
-												/>
-											</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
-						</TableContainer>
+								Lead Temperature
+							</Typography>
+							<Grid container spacing={1.5}>
+								<Grid size={4}>
+									<Box
+										sx={{
+											border: "1px solid",
+											borderColor: "divider",
+											borderLeft: "3px solid",
+											borderLeftColor: "error.main",
+											borderRadius: 1.5,
+											p: 1.5,
+											textAlign: "center",
+										}}
+									>
+										<LocalFireDepartmentOutlinedIcon
+											sx={{
+												color: "error.main",
+												fontSize: 22,
+												mb: 0.5,
+											}}
+										/>
+										<Typography
+											variant="h5"
+											fontWeight={700}
+										>
+											{dashData?.hot ?? 0}
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+										>
+											Hot Lead
+										</Typography>
+									</Box>
+								</Grid>
+								<Grid size={4}>
+									<Box
+										sx={{
+											border: "1px solid",
+											borderColor: "divider",
+											borderLeft: "3px solid",
+											borderLeftColor: "warning.main",
+											borderRadius: 1.5,
+											p: 1.5,
+											textAlign: "center",
+										}}
+									>
+										<DeviceThermostatOutlinedIcon
+											sx={{
+												color: "warning.main",
+												fontSize: 22,
+												mb: 0.5,
+											}}
+										/>
+										<Typography
+											variant="h5"
+											fontWeight={700}
+										>
+											{dashData?.warm ?? 0}
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+										>
+											Warm lead
+										</Typography>
+									</Box>
+								</Grid>
+								<Grid size={4}>
+									<Box
+										sx={{
+											border: "1px solid",
+											borderColor: "divider",
+											borderLeft: "3px solid",
+											borderLeftColor: "info.main",
+											borderRadius: 1.5,
+											p: 1.5,
+											textAlign: "center",
+										}}
+									>
+										<AcUnitOutlinedIcon
+											sx={{
+												color: "info.main",
+												fontSize: 22,
+												mb: 0.5,
+											}}
+										/>
+										<Typography
+											variant="h5"
+											fontWeight={700}
+										>
+											{dashData?.cold ?? 0}
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+										>
+											Cold lead
+										</Typography>
+									</Box>
+								</Grid>
+							</Grid>
+						</CardContent>
 					</Card>
 				</Grid>
 
-				{/* Active Campaigns */}
-				<Grid size={{ xs: 12, lg: 4 }}>
-					<Card>
-						<Box
-							sx={{
-								p: 2,
-								borderBottom: 1,
-								borderColor: "divider",
-							}}
-						>
-							<Typography variant="subtitle1" fontWeight={600}>
-								Active Campaigns
-							</Typography>
-						</Box>
+				<Grid size={{ xs: 12, lg: 7 }}>
+					<Card sx={{ height: "100%" }}>
 						<CardContent
-							sx={{
-								display: "flex",
-								flexDirection: "column",
-								gap: 2,
-							}}
+							sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}
 						>
-							{activeCampaigns.map(campaign => (
-								<Box
-									key={campaign.name}
-									sx={{
-										p: 1.5,
-										borderRadius: 1,
-										bgcolor: "action.hover",
+							<Box
+								sx={{
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "space-between",
+									mb: 2,
+								}}
+							>
+								<Typography
+									variant="subtitle1"
+									fontWeight={700}
+								>
+									Stage Pipeline
+								</Typography>
+								<Select
+									size="small"
+									value={selectedCampaignId}
+									onChange={e =>
+										setSelectedCampaignId(e.target.value)
+									}
+									sx={{ fontSize: 13, minWidth: 190 }}
+									displayEmpty
+									MenuProps={{
+										PaperProps: {
+											sx: {
+												maxHeight: 260,
+												overflowY: "auto",
+											},
+										},
 									}}
 								>
-									<Box
-										sx={{
-											display: "flex",
-											justifyContent: "space-between",
-											alignItems: "flex-start",
-											mb: 1,
-										}}
-									>
-										<Typography
-											variant="body2"
-											fontWeight={500}
+									<MenuItem value="" sx={{ fontSize: 13 }}>
+										All Campaigns
+									</MenuItem>
+									{(dashData?.campaigns ?? []).map(c => (
+										<MenuItem
+											key={c._id}
+											value={c._id}
+											sx={{ fontSize: 13 }}
 										>
-											{campaign.name}
-										</Typography>
-										<Chip
-											label={campaign.type}
-											size="small"
-											color={
-												campaign.type === "Bootcamp"
-													? "info"
-													: "warning"
-											}
-											variant="outlined"
-										/>
-									</Box>
-									<Box
-										sx={{ display: "flex", gap: 2, mb: 1 }}
-									>
-										<Typography
-											variant="caption"
-											color="text.secondary"
-											sx={{
-												display: "flex",
-												alignItems: "center",
-												gap: 0.5,
-											}}
-										>
-											<GpsFixedIcon
-												sx={{ fontSize: 14 }}
-											/>{" "}
-											{campaign.leads} leads
-										</Typography>
-										<Typography
-											variant="caption"
-											color="text.secondary"
-											sx={{
-												display: "flex",
-												alignItems: "center",
-												gap: 0.5,
-											}}
-										>
-											<PhoneIcon sx={{ fontSize: 14 }} />{" "}
-											{campaign.connected} connected
-										</Typography>
-									</Box>
-									<LinearProgress
-										variant="determinate"
-										value={
-											(campaign.connected /
-												campaign.leads) *
-											100
-										}
-										sx={{ height: 6, borderRadius: 3 }}
-									/>
-								</Box>
-							))}
+											{c.campaignName}
+										</MenuItem>
+									))}
+								</Select>
+							</Box>
+							{pipelineLoading ? (
+								<Stack
+									alignItems="center"
+									justifyContent="center"
+									py={3}
+								>
+									<CircularProgress size={24} />
+								</Stack>
+							) : (
+								<Stack spacing={2}>
+									{stagePipeline.map((item, idx) => {
+										const pct =
+											totalPipeline > 0
+												? Math.round(
+														(item.leads /
+															totalPipeline) *
+															100
+													)
+												: 0;
+										return (
+											<Box key={item.stage}>
+												<Box
+													sx={{
+														display: "flex",
+														justifyContent:
+															"space-between",
+														mb: 0.5,
+													}}
+												>
+													<Typography
+														variant="body2"
+														fontWeight={600}
+													>
+														Stage {item.stage}
+													</Typography>
+													<Typography
+														variant="body2"
+														color="text.secondary"
+													>
+														{item.leads} leads (
+														{pct}%)
+													</Typography>
+												</Box>
+												<Box
+													sx={{
+														height: 8,
+														borderRadius: 4,
+														bgcolor: "action.hover",
+													}}
+												>
+													<Box
+														sx={{
+															height: 8,
+															borderRadius: 4,
+															bgcolor:
+																STAGE_COLORS[
+																	idx
+																] ?? "#1976d2",
+															width: `${pct}%`,
+															transition:
+																"width 0.4s ease",
+														}}
+													/>
+												</Box>
+											</Box>
+										);
+									})}
+								</Stack>
+							)}
 						</CardContent>
 					</Card>
 				</Grid>
 			</Grid>
 
-			<CreateUserModal
-				open={openCreateUser}
-				onClose={handleCloseCreateUser}
-			/>
-			<Menu
-				anchorEl={actionAnchor}
-				open={actionOpen}
-				onClose={handleActionClose}
-			>
-				<MenuItem onClick={handleCreateUser}>
-					<PersonAddOutlined sx={{ mr: 1 }} />
-					Create User
-				</MenuItem>
+			<Grid container spacing={2} sx={{ mb: 3 }}>
+				<Grid size={{ xs: 12, lg: 6 }}>
+					<Card
+						sx={{
+							height: "100%",
+							display: "flex",
+							flexDirection: "column",
+						}}
+					>
+						<CardContent
+							sx={{
+								p: 2.5,
+								"&:last-child": { pb: 2.5 },
+								flex: 1,
+								display: "flex",
+								flexDirection: "column",
+							}}
+						>
+							<Typography
+								variant="subtitle1"
+								fontWeight={700}
+								mb={2}
+							>
+								{mode === "today"
+									? "Today's Activity"
+									: mode === "week"
+										? "Weekly Activity"
+										: mode === "month"
+											? "Monthly Activity"
+											: "Activity"}
+							</Typography>
+							<Box
+								sx={{
+									flex: 1,
+									minHeight: 240,
+									"& .recharts-wrapper, & .recharts-wrapper *, & .recharts-surface":
+										{ outline: "none !important" },
+								}}
+							>
+								{chartLoading ? (
+									<Stack
+										height="100%"
+										alignItems="center"
+										justifyContent="center"
+									>
+										<CircularProgress size={28} />
+									</Stack>
+								) : activityData.length === 0 ? (
+									<Stack
+										height="100%"
+										alignItems="center"
+										justifyContent="center"
+										spacing={1.5}
+									>
+										<Box
+											sx={{
+												width: 65,
+												height: 65,
+												borderRadius: "50%",
+												bgcolor: "action.hover",
+												display: "flex",
+												alignItems: "center",
+												justifyContent: "center",
+											}}
+										>
+											<PhoneOutlinedIcon
+												sx={{
+													fontSize: 24,
+													color: "text.disabled",
+												}}
+											/>
+										</Box>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											color="text.secondary"
+										>
+											No calls yet
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.disabled"
+										>
+											Call activity will appear here once
+											calls are made
+										</Typography>
+									</Stack>
+								) : (
+									<ResponsiveContainer
+										width="100%"
+										height="100%"
+									>
+										<BarChart
+											data={activityData}
+											margin={{
+												top: 4,
+												right: 8,
+												left: 0,
+												bottom: 0,
+											}}
+											barCategoryGap="42%"
+											barGap={2}
+											onClick={handleBarClick}
+											style={{ cursor: "pointer" }}
+										>
+											<CartesianGrid
+												strokeDasharray="4 4"
+												vertical={false}
+												stroke={theme.palette.divider}
+											/>
+											<XAxis
+												dataKey="label"
+												axisLine={false}
+												tickLine={false}
+												tick={{
+													fontSize: 12,
+													fill: theme.palette.text
+														.secondary,
+												}}
+												label={{
+													value: "Time",
+													position: "insideBottom",
+													offset: -2,
+													style: {
+														fontSize: 13,
+														fill: theme.palette.text
+															.secondary,
+														fontWeight: 600,
+													},
+												}}
+											/>
+											<YAxis
+												axisLine={false}
+												tickLine={false}
+												tick={{
+													fontSize: 12,
+													fill: theme.palette.text
+														.secondary,
+												}}
+												allowDecimals={false}
+												label={{
+													value: "Total Calls",
+													angle: -90,
+													position: "insideLeft",
+													offset: 15,
+													style: {
+														fontSize: 13,
+														fill: theme.palette.text
+															.secondary,
+														fontWeight: 600,
+													},
+												}}
+											/>
+											<Tooltip
+												content={<CustomTooltip />}
+												cursor={false}
+											/>
+											<Legend
+												wrapperStyle={{
+													fontSize: 13,
+													paddingTop: 12,
+												}}
+												formatter={v =>
+													v === "connected"
+														? "Connected"
+														: v === "notConnected"
+															? "Not Connected"
+															: "Follow-ups"
+												}
+											/>
+											<Bar
+												dataKey="connected"
+												name="connected"
+												fill={
+													theme.palette.success.main
+												}
+												maxBarSize={48}
+												radius={[3, 3, 0, 0]}
+											/>
+											<Bar
+												dataKey="followUps"
+												name="followUps"
+												fill={
+													theme.palette.warning.main
+												}
+												maxBarSize={48}
+												radius={[3, 3, 0, 0]}
+											/>
+											<Bar
+												dataKey="notConnected"
+												name="notConnected"
+												fill={theme.palette.error.main}
+												maxBarSize={48}
+												radius={[3, 3, 0, 0]}
+											/>
+										</BarChart>
+									</ResponsiveContainer>
+								)}
+							</Box>
+						</CardContent>
+					</Card>
+				</Grid>
 
-				<MenuItem onClick={handleCreateCampaign}>
-					<CampaignOutlined sx={{ mr: 1 }} />
-					Create Campaign
-				</MenuItem>
-			</Menu>
+				<Grid size={{ xs: 12, lg: 6 }}>
+					<Card sx={{ height: "100%" }}>
+						<CardContent
+							sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}
+						>
+							<Typography
+								variant="subtitle1"
+								fontWeight={700}
+								mb={1}
+							>
+								Lead Status
+							</Typography>
+							{leadStatusChartData.length === 0 ? (
+								<Stack
+									height={200}
+									alignItems="center"
+									justifyContent="center"
+									spacing={1.5}
+								>
+									<Box
+										sx={{
+											width: 48,
+											height: 48,
+											borderRadius: "50%",
+											bgcolor: "action.hover",
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "center",
+										}}
+									>
+										<PeopleAltOutlinedIcon
+											sx={{
+												fontSize: 24,
+												color: "text.disabled",
+											}}
+										/>
+									</Box>
+									<Typography
+										variant="body2"
+										fontWeight={600}
+										color="text.secondary"
+									>
+										No leads yet
+									</Typography>
+									<Typography
+										variant="caption"
+										color="text.disabled"
+									>
+										Lead status distribution will appear
+										here
+									</Typography>
+								</Stack>
+							) : (
+								<>
+									<Box
+										sx={{
+											"& .recharts-wrapper, & .recharts-wrapper *, & .recharts-surface":
+												{ outline: "none !important" },
+										}}
+									>
+										<ResponsiveContainer
+											width="100%"
+											height={200}
+										>
+											<PieChart>
+												<Pie
+													data={leadStatusChartData}
+													cx="50%"
+													cy="50%"
+													innerRadius={60}
+													outerRadius={90}
+													paddingAngle={2}
+													dataKey="value"
+												/>
+												<Tooltip
+													cursor={false}
+													contentStyle={{
+														background:
+															theme.palette
+																.background
+																.paper,
+														border: `1px solid ${theme.palette.divider}`,
+														borderRadius: 8,
+														fontSize: 13,
+													}}
+												/>
+											</PieChart>
+										</ResponsiveContainer>
+									</Box>
+									<Box
+										sx={{
+											display: "flex",
+											flexWrap: "wrap",
+											gap: 0.5,
+											mt: 1,
+										}}
+									>
+										{leadStatusChartData.map(item => (
+											<Box
+												key={item.name}
+												sx={{
+													display: "flex",
+													alignItems: "center",
+													gap: 0.5,
+													width: "48%",
+													minWidth: 0,
+												}}
+											>
+												<Box
+													sx={{
+														width: 8,
+														height: 8,
+														borderRadius: "50%",
+														bgcolor: item.color,
+														flexShrink: 0,
+													}}
+												/>
+												<Typography
+													variant="caption"
+													color="text.secondary"
+													noWrap
+													sx={{
+														fontSize: 11,
+														flex: 1,
+													}}
+												>
+													{item.name}
+												</Typography>
+												<Typography
+													variant="caption"
+													fontWeight={600}
+													sx={{
+														fontSize: 11,
+														color: item.color,
+														flexShrink: 0,
+													}}
+												>
+													{totalLeadStatus > 0
+														? `${Math.round((item.value / totalLeadStatus) * 100)}%`
+														: "0%"}
+												</Typography>
+											</Box>
+										))}
+									</Box>
+								</>
+							)}
+						</CardContent>
+					</Card>
+				</Grid>
+			</Grid>
+
+			<Grid container spacing={2} sx={{ mb: 3 }}>
+				<Grid size={{ xs: 12, lg: 6 }}>
+					<Card>
+						<CardContent
+							sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}
+						>
+							<Typography
+								variant="subtitle1"
+								fontWeight={700}
+								mb={2}
+							>
+								Growth Trend
+							</Typography>
+							<Box
+								sx={{
+									"& .recharts-wrapper, & .recharts-wrapper *, & .recharts-surface":
+										{ outline: "none !important" },
+								}}
+							>
+								{chartLoading ? (
+									<Stack
+										height={220}
+										alignItems="center"
+										justifyContent="center"
+									>
+										<CircularProgress size={24} />
+									</Stack>
+								) : growthData.length === 0 ? (
+									<Stack
+										height={220}
+										alignItems="center"
+										justifyContent="center"
+										spacing={1.5}
+									>
+										<Box
+											sx={{
+												width: 48,
+												height: 48,
+												borderRadius: "50%",
+												bgcolor: "action.hover",
+												display: "flex",
+												alignItems: "center",
+												justifyContent: "center",
+											}}
+										>
+											<TrendingUpOutlinedIcon
+												sx={{
+													fontSize: 24,
+													color: "text.disabled",
+												}}
+											/>
+										</Box>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											color="text.secondary"
+										>
+											No growth data yet
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.disabled"
+										>
+											Lead growth trend will appear here
+										</Typography>
+									</Stack>
+								) : (
+									<ResponsiveContainer
+										width="100%"
+										height={220}
+									>
+										<AreaChart
+											data={growthData}
+											margin={{
+												top: 4,
+												right: 8,
+												left: 0,
+												bottom: 16,
+											}}
+										>
+											<defs>
+												<linearGradient
+													id="growthGrad"
+													x1="0"
+													y1="0"
+													x2="0"
+													y2="1"
+												>
+													<stop
+														offset="5%"
+														stopColor={
+															theme.palette
+																.primary.main
+														}
+														stopOpacity={0.15}
+													/>
+													<stop
+														offset="95%"
+														stopColor={
+															theme.palette
+																.primary.main
+														}
+														stopOpacity={0}
+													/>
+												</linearGradient>
+											</defs>
+											<CartesianGrid
+												strokeDasharray="4 4"
+												vertical={false}
+												stroke={theme.palette.divider}
+											/>
+											<XAxis
+												dataKey="label"
+												axisLine={false}
+												tickLine={false}
+												tick={{
+													fontSize: 12,
+													fill: theme.palette.text
+														.secondary,
+												}}
+												label={{
+													value: "Time",
+													position: "insideBottom",
+													offset: -2,
+													style: {
+														fontSize: 13,
+														fill: theme.palette.text
+															.secondary,
+														fontWeight: 600,
+													},
+												}}
+											/>
+											<YAxis
+												axisLine={false}
+												tickLine={false}
+												tick={{
+													fontSize: 12,
+													fill: theme.palette.text
+														.secondary,
+												}}
+												allowDecimals={false}
+												label={{
+													value: "Total Leads",
+													angle: -90,
+													position: "insideLeft",
+													offset: 15,
+													style: {
+														fontSize: 13,
+														fill: theme.palette.text
+															.secondary,
+														fontWeight: 600,
+													},
+												}}
+											/>
+											<Tooltip
+												cursor={false}
+												contentStyle={{
+													background:
+														theme.palette.background
+															.paper,
+													border: `1px solid ${theme.palette.divider}`,
+													borderRadius: 8,
+													fontSize: 13,
+												}}
+											/>
+											<Area
+												type="monotone"
+												dataKey="value"
+												name="Total Leads"
+												stroke={
+													theme.palette.primary.main
+												}
+												strokeWidth={2}
+												fill="url(#growthGrad)"
+												dot={{
+													fill: theme.palette.primary
+														.main,
+													r: 4,
+												}}
+												activeDot={{ r: 6 }}
+											/>
+										</AreaChart>
+									</ResponsiveContainer>
+								)}
+							</Box>
+						</CardContent>
+					</Card>
+				</Grid>
+				<Grid size={{ xs: 12, lg: 6 }}>
+					<Card>
+						<CardContent
+							sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}
+						>
+							<Typography
+								variant="subtitle1"
+								fontWeight={700}
+								mb={2}
+							>
+								Lead Sources
+							</Typography>
+							<Box
+								sx={{
+									"& .recharts-wrapper, & .recharts-wrapper *, & .recharts-surface":
+										{ outline: "none !important" },
+								}}
+							>
+								{leadSourcesData.length === 0 ? (
+									<Stack
+										height={220}
+										alignItems="center"
+										justifyContent="center"
+										spacing={1.5}
+									>
+										<Box
+											sx={{
+												width: 48,
+												height: 48,
+												borderRadius: "50%",
+												bgcolor: "action.hover",
+												display: "flex",
+												alignItems: "center",
+												justifyContent: "center",
+											}}
+										>
+											<PeopleAltOutlinedIcon
+												sx={{
+													fontSize: 24,
+													color: "text.disabled",
+												}}
+											/>
+										</Box>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											color="text.secondary"
+										>
+											No lead sources yet
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.disabled"
+										>
+											Lead source distribution will appear
+											here
+										</Typography>
+									</Stack>
+								) : (
+									<ResponsiveContainer
+										width="100%"
+										height={220}
+									>
+										<BarChart
+											layout="vertical"
+											data={leadSourcesData}
+											margin={{
+												top: 4,
+												right: 16,
+												left: 0,
+												bottom: 0,
+											}}
+											barCategoryGap="35%"
+										>
+											<CartesianGrid
+												strokeDasharray="4 4"
+												horizontal={false}
+												stroke={theme.palette.divider}
+											/>
+											<XAxis
+												type="number"
+												axisLine={false}
+												tickLine={false}
+												tick={{
+													fontSize: 12,
+													fill: theme.palette.text
+														.secondary,
+												}}
+											/>
+											<YAxis
+												dataKey="source"
+												type="category"
+												axisLine={false}
+												tickLine={false}
+												tick={{
+													fontSize: 12,
+													fill: theme.palette.text
+														.secondary,
+												}}
+												width={100}
+											/>
+											<Tooltip
+												cursor={false}
+												contentStyle={{
+													background:
+														theme.palette.background
+															.paper,
+													border: `1px solid ${theme.palette.divider}`,
+													borderRadius: 8,
+													fontSize: 13,
+												}}
+												formatter={v => [v, "Leads"]}
+											/>
+											<Bar
+												dataKey="leads"
+												name="Leads"
+												fill="#f57c00"
+												maxBarSize={20}
+												radius={[0, 3, 3, 0]}
+											/>
+										</BarChart>
+									</ResponsiveContainer>
+								)}
+							</Box>
+						</CardContent>
+					</Card>
+				</Grid>
+			</Grid>
+			<Grid container spacing={2}>
+				<Grid size={{ xs: 12, lg: 7 }}>
+					<Card variant="outlined">
+						<Box
+							sx={{
+								p: 2,
+								borderBottom: 1,
+								borderColor: "divider",
+								display: "flex",
+								justifyContent: "space-between",
+								alignItems: "center",
+							}}
+						>
+							<Typography variant="subtitle1" fontWeight={700}>
+								Recent Leads
+							</Typography>
+						</Box>
+						<Box sx={{ overflowX: "auto" }}>
+							<Table size="small">
+								<TableHead>
+									<TableRow>
+										{[
+											"Name",
+											"School",
+											"Class",
+											"Source",
+											"Status",
+										].map(col => (
+											<TableCell
+												key={col}
+												sx={{
+													fontWeight: 600,
+													color: "text.secondary",
+													fontSize: 13,
+													whiteSpace: "nowrap",
+												}}
+											>
+												{col}
+											</TableCell>
+										))}
+									</TableRow>
+								</TableHead>
+								<TableBody>
+									{recentLeadsRows.length === 0 ? (
+										<TableRow>
+											<TableCell colSpan={5}>
+												<Stack
+													alignItems="center"
+													justifyContent="center"
+													spacing={1.5}
+													py={4}
+												>
+													<Box
+														sx={{
+															width: 48,
+															height: 48,
+															borderRadius: "50%",
+															bgcolor:
+																"action.hover",
+															display: "flex",
+															alignItems:
+																"center",
+															justifyContent:
+																"center",
+														}}
+													>
+														<PeopleAltOutlinedIcon
+															sx={{
+																fontSize: 24,
+																color: "text.disabled",
+															}}
+														/>
+													</Box>
+													<Typography
+														variant="body2"
+														fontWeight={600}
+														color="text.secondary"
+													>
+														No leads yet
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.disabled"
+													>
+														Recent leads will appear
+														here once added
+													</Typography>
+												</Stack>
+											</TableCell>
+										</TableRow>
+									) : (
+										recentLeadsRows.map(lead => (
+											<TableRow
+												key={lead._id}
+												sx={{
+													"&:last-child td": {
+														border: 0,
+													},
+												}}
+											>
+												<TableCell
+													sx={{
+														fontWeight: 600,
+														fontSize: 13,
+													}}
+												>
+													{lead.name}
+												</TableCell>
+												<TableCell
+													sx={{
+														color: "text.secondary",
+														fontSize: 13,
+													}}
+												>
+													{lead.school}
+												</TableCell>
+												<TableCell
+													sx={{
+														color: "text.secondary",
+														fontSize: 13,
+													}}
+												>
+													{lead.class}
+												</TableCell>
+												<TableCell
+													sx={{
+														color: "text.secondary",
+														fontSize: 13,
+													}}
+												>
+													{lead.source}
+												</TableCell>
+												<TableCell>
+													<Chip
+														label={lead.statusLabel}
+														size="small"
+														color={lead.statusColor}
+														variant="outlined"
+													/>
+												</TableCell>
+											</TableRow>
+										))
+									)}
+								</TableBody>
+							</Table>
+						</Box>
+					</Card>
+				</Grid>
+
+				<Grid size={{ xs: 12, lg: 5 }}>
+					<Card variant="outlined" sx={{ height: "100%" }}>
+						<Box
+							sx={{
+								p: 2,
+								borderBottom: 1,
+								borderColor: "divider",
+							}}
+						>
+							<Typography variant="subtitle1" fontWeight={700}>
+								Top Callers
+							</Typography>
+						</Box>
+						<CardContent sx={{ p: 0 }}>
+							{(dashData?.topCallers ?? []).length === 0 ? (
+								<Stack
+									alignItems="center"
+									justifyContent="center"
+									spacing={1.5}
+									py={4}
+								>
+									<Box
+										sx={{
+											width: 48,
+											height: 48,
+											borderRadius: "50%",
+											bgcolor: "action.hover",
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "center",
+										}}
+									>
+										<PhoneOutlinedIcon
+											sx={{
+												fontSize: 24,
+												color: "text.disabled",
+											}}
+										/>
+									</Box>
+									<Typography
+										variant="body2"
+										fontWeight={600}
+										color="text.secondary"
+									>
+										No callers yet
+									</Typography>
+									<Typography
+										variant="caption"
+										color="text.disabled"
+									>
+										Top callers will appear here once calls
+										are made
+									</Typography>
+								</Stack>
+							) : (
+								(dashData?.topCallers ?? []).map(
+									(caller, index) => (
+										<Box key={caller.callerId}>
+											<Box
+												sx={{
+													display: "flex",
+													alignItems: "center",
+													px: 2,
+													py: 1.75,
+													gap: 1.5,
+												}}
+											>
+												<Box
+													sx={{
+														width: 32,
+														height: 32,
+														borderRadius: "50%",
+														bgcolor: "primary.main",
+														opacity:
+															1 - index * 0.2,
+														display: "flex",
+														alignItems: "center",
+														justifyContent:
+															"center",
+														flexShrink: 0,
+													}}
+												>
+													<Typography
+														variant="caption"
+														fontWeight={700}
+														color="#fff"
+													>
+														{caller.rank}
+													</Typography>
+												</Box>
+												<Box
+													sx={{
+														flex: 1,
+														minWidth: 0,
+													}}
+												>
+													<Typography
+														variant="body2"
+														fontWeight={700}
+														noWrap
+													>
+														{caller.name}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														{caller.totalCalls}{" "}
+														calls ·{" "}
+														{caller.converted}{" "}
+														converted
+													</Typography>
+												</Box>
+												<Typography
+													variant="body2"
+													fontWeight={700}
+													color="success.main"
+												>
+													{caller.conversionRate}%
+												</Typography>
+											</Box>
+											{index <
+												(dashData?.topCallers ?? [])
+													.length -
+													1 && (
+												<Box
+													sx={{
+														height: 1,
+														bgcolor: "divider",
+														mx: 2,
+													}}
+												/>
+											)}
+										</Box>
+									)
+								)
+							)}
+						</CardContent>
+					</Card>
+				</Grid>
+			</Grid>
+			<Dialog
+				open={Boolean(modalData)}
+				onClose={handleCloseModal}
+				maxWidth="sm"
+				fullWidth
+			>
+				<DialogTitle
+					sx={{ fontWeight: 700, fontSize: 18, pb: 1, pr: 6 }}
+				>
+					All Calls — {modalData?.label}
+					<IconButton
+						size="small"
+						onClick={handleCloseModal}
+						sx={{ position: "absolute", right: 16, top: 14 }}
+					>
+						<CloseIcon fontSize="small" />
+					</IconButton>
+				</DialogTitle>
+				<DialogContent sx={{ pt: 0, pb: 2.5 }}>
+					<Table size="small">
+						<TableHead>
+							<TableRow>
+								{[
+									"Lead Name",
+									"Campaign",
+									"Status",
+									"Time",
+								].map(col => (
+									<TableCell
+										key={col}
+										sx={{
+											fontWeight: 600,
+											color: "text.secondary",
+											fontSize: 13,
+										}}
+									>
+										{col}
+									</TableCell>
+								))}
+							</TableRow>
+						</TableHead>
+						<TableBody>
+							{modalData?.details.map((d, i) => (
+								<TableRow
+									key={i}
+									sx={{ "&:last-child td": { border: 0 } }}
+								>
+									<TableCell
+										sx={{ fontWeight: 600, fontSize: 13 }}
+									>
+										{d.leadName}
+									</TableCell>
+									<TableCell
+										sx={{
+											color: "text.secondary",
+											fontSize: 13,
+										}}
+									>
+										{d.campaign}
+									</TableCell>
+									<TableCell>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											color={
+												d.status === "Connected"
+													? "success.main"
+													: d.status === "Follow-up"
+														? "warning.main"
+														: "error.main"
+											}
+										>
+											{callingStatusNumToStr[
+												d.actualStatus
+											] ?? d.status}
+										</Typography>
+									</TableCell>
+									<TableCell sx={{ fontSize: 13 }}>
+										{d.time}
+									</TableCell>
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				</DialogContent>
+			</Dialog>
 		</Box>
 	);
 };

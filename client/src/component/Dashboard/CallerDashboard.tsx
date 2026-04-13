@@ -905,7 +905,9 @@ const CallerDashboard = () => {
 														: "error.main"
 											}
 										>
-											{d.status}
+											{callingStatusNumToStr[
+												d.actualStatus
+											] ?? d.status}
 										</Typography>
 									</TableCell>
 									<TableCell sx={{ fontSize: 13 }}>
