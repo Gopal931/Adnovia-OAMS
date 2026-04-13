@@ -150,7 +150,7 @@ export default function DashboardLayout({ children }: Props) {
 							<Link to="/">
 								<img
 									src="/cq_logo.png"
-									alt="SM"
+									alt="Cq"
 									style={{ width: 34, height: 34 }}
 								/>
 							</Link>

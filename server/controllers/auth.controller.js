@@ -42,6 +42,12 @@ export const loginUser = async (req, res) => {
 			});
 		}
 
+		if (user.status !== userStatus.Active) {
+			return res.status(400).json({
+				message: "Your account is disabled. Please contact support.",
+			});
+		}
+
 		const token = await generateAccessToken(user);
 
 		// Set HTTP-only cookie
@@ -57,6 +63,7 @@ export const loginUser = async (req, res) => {
 				id: user._id,
 				email: user.email,
 				role: user.role,
+				isSetPassword: user.isSetPassword,
 			},
 		});
 	} catch (error) {
@@ -129,11 +136,6 @@ export const sessionInfo = async (req, res) => {
 			isUnauthorized = true;
 		}
 
-		let reUploadAllowed = undefined;
-		if (user.role === rolesValues.Admin && APP_CONFIG.REUPLOAD_ALLOWED) {
-			reUploadAllowed = true;
-		}
-
 		res.json({
 			_id: user._id,
 			email: user.email,
@@ -144,7 +146,6 @@ export const sessionInfo = async (req, res) => {
 			profileStatus: user.status,
 			isUnauthorized: isUnauthorized,
 			isSetPassword: user.isSetPassword,
-			reUploadAllowed: reUploadAllowed,
 		});
 
 		if ("lastActiveTime" in user) {

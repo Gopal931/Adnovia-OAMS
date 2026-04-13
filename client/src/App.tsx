@@ -25,14 +25,6 @@ const App = () => {
 					replace: true,
 				});
 				sessionStorage.removeItem("redirectUrl");
-			} else if (user.role === 3) {
-				navigate("/browse-members", {
-					replace: true,
-				});
-			} else {
-				navigate("/members", {
-					replace: true,
-				});
 			}
 		}
 	}, [user, location.pathname, navigate]);
@@ -40,6 +32,7 @@ const App = () => {
 	useEffect(() => {
 		if (!loading && !isSessionChecked) {
 			handleSessionRedirects();
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setIsSessionChecked(true);
 		}
 	}, [loading, isSessionChecked, handleSessionRedirects]);

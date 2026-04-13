@@ -550,7 +550,7 @@ const CallerDashboard = () => {
 										left: 10,
 										bottom: 0,
 									}}
-									barCategoryGap="35%"
+									barCategoryGap="42%"
 									barGap={3}
 									onClick={handleBarClick}
 									style={{ cursor: "pointer" }}
@@ -846,8 +846,6 @@ const CallerDashboard = () => {
 							position: "absolute",
 							right: 16,
 							top: 14,
-							border: "1px solid",
-							borderColor: "divider",
 						}}
 					>
 						<CloseIcon fontSize="small" />

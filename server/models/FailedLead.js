@@ -18,6 +18,11 @@ const failedLeadSchema = new mongoose.Schema(
 			ref: "User",
 			required: true,
 		},
+		uploadSessionId: {
+			type: mongoose.Schema.Types.ObjectId,
+			required: true,
+			index: true,
+		},
 		data: {
 			type: Object,
 			required: true,
