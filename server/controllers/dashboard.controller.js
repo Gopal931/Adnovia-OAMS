@@ -8,81 +8,11 @@ import {
 	FOLLOW_UP_CALL_STATUSES as FOLLOW_UP_STATUSES,
 	CHART_HOUR_LABELS as HOUR_LABELS,
 	CHART_DAY_LABELS as DAY_LABELS,
+	HOT_LEAD_STATUSES,
+	WARM_LEAD_STATUSES,
+	COLD_LEAD_STATUSES,
 } from "../constants/index.js";
-
-const getAssignedCampaignsCount = callerId =>
-	Campaign.countDocuments({
-		assignedToCaller: { $in: [callerId] },
-		campaignStatus: "Active",
-	});
-
-const getTotalLeadsCount = callerId =>
-	Lead.countDocuments({
-		assignedCaller: callerId,
-		isDeleted: { $ne: true },
-	});
-
-const getPendingFollowUpsCount = callerId =>
-	Lead.countDocuments({
-		assignedCaller: callerId,
-		isDeleted: { $ne: true },
-		leadStatus: { $in: FOLLOW_UP_STATUSES },
-	});
-
-const getLeadsByStatus = callerId =>
-	Lead.aggregate([
-		{
-			$match: {
-				assignedCaller: callerId,
-				isDeleted: { $ne: true },
-			},
-		},
-		{
-			$group: {
-				_id: "$leadStatus",
-				count: { $sum: 1 },
-			},
-		},
-		{ $sort: { _id: 1 } },
-	]);
-
-const getRecentLeads = callerId =>
-	Lead.find(
-		{
-			assignedCaller: callerId,
-			isDeleted: { $ne: true },
-			lastCallDate: { $ne: null },
-		},
-		{
-			firstName: 1,
-			middleName: 1,
-			lastName: 1,
-			leadStatus: 1,
-			lastCallDate: 1,
-			campaignId: 1,
-		}
-	)
-		.populate("campaignId", "campaignName")
-		.sort({ lastCallDate: -1 })
-		.limit(5)
-		.lean();
-
-const getDateRange = mode => {
-	const nowIST = new Date(
-		new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
-	);
-
-	const end = new Date(nowIST);
-	end.setHours(23, 59, 59, 999);
-
-	const start = new Date(nowIST);
-	if (mode === "week") {
-		start.setDate(nowIST.getDate() - 6);
-	}
-	start.setHours(0, 0, 0, 0);
-
-	return { start, end };
-};
+import User from "../models/User.js";
 
 const getGroupingMode = (from, to) => {
 	const diffDays = Math.ceil((to - from) / (1000 * 60 * 60 * 24));
@@ -187,7 +117,6 @@ const buildChartData = (
 ) =>
 	rawData.map(item => {
 		const label = buildLabel(item._id, grouping, rangeStart);
-
 		const details = item.calls
 			.map(call => {
 				const lead = leadsMap[call.leadId?.toString()];
@@ -197,7 +126,6 @@ const buildChartData = (
 							.filter(Boolean)
 							.join(" ")
 					: "Unknown";
-
 				return {
 					leadName,
 					campaign: campaign?.campaignName ?? "Unknown",
@@ -208,6 +136,7 @@ const buildChartData = (
 						: FOLLOW_UP_STATUSES.includes(call.leadStatusAfterCall)
 							? "Follow-up"
 							: "Not Connected",
+					actualStatus: call.leadStatusAfterCall,
 					time: formatCallTime(call.callDate),
 				};
 			})
@@ -216,7 +145,6 @@ const buildChartData = (
 					new Date(`1970/01/01 ${a.time}`).getTime() -
 					new Date(`1970/01/01 ${b.time}`).getTime()
 			);
-
 		return {
 			label,
 			totalCalls: item.totalCalls,
@@ -238,6 +166,69 @@ const calculateTotals = chartData =>
 		{ total: 0, connected: 0, notConnected: 0, followUps: 0 }
 	);
 
+const getCallerAssignedCampaigns = callerId =>
+	Campaign.countDocuments({
+		assignedToCaller: { $in: [callerId] },
+		campaignStatus: "Active",
+	});
+
+const getCallerTotalLeads = callerId =>
+	Lead.countDocuments({
+		assignedCaller: callerId,
+		isDeleted: { $ne: true },
+	});
+
+const getCallerPendingFollowUps = callerId =>
+	Lead.countDocuments({
+		assignedCaller: callerId,
+		isDeleted: { $ne: true },
+		leadStatus: { $in: FOLLOW_UP_STATUSES },
+	});
+
+const getCallerLeadsByStatus = callerId =>
+	Lead.aggregate([
+		{ $match: { assignedCaller: callerId, isDeleted: { $ne: true } } },
+		{ $group: { _id: "$leadStatus", count: { $sum: 1 } } },
+		{ $sort: { _id: 1 } },
+	]);
+
+const getCallerRecentLeads = callerId =>
+	Lead.find(
+		{
+			assignedCaller: callerId,
+			isDeleted: { $ne: true },
+			lastCallDate: { $ne: null },
+		},
+		{
+			firstName: 1,
+			middleName: 1,
+			lastName: 1,
+			leadStatus: 1,
+			lastCallDate: 1,
+			campaignId: 1,
+		}
+	)
+		.populate("campaignId", "campaignName")
+		.sort({ lastCallDate: -1 })
+		.limit(5)
+		.lean();
+
+const getCallerDateRange = mode => {
+	const nowIST = new Date(
+		new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+	);
+	const end = new Date(nowIST);
+	end.setHours(23, 59, 59, 999);
+	const start = new Date(nowIST);
+	if (mode === "week") {
+		const day = nowIST.getDay(); // 0=Sun, 1=Mon...6=Sat
+		const diffToMonday = day === 0 ? 6 : day - 1;
+		start.setDate(nowIST.getDate() - diffToMonday);
+	}
+	start.setHours(0, 0, 0, 0);
+	return { start, end };
+};
+
 export const getCallerDashboard = async (req, res) => {
 	try {
 		const callerId = new mongoose.Types.ObjectId(req.user._id);
@@ -249,11 +240,11 @@ export const getCallerDashboard = async (req, res) => {
 			leadsByStatusRaw,
 			recentLeads,
 		] = await Promise.all([
-			getAssignedCampaignsCount(callerId),
-			getTotalLeadsCount(callerId),
-			getPendingFollowUpsCount(callerId),
-			getLeadsByStatus(callerId),
-			getRecentLeads(callerId),
+			getCallerAssignedCampaigns(callerId),
+			getCallerTotalLeads(callerId),
+			getCallerPendingFollowUps(callerId),
+			getCallerLeadsByStatus(callerId),
+			getCallerRecentLeads(callerId),
 		]);
 
 		const leadsByStatus = Object.fromEntries(
@@ -284,7 +275,7 @@ export const getCallerCallsChart = async (req, res) => {
 		let start, end, grouping;
 
 		if (mode === "today" || mode === "week") {
-			const range = getDateRange(mode);
+			const range = getCallerDateRange(mode);
 			start = range.start;
 			end = range.end;
 			grouping = mode === "today" ? "hour" : "day";
@@ -294,36 +285,27 @@ export const getCallerCallsChart = async (req, res) => {
 					message: "from and to dates are required for custom mode.",
 				});
 			}
-
 			start = new Date(from);
 			start.setHours(0, 0, 0, 0);
 			end = new Date(to);
 			end.setHours(23, 59, 59, 999);
-
 			if (isNaN(start.getTime()) || isNaN(end.getTime())) {
 				return res
 					.status(400)
 					.json({ message: "Invalid date format." });
 			}
-
 			if (start > end) {
-				return res.status(400).json({
-					message: "from date must be before to date.",
-				});
+				return res
+					.status(400)
+					.json({ message: "from date must be before to date." });
 			}
-
 			grouping = getGroupingMode(start, end);
 		} else {
 			return res.status(400).json({ message: "Invalid mode." });
 		}
 
 		const rawData = await CallLogs.aggregate([
-			{
-				$match: {
-					callerId,
-					callDate: { $gte: start, $lte: end },
-				},
-			},
+			{ $match: { callerId, callDate: { $gte: start, $lte: end } } },
 			buildGroupStage(grouping),
 			{ $sort: { _id: 1 } },
 		]);
@@ -347,7 +329,6 @@ export const getCallerCallsChart = async (req, res) => {
 		const allLeadIds = rawData
 			.flatMap(d => d.calls.map(c => c.leadId))
 			.filter(Boolean);
-
 		const allCampaignIds = rawData
 			.flatMap(d => d.calls.map(c => c.campaignId))
 			.filter(Boolean);
@@ -364,7 +345,6 @@ export const getCallerCallsChart = async (req, res) => {
 			leadsMap,
 			campaignsMap
 		);
-
 		const totals = calculateTotals(chartData);
 
 		return res.status(200).json({
@@ -374,5 +354,675 @@ export const getCallerCallsChart = async (req, res) => {
 	} catch (err) {
 		console.error("getCallerCallsChart error:", err);
 		res.status(500).json({ message: "Failed to fetch calls chart data." });
+	}
+};
+
+const getAdminDateRange = mode => {
+	const nowIST = new Date(
+		new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+	);
+	const end = new Date(nowIST);
+	end.setHours(23, 59, 59, 999);
+	const start = new Date(nowIST);
+	if (mode === "week") {
+		const day = nowIST.getDay();
+		const diffToMonday = day === 0 ? 6 : day - 1;
+		start.setDate(nowIST.getDate() - diffToMonday);
+	} else if (mode === "month") {
+		start.setDate(1);
+	}
+	start.setHours(0, 0, 0, 0);
+	return { start, end };
+};
+
+const getAdminGroupingMode = (from, to) => {
+	const diffDays = Math.ceil((to - from) / (1000 * 60 * 60 * 24));
+	if (diffDays <= 1) return "hour";
+	if (diffDays <= 31) return "day";
+	return "week";
+};
+
+const getAdminTotalLeads = dateFilter =>
+	Lead.countDocuments({ isDeleted: { $ne: true }, ...dateFilter });
+
+const getAdminAdmitted = dateFilter =>
+	Lead.countDocuments({
+		isDeleted: { $ne: true },
+		leadStatus: 55,
+		...dateFilter,
+	});
+
+const getAdminActiveCampaigns = dateFilter =>
+	Campaign.countDocuments({ campaignStatus: "Active", ...dateFilter });
+
+const getAdminCallerCount = () => User.countDocuments({ role: 2, status: 1 });
+
+const getAdminTemperature = dateFilter =>
+	Lead.aggregate([
+		{ $match: { isDeleted: { $ne: true }, ...dateFilter } },
+		{
+			$group: {
+				_id: null,
+				hot: {
+					$sum: {
+						$cond: [
+							{ $in: ["$leadStatus", HOT_LEAD_STATUSES] },
+							1,
+							0,
+						],
+					},
+				},
+				warm: {
+					$sum: {
+						$cond: [
+							{ $in: ["$leadStatus", WARM_LEAD_STATUSES] },
+							1,
+							0,
+						],
+					},
+				},
+				cold: {
+					$sum: {
+						$cond: [
+							{ $in: ["$leadStatus", COLD_LEAD_STATUSES] },
+							1,
+							0,
+						],
+					},
+				},
+			},
+		},
+	]);
+
+const getAdminStagePipeline = (dateFilter, campaignFilter) =>
+	Lead.aggregate([
+		{
+			$match: {
+				isDeleted: { $ne: true },
+				...dateFilter,
+				...(campaignFilter ? { campaignId: campaignFilter } : {}),
+			},
+		},
+		{ $group: { _id: "$stage", count: { $sum: 1 } } },
+		{ $sort: { _id: 1 } },
+	]);
+
+const getAdminLeadsByStatus = dateFilter =>
+	Lead.aggregate([
+		{ $match: { isDeleted: { $ne: true }, ...dateFilter } },
+		{ $group: { _id: "$leadStatus", count: { $sum: 1 } } },
+		{ $sort: { _id: 1 } },
+	]);
+
+const getAdminRecentLeads = () =>
+	Lead.find(
+		{ isDeleted: { $ne: true } },
+		{
+			firstName: 1,
+			middleName: 1,
+			lastName: 1,
+			schoolName: 1,
+			class: 1,
+			sourceOfLead: 1,
+			leadStatus: 1,
+			createdAt: 1,
+		}
+	)
+		.sort({ createdAt: -1 })
+		.limit(5)
+		.lean();
+
+const getAdminTopCallers = callDateFilter =>
+	CallLogs.aggregate([
+		{ $match: callDateFilter },
+		{
+			$group: {
+				_id: "$callerId",
+				totalCalls: { $sum: 1 },
+				converted: {
+					$sum: {
+						$cond: [{ $eq: ["$leadStatusAfterCall", 55] }, 1, 0],
+					},
+				},
+			},
+		},
+		{ $match: { totalCalls: { $gt: 0 } } },
+		{
+			$addFields: {
+				conversionRate: {
+					$round: [
+						{
+							$multiply: [
+								{ $divide: ["$converted", "$totalCalls"] },
+								100,
+							],
+						},
+						1,
+					],
+				},
+			},
+		},
+		{ $sort: { conversionRate: -1, totalCalls: -1 } },
+		{ $limit: 5 },
+		{
+			$lookup: {
+				from: "users",
+				localField: "_id",
+				foreignField: "_id",
+				as: "callerInfo",
+			},
+		},
+		{ $unwind: "$callerInfo" },
+		{
+			$project: {
+				_id: 1,
+				totalCalls: 1,
+				converted: 1,
+				conversionRate: 1,
+				name: {
+					$trim: {
+						input: {
+							$concat: [
+								"$callerInfo.firstName",
+								" ",
+								{ $ifNull: ["$callerInfo.lastName", ""] },
+							],
+						},
+					},
+				},
+			},
+		},
+	]);
+
+const getAdminLeadSources = dateFilter =>
+	Lead.aggregate([
+		{ $match: { isDeleted: { $ne: true }, ...dateFilter } },
+		{ $group: { _id: "$sourceOfLead", count: { $sum: 1 } } },
+		{ $sort: { count: -1 } },
+		{ $limit: 8 },
+	]);
+
+const getAdminCampaignsList = dateFilter =>
+	Campaign.find({ ...dateFilter }, { campaignName: 1 })
+		.sort({ createdAt: -1 })
+		.lean();
+
+export const getAdminDashboard = async (req, res) => {
+	try {
+		const { campaignId, mode = "today", from, to } = req.query;
+
+		let start, end;
+
+		if (mode === "custom") {
+			if (!from || !to) {
+				return res.status(400).json({
+					message: "from and to dates are required for custom mode.",
+				});
+			}
+			start = new Date(from);
+			start.setHours(0, 0, 0, 0);
+			end = new Date(to);
+			end.setHours(23, 59, 59, 999);
+			if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+				return res
+					.status(400)
+					.json({ message: "Invalid date format." });
+			}
+			if (start > end) {
+				return res
+					.status(400)
+					.json({ message: "from date must be before to date." });
+			}
+		} else if (["today", "week", "month"].includes(mode)) {
+			const range = getAdminDateRange(mode);
+			start = range.start;
+			end = range.end;
+		} else {
+			return res.status(400).json({ message: "Invalid mode." });
+		}
+
+		const dateFilter = { createdAt: { $gte: start, $lte: end } };
+		const callDateFilter = { callDate: { $gte: start, $lte: end } };
+		const campaignFilter =
+			campaignId && mongoose.Types.ObjectId.isValid(campaignId)
+				? new mongoose.Types.ObjectId(campaignId)
+				: null;
+
+		const [
+			totalLeads,
+			admitted,
+			activeCampaigns,
+			callerCount,
+			temperatureCounts,
+			stagePipeline,
+			leadsByStatus,
+			recentLeads,
+			topCallersRaw,
+			leadSources,
+			campaignsList,
+		] = await Promise.all([
+			getAdminTotalLeads(dateFilter),
+			getAdminAdmitted(dateFilter),
+			getAdminActiveCampaigns(dateFilter),
+			getAdminCallerCount(),
+			getAdminTemperature(dateFilter),
+			getAdminStagePipeline(dateFilter, campaignFilter),
+			getAdminLeadsByStatus(dateFilter),
+			getAdminRecentLeads(),
+			getAdminTopCallers(callDateFilter),
+			getAdminLeadSources(dateFilter),
+			getAdminCampaignsList(dateFilter),
+		]);
+
+		const conversionRate =
+			totalLeads > 0
+				? Math.round((admitted / totalLeads) * 1000) / 10
+				: 0;
+
+		const temp = temperatureCounts[0] ?? { hot: 0, warm: 0, cold: 0 };
+
+		const stageMap = Object.fromEntries(
+			stagePipeline.map(s => [s._id, s.count])
+		);
+		const stagePipelineResult = [
+			{ stage: 1, leads: stageMap[1] ?? 0 },
+			{ stage: 2, leads: stageMap[2] ?? 0 },
+			{ stage: 3, leads: stageMap[3] ?? 0 },
+		];
+
+		const leadsByStatusResult = Object.fromEntries(
+			leadsByStatus.map(s => [s._id, s.count])
+		);
+
+		const leadSourcesResult = leadSources
+			.filter(s => s._id && s._id.trim() !== "")
+			.map(s => ({
+				source: s._id,
+				count: s.count,
+			}));
+
+		const topCallersResult = topCallersRaw.map((c, i) => ({
+			rank: i + 1,
+			callerId: c._id,
+			name: c.name,
+			totalCalls: c.totalCalls,
+			converted: c.converted,
+			conversionRate: c.conversionRate,
+		}));
+
+		return res.status(200).json({
+			success: true,
+			data: {
+				mode,
+				totalLeads,
+				admitted,
+				conversionRate,
+				activeCampaigns,
+				callerCount,
+				hot: temp.hot,
+				warm: temp.warm,
+				cold: temp.cold,
+				stagePipeline: stagePipelineResult,
+				leadsByStatus: leadsByStatusResult,
+				recentLeads,
+				topCallers: topCallersResult,
+				leadSources: leadSourcesResult,
+				campaigns: campaignsList,
+			},
+		});
+	} catch (err) {
+		console.error("getAdminDashboard error:", err);
+		res.status(500).json({
+			message: "Failed to fetch admin dashboard data.",
+		});
+	}
+};
+
+export const getAdminActivityChart = async (req, res) => {
+	try {
+		const { mode = "today", from, to } = req.query;
+
+		let start, end, grouping;
+
+		if (mode === "today" || mode === "week" || mode === "month") {
+			const range = getAdminDateRange(mode);
+			start = range.start;
+			end = range.end;
+			if (mode === "today") grouping = "hour";
+			else if (mode === "week") grouping = "day";
+			else grouping = "month_week";
+		} else if (mode === "custom") {
+			if (!from || !to) {
+				return res.status(400).json({
+					message: "from and to dates are required for custom mode.",
+				});
+			}
+			start = new Date(from);
+			start.setHours(0, 0, 0, 0);
+			end = new Date(to);
+			end.setHours(23, 59, 59, 999);
+			if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+				return res
+					.status(400)
+					.json({ message: "Invalid date format." });
+			}
+			if (start > end) {
+				return res
+					.status(400)
+					.json({ message: "from date must be before to date." });
+			}
+			grouping = getAdminGroupingMode(start, end);
+		} else {
+			return res.status(400).json({ message: "Invalid mode." });
+		}
+
+		const groupId =
+			grouping === "hour"
+				? { $hour: { date: "$callDate", timezone: "Asia/Kolkata" } }
+				: grouping === "day"
+					? {
+							$dayOfWeek: {
+								date: "$callDate",
+								timezone: "Asia/Kolkata",
+							},
+						}
+					: grouping === "month_week"
+						? {
+								$ceil: {
+									$divide: [
+										{
+											$dayOfMonth: {
+												date: "$callDate",
+												timezone: "Asia/Kolkata",
+											},
+										},
+										7,
+									],
+								},
+							}
+						: {
+								$week: {
+									date: "$callDate",
+									timezone: "Asia/Kolkata",
+								},
+							};
+
+		const growthGroupId =
+			grouping === "hour"
+				? { $hour: { date: "$createdAt", timezone: "Asia/Kolkata" } }
+				: grouping === "day"
+					? {
+							$dayOfWeek: {
+								date: "$createdAt",
+								timezone: "Asia/Kolkata",
+							},
+						}
+					: grouping === "month_week"
+						? {
+								$ceil: {
+									$divide: [
+										{
+											$dayOfMonth: {
+												date: "$createdAt",
+												timezone: "Asia/Kolkata",
+											},
+										},
+										7,
+									],
+								},
+							}
+						: {
+								$week: {
+									date: "$createdAt",
+									timezone: "Asia/Kolkata",
+								},
+							};
+
+		const activityRaw = await CallLogs.aggregate([
+			{ $match: { callDate: { $gte: start, $lte: end } } },
+			{
+				$group: {
+					_id: groupId,
+					connected: {
+						$sum: {
+							$cond: [
+								{
+									$in: [
+										"$leadStatusAfterCall",
+										CONNECTED_STATUSES,
+									],
+								},
+								1,
+								0,
+							],
+						},
+					},
+					notConnected: {
+						$sum: {
+							$cond: [
+								{
+									$in: [
+										"$leadStatusAfterCall",
+										NOT_CONNECTED_STATUSES,
+									],
+								},
+								1,
+								0,
+							],
+						},
+					},
+					followUps: {
+						$sum: {
+							$cond: [
+								{
+									$in: [
+										"$leadStatusAfterCall",
+										FOLLOW_UP_STATUSES,
+									],
+								},
+								1,
+								0,
+							],
+						},
+					},
+					calls: {
+						$push: {
+							leadId: "$leadId",
+							campaignId: "$campaignId",
+							leadStatusAfterCall: "$leadStatusAfterCall",
+							callDate: "$callDate",
+						},
+					},
+				},
+			},
+			{ $sort: { _id: 1 } },
+		]);
+
+		let growthRaw;
+
+		if (mode === "month") {
+			const sixMonthsAgo = new Date(
+				new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" })
+			);
+			sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+			sixMonthsAgo.setDate(1);
+			sixMonthsAgo.setHours(0, 0, 0, 0);
+
+			growthRaw = await Lead.aggregate([
+				{
+					$match: {
+						isDeleted: { $ne: true },
+						createdAt: { $gte: sixMonthsAgo },
+					},
+				},
+				{
+					$group: {
+						_id: {
+							year: {
+								$year: {
+									date: "$createdAt",
+									timezone: "Asia/Kolkata",
+								},
+							},
+							month: {
+								$month: {
+									date: "$createdAt",
+									timezone: "Asia/Kolkata",
+								},
+							},
+						},
+						count: { $sum: 1 },
+					},
+				},
+				{ $sort: { "_id.year": 1, "_id.month": 1 } },
+			]);
+		} else {
+			growthRaw = await Lead.aggregate([
+				{
+					$match: {
+						isDeleted: { $ne: true },
+						createdAt: { $gte: start, $lte: end },
+					},
+				},
+				{ $group: { _id: growthGroupId, count: { $sum: 1 } } },
+				{ $sort: { _id: 1 } },
+			]);
+		}
+
+		const MONTH_NAMES = [
+			"Jan",
+			"Feb",
+			"Mar",
+			"Apr",
+			"May",
+			"Jun",
+			"Jul",
+			"Aug",
+			"Sep",
+			"Oct",
+			"Nov",
+			"Dec",
+		];
+
+		const buildActivityLabel = id => {
+			if (grouping === "hour") return HOUR_LABELS[id] ?? `${id}:00`;
+			if (grouping === "day") return DAY_LABELS[id] ?? `Day ${id}`;
+			if (grouping === "month_week") return `W${id}`;
+			const weekNum =
+				id -
+				Math.floor(start.getTime() / (1000 * 60 * 60 * 24 * 7)) +
+				1;
+			return `Week ${weekNum > 0 ? weekNum : 1}`;
+		};
+
+		if (activityRaw.length === 0) {
+			let growthData = [];
+			if (mode === "month") {
+				let cumulative = 0;
+				growthData = growthRaw.map(item => {
+					cumulative += item.count;
+					return {
+						label: MONTH_NAMES[(item._id.month - 1) % 12],
+						value: cumulative,
+					};
+				});
+			} else {
+				let cumulative = 0;
+				growthData = growthRaw.map(item => {
+					cumulative += item.count;
+					return {
+						label: buildActivityLabel(item._id),
+						value: cumulative,
+					};
+				});
+			}
+			return res.status(200).json({
+				success: true,
+				data: { grouping, activityData: [], growthData },
+			});
+		}
+
+		const allLeadIds = activityRaw
+			.flatMap(d => d.calls.map(c => c.leadId))
+			.filter(Boolean);
+		const allCampaignIds = activityRaw
+			.flatMap(d => d.calls.map(c => c.campaignId))
+			.filter(Boolean);
+
+		const [leadsMap, campaignsMap] = await Promise.all([
+			getLeadsMap(allLeadIds),
+			getCampaignsMap(allCampaignIds),
+		]);
+
+		const activityData = activityRaw.map(item => {
+			const details = item.calls
+				.map(call => {
+					const lead = leadsMap[call.leadId?.toString()];
+					const campaign = campaignsMap[call.campaignId?.toString()];
+					const leadName = lead
+						? [lead.firstName, lead.middleName, lead.lastName]
+								.filter(Boolean)
+								.join(" ")
+						: "Unknown";
+					return {
+						leadName,
+						campaign: campaign?.campaignName ?? "Unknown",
+						status: CONNECTED_STATUSES.includes(
+							call.leadStatusAfterCall
+						)
+							? "Connected"
+							: FOLLOW_UP_STATUSES.includes(
+										call.leadStatusAfterCall
+								  )
+								? "Follow-up"
+								: "Not Connected",
+						actualStatus: call.leadStatusAfterCall,
+						time: formatCallTime(call.callDate),
+					};
+				})
+				.sort(
+					(a, b) =>
+						new Date(`1970/01/01 ${a.time}`).getTime() -
+						new Date(`1970/01/01 ${b.time}`).getTime()
+				);
+			return {
+				label: buildActivityLabel(item._id),
+				connected: item.connected,
+				notConnected: item.notConnected,
+				followUps: item.followUps,
+				details,
+			};
+		});
+
+		let growthData;
+		if (mode === "month") {
+			let cumulative = 0;
+			growthData = growthRaw.map(item => {
+				cumulative += item.count;
+				return {
+					label: MONTH_NAMES[(item._id.month - 1) % 12],
+					value: cumulative,
+				};
+			});
+		} else {
+			let cumulative = 0;
+			growthData = growthRaw.map(item => {
+				cumulative += item.count;
+				return {
+					label: buildActivityLabel(item._id),
+					value: cumulative,
+				};
+			});
+		}
+
+		return res.status(200).json({
+			success: true,
+			data: { grouping, activityData, growthData },
+		});
+	} catch (err) {
+		console.error("getAdminActivityChart error:", err);
+		res.status(500).json({
+			message: "Failed to fetch activity chart data.",
+		});
 	}
 };
