@@ -130,12 +130,7 @@ function CampaignDetailsPage() {
 				setHasPendingUpload(true);
 				return;
 			}
-			try {
-				const res = await apiClient.get(`/api/lead/failed/${id}`);
-				setHasPendingUpload(res.data.data.length > 0);
-			} catch {
-				setHasPendingUpload(false);
-			}
+			setHasPendingUpload(false);
 		};
 		checkPending();
 	}, [id]);
@@ -181,8 +176,7 @@ function CampaignDetailsPage() {
 				setHasPendingUpload(true);
 				return;
 			}
-			const failedRes = await apiClient.get(`/api/lead/failed/${id}`);
-			setHasPendingUpload(failedRes.data.data.length > 0);
+			setHasPendingUpload(false);
 		} catch {
 			setHasPendingUpload(false);
 		}
@@ -309,12 +303,8 @@ function CampaignDetailsPage() {
 						variant="body2"
 						color="text.secondary"
 						sx={{
-							overflow: "hidden",
-							display: "-webkit-box",
-							WebkitLineClamp: 2,
-							WebkitBoxOrient: "vertical",
-							textOverflow: "ellipsis",
-							lineHeight: 1.6,
+							whiteSpace: "pre-wrap",
+							wordBreak: "break-word",
 						}}
 					>
 						{campaign.campaignDescription ||
@@ -399,13 +389,11 @@ function CampaignDetailsPage() {
 			)}
 
 			<Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-				{/* ── Total Leads Card ── */}
 				<Card
 					variant="outlined"
 					sx={{ flex: 1, borderColor: "divider" }}
 				>
 					<CardContent sx={{ p: 2.5, "&:last-child": { pb: 2.5 } }}>
-						{/* Top row: icon + count */}
 						<Stack
 							direction="row"
 							alignItems="center"

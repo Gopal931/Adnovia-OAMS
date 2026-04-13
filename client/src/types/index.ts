@@ -11,6 +11,14 @@ export interface Session {
 	isSetPassword?: boolean;
 }
 
+export type UserForm = {
+	firstName: string;
+	lastName: string;
+	email: string;
+	countryCode: string;
+	mobile: string;
+	role: number;
+};
 export interface AuthContextType {
 	user: Session | null;
 	loading: boolean;
@@ -56,6 +64,15 @@ export interface Campaign {
 	createdAt: string;
 	updatedAt?: string;
 }
+
+export type CampaignForm = {
+	campaignName: string;
+	campaignDescription: string;
+	campaignType: string;
+	campaignStatus: string;
+	assignedToCaller: string[];
+	dateOfCertification: string;
+};
 
 export interface Lead {
 	_id: string;

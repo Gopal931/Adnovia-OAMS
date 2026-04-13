@@ -17,7 +17,7 @@ import { useNotification } from "../../contexts/NotificationContext";
 import apiClient from "../../config/axios";
 import { roleValues } from "../../constants";
 import { isAxiosError } from "axios";
-import type { User } from "../../types";
+import type { User, UserForm } from "../../types";
 
 type Props = {
 	open: boolean;
@@ -26,14 +26,12 @@ type Props = {
 	userToEdit?: User | null;
 };
 
-type UserForm = {
-	firstName: string;
-	lastName: string;
-	email: string;
+interface CountryData {
+	name: string;
+	dialCode: string;
 	countryCode: string;
-	mobile: string;
-	role: number;
-};
+	format: string;
+}
 
 const defaultForm: UserForm = {
 	firstName: "",
@@ -55,6 +53,7 @@ const CreateUserModal = ({
 
 	const [phone, setPhone] = useState("");
 	const [errors, setErrors] = useState<Record<string, string>>({});
+	const [isSubmitting, setIsSubmitting] = useState(false);
 	const isEditMode = Boolean(userToEdit?._id);
 
 	useEffect(() => {
@@ -93,7 +92,7 @@ const CreateUserModal = ({
 		}));
 	};
 
-	const handlePhoneChange = (value: string, data: any) => {
+	const handlePhoneChange = (value: string, data: CountryData) => {
 		const dialCode = data.dialCode;
 
 		const mobileNumber = value.substring(dialCode.length);
@@ -136,7 +135,7 @@ const CreateUserModal = ({
 
 	const handleSubmit = async () => {
 		if (!validate()) return;
-
+		setIsSubmitting(true);
 		try {
 			if (isEditMode && userToEdit?._id) {
 				await apiClient.put(
@@ -171,6 +170,8 @@ const CreateUserModal = ({
 					"error"
 				);
 			}
+		} finally {
+			setIsSubmitting(false);
 		}
 	};
 
@@ -256,8 +257,16 @@ const CreateUserModal = ({
 			<DialogActions>
 				<Button onClick={onClose}>Cancel</Button>
 
-				<Button variant="contained" onClick={handleSubmit}>
-					{isEditMode ? "Update" : "Create"}
+				<Button
+					variant="contained"
+					onClick={handleSubmit}
+					disabled={isSubmitting}
+				>
+					{isSubmitting
+						? "Creating..."
+						: isEditMode
+							? "Update"
+							: "Create"}
 				</Button>
 			</DialogActions>
 		</Dialog>

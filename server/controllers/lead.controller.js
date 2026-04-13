@@ -36,7 +36,6 @@ const validateLeads = leads => {
 export const createUploadSession = async (req, res) => {
 	try {
 		const uploadSessionId = new mongoose.Types.ObjectId();
-		console.log(uploadSessionId);
 		return res.status(200).json({ uploadSessionId });
 	} catch (err) {
 		console.error("createUploadSession error:", err);
@@ -150,6 +149,7 @@ export const uploadLeadBatch = async (req, res) => {
 				campaignId: new mongoose.Types.ObjectId(campaignId),
 				operationId: operation._id,
 				uploadedBy: req.user._id,
+				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
 				data,
 				failedReason,
 			})),
@@ -157,6 +157,7 @@ export const uploadLeadBatch = async (req, res) => {
 				campaignId: new mongoose.Types.ObjectId(campaignId),
 				operationId: operation._id,
 				uploadedBy: req.user._id,
+				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
 				data: zodValid[e.index],
 				failedReason: e.errmsg || e.message || "Database write error",
 			})),
@@ -277,6 +278,7 @@ export const getSessionStats = async (req, res) => {
 export const getFailedLeads = async (req, res) => {
 	try {
 		const { id: campaignId } = req.params;
+		const { uploadSessionId } = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({
@@ -284,7 +286,18 @@ export const getFailedLeads = async (req, res) => {
 			});
 		}
 
-		const failedLeads = await FailedLead.find({ campaignId }).sort({
+		const query = { campaignId };
+
+		if (
+			uploadSessionId &&
+			mongoose.Types.ObjectId.isValid(uploadSessionId)
+		) {
+			query.uploadSessionId = new mongoose.Types.ObjectId(
+				uploadSessionId
+			);
+		}
+
+		const failedLeads = await FailedLead.find(query).sort({
 			createdAt: -1,
 		});
 

@@ -20,22 +20,18 @@ import {
 } from "../../constants";
 import { useNotification } from "../../contexts/NotificationContext";
 
-import type { Campaign, CampaignAssignedCaller, User } from "../../types";
+import type {
+	Campaign,
+	CampaignAssignedCaller,
+	User,
+	CampaignForm,
+} from "../../types";
 
 type Props = {
 	open: boolean;
 	onClose: () => void;
 	onSuccess?: () => void | Promise<void>;
 	campaignToEdit?: Campaign | null;
-};
-
-type CampaignForm = {
-	campaignName: string;
-	campaignDescription: string;
-	campaignType: string;
-	campaignStatus: string;
-	assignedToCaller: string[];
-	dateOfCertification: string;
 };
 
 const defaultForm: CampaignForm = {

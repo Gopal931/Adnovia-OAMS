@@ -53,11 +53,12 @@ export const createUser = async (req, res) => {
 			countryCode,
 			password: hashedPassword,
 			role,
+			createdBy: req.user._id,
 		});
 		await user.save();
 
 		console.log(`queueing email to ${email}`);
-		await sendEmail({
+		sendEmail({
 			to: email,
 			subject: `Welcome to Codequotient OAMS App!`,
 			html: await newUserWelcomeTemplate(

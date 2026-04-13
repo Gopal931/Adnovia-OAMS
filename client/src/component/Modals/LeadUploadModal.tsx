@@ -24,7 +24,6 @@ import {
 	saveLeads,
 	getLeadsByCampaign,
 	clearInvalidLeads,
-	clearCampaignLeads,
 	markLeadsAsUploaded,
 	getPendingBatches,
 } from "../../utils/db";
@@ -114,16 +113,6 @@ export default function LeadUploadModal({
 					records.find(r => r.uploadSessionId)?.uploadSessionId ?? "";
 				setUploadSessionId(sessionFromDB);
 
-				let backendFailed: Record<string, unknown>[] = [];
-				try {
-					const res = await apiClient.get(
-						`/api/lead/failed/${campaignId}`
-					);
-					backendFailed = res.data.data ?? [];
-				} catch {
-					backendFailed = [];
-				}
-
 				if (records.length > 0) {
 					const valid = records
 						.filter(r => r.type === "valid")
@@ -159,27 +148,18 @@ export default function LeadUploadModal({
 							...prev,
 							uploaded: backendUploaded,
 						}));
-						if (backendFailed.length > 0) {
-							setFailedLeads(backendFailed);
-						}
+
 						setActiveStep(2);
 					} else if (hasUploaded && !hasPending) {
 						setUploadProgress(prev => ({
 							...prev,
 							uploaded: valid.length,
 						}));
-						if (backendFailed.length > 0) {
-							setFailedLeads(backendFailed);
-						}
 						setIsUploadComplete(true);
 						setActiveStep(2);
 					} else {
 						setActiveStep(1);
 					}
-				} else if (backendFailed.length > 0) {
-					setFailedLeads(backendFailed);
-					setIsUploadComplete(true);
-					setActiveStep(2);
 				}
 			} finally {
 				setIsRestoring(false);
@@ -201,8 +181,7 @@ export default function LeadUploadModal({
 		onClose();
 	};
 
-	const handleClearAll = async () => {
-		await clearCampaignLeads(userId, campaignId);
+	const handleClearAll = () => {
 		setValidLeads([]);
 		setInvalidLeads([]);
 		setFixedFile(null);
@@ -211,6 +190,19 @@ export default function LeadUploadModal({
 		setIsUploadComplete(false);
 		if (fileInputRef.current) fileInputRef.current.value = "";
 		if (fixedFileInputRef.current) fixedFileInputRef.current.value = "";
+
+		setClearingFlag(userId, campaignId);
+		const worker = new Worker(
+			new URL("../../workers/clearWorker.ts", import.meta.url),
+			{ type: "module" }
+		);
+		worker.postMessage({ userId, campaignId });
+		worker.onmessage = e => {
+			if (e.data.type === "DONE") {
+				removeClearingFlag(userId, campaignId);
+			}
+			worker.terminate();
+		};
 	};
 
 	const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -495,7 +487,8 @@ export default function LeadUploadModal({
 			if (pendingBatches.size === 0) {
 				try {
 					const res = await apiClient.get(
-						`/api/lead/failed/${campaignId}`
+						`/api/lead/failed/${campaignId}`,
+						{ params: { uploadSessionId } }
 					);
 					setFailedLeads(res.data.data);
 				} catch {
@@ -557,7 +550,8 @@ export default function LeadUploadModal({
 				}));
 				try {
 					const failedRes = await apiClient.get(
-						`/api/lead/failed/${campaignId}`
+						`/api/lead/failed/${campaignId}`,
+						{ params: { uploadSessionId } }
 					);
 					setFailedLeads(failedRes.data.data);
 				} catch {
