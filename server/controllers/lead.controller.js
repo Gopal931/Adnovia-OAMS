@@ -33,6 +33,14 @@ const validateLeads = leads => {
 	return { valid, failed };
 };
 
+const getSessionUploadedCount = async (campaignId, uploadSessionId) => {
+	const ops = await Operation.find(
+		{ campaignId, uploadSessionId, status: "completed" },
+		{ leadIds: 1 }
+	);
+	return ops.reduce((sum, op) => sum + (op.leadIds?.length ?? 0), 0);
+};
+
 export const createUploadSession = async (req, res) => {
 	try {
 		const uploadSessionId = new mongoose.Types.ObjectId();
@@ -94,18 +102,36 @@ export const uploadLeadBatch = async (req, res) => {
 			campaignId,
 			batchNumber,
 			uploadSessionId,
-			status: "completed",
+			status: { $in: ["completed", "failed"] },
 		});
 
 		if (existingOperation) {
-			console.log(`Batch ${batchNumber} already completed, skipping`);
+			console.log(`Batch ${batchNumber} already processed, skipping`);
+			const sessionUploaded = await getSessionUploadedCount(
+				campaignId,
+				uploadSessionId
+			);
+			const existingFailedLeads = await FailedLead.find(
+				{
+					operationId: existingOperation._id,
+				},
+				{
+					data: 1,
+					failedReason: 1,
+				}
+			);
 			return res.status(200).json({
 				success: true,
 				saved: existingOperation.leadIds?.length ?? 0,
-				failed: 0,
+				failed: existingFailedLeads.length,
 				batchNumber,
 				totalBatches,
 				skipped: true,
+				sessionUploaded,
+				failedLeads: existingFailedLeads.map(f => ({
+					data: f.data,
+					failedReason: f.failedReason,
+				})),
 			});
 		}
 
@@ -176,13 +202,21 @@ export const uploadLeadBatch = async (req, res) => {
 				status: "failed",
 				failedReason: "All leads failed — zod or db validation",
 			});
-
+			const sessionUploaded = await getSessionUploadedCount(
+				campaignId,
+				uploadSessionId
+			);
 			return res.status(200).json({
 				success: true,
 				saved: 0,
 				failed: failedDocs.length,
 				batchNumber,
 				totalBatches,
+				sessionUploaded,
+				failedLeads: failedDocs.map(f => ({
+					data: f.data,
+					failedReason: f.failedReason,
+				})),
 			});
 		}
 
@@ -224,13 +258,21 @@ export const uploadLeadBatch = async (req, res) => {
 				},
 			});
 		}
-
+		const sessionUploaded = await getSessionUploadedCount(
+			campaignId,
+			uploadSessionId
+		);
 		return res.status(200).json({
 			success: true,
 			saved: insertedLeads.length,
 			failed: failedDocs.length,
 			batchNumber,
 			totalBatches,
+			sessionUploaded,
+			failedLeads: failedDocs.map(f => ({
+				data: f.data,
+				failedReason: f.failedReason,
+			})),
 		});
 	} catch (err) {
 		console.error("uploadLeadBatch error:", err);
@@ -292,9 +334,33 @@ export const getFailedLeads = async (req, res) => {
 			uploadSessionId &&
 			mongoose.Types.ObjectId.isValid(uploadSessionId)
 		) {
-			query.uploadSessionId = new mongoose.Types.ObjectId(
+			const sessionObjectId = new mongoose.Types.ObjectId(
 				uploadSessionId
 			);
+			query.uploadSessionId = sessionObjectId;
+
+			const operations = await Operation.find(
+				{
+					campaignId,
+					uploadSessionId: sessionObjectId,
+					status: { $in: ["completed", "failed"] },
+				},
+				{ batchNumber: 1 }
+			).sort({ createdAt: -1 });
+
+			const latestOperationByBatch = new Map();
+			for (const operation of operations) {
+				if (!latestOperationByBatch.has(operation.batchNumber)) {
+					latestOperationByBatch.set(
+						operation.batchNumber,
+						operation._id
+					);
+				}
+			}
+
+			query.operationId = {
+				$in: Array.from(latestOperationByBatch.values()),
+			};
 		}
 
 		const failedLeads = await FailedLead.find(query).sort({

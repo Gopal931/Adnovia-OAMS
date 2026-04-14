@@ -47,6 +47,14 @@ interface Props {
 	onSuccess: () => void;
 }
 
+const getErrorMessage = (err: unknown, fallback: string) => {
+	if (isAxiosError(err)) {
+		return err.response?.data?.message || err.message || fallback;
+	}
+
+	return err instanceof Error ? err.message : fallback;
+};
+
 export default function LeadUploadModal({
 	open,
 	onClose,
@@ -137,26 +145,75 @@ export default function LeadUploadModal({
 								`/api/lead/session-stats/${campaignId}?uploadSessionId=${sessionFromDB}`
 							);
 							backendUploaded = statsRes.data.uploaded ?? 0;
-						} catch {
-							backendUploaded = records.filter(
-								r =>
-									r.type === "valid" &&
-									r.status === "uploaded"
-							).length;
+						} catch (err) {
+							showNotification(
+								getErrorMessage(
+									err,
+									"Failed to restore upload progress"
+								),
+								"error"
+							);
 						}
 						setUploadProgress(prev => ({
 							...prev,
 							uploaded: backendUploaded,
 						}));
+						try {
+							const failedRes = await apiClient.get(
+								`/api/lead/failed/${campaignId}`,
+								{ params: { uploadSessionId: sessionFromDB } }
+							);
+							setFailedLeads(failedRes.data.data);
+						} catch (err) {
+							showNotification(
+								getErrorMessage(
+									err,
+									"Failed to restore failed leads"
+								),
+								"error"
+							);
+						}
 
 						setActiveStep(2);
 					} else if (hasUploaded && !hasPending) {
+						let backendUploaded = valid.length;
+						try {
+							const statsRes = await apiClient.get(
+								`/api/lead/session-stats/${campaignId}?uploadSessionId=${sessionFromDB}`
+							);
+							backendUploaded = statsRes.data.uploaded ?? 0;
+						} catch (err) {
+							showNotification(
+								getErrorMessage(
+									err,
+									"Failed to restore completed upload progress"
+								),
+								"error"
+							);
+						}
 						setUploadProgress(prev => ({
 							...prev,
-							uploaded: valid.length,
+							uploaded: backendUploaded,
 						}));
 						setIsUploadComplete(true);
 						setActiveStep(2);
+						try {
+							const failedRes = await apiClient.get(
+								`/api/lead/failed/${campaignId}`,
+								{
+									params: { uploadSessionId: sessionFromDB },
+								}
+							);
+							setFailedLeads(failedRes.data.data);
+						} catch (err) {
+							showNotification(
+								getErrorMessage(
+									err,
+									"Failed to restore completed failed leads"
+								),
+								"error"
+							);
+						}
 					} else {
 						setActiveStep(1);
 					}
@@ -486,13 +543,31 @@ export default function LeadUploadModal({
 			const pendingBatches = await getPendingBatches(userId, campaignId);
 			if (pendingBatches.size === 0) {
 				try {
+					const statsRes = await apiClient.get(
+						`/api/lead/session-stats/${campaignId}?uploadSessionId=${uploadSessionId}`
+					);
+					setUploadProgress(prev => ({
+						...prev,
+						uploaded: statsRes.data.uploaded ?? 0,
+					}));
+				} catch (err) {
+					showNotification(
+						getErrorMessage(err, "Failed to fetch upload lead"),
+						"error"
+					);
+				}
+				try {
 					const res = await apiClient.get(
 						`/api/lead/failed/${campaignId}`,
 						{ params: { uploadSessionId } }
 					);
 					setFailedLeads(res.data.data);
-				} catch {
+				} catch (err) {
 					setFailedLeads([]);
+					showNotification(
+						getErrorMessage(err, "Failed to fetch failed leads"),
+						"error"
+					);
 				}
 				setIsUploadComplete(true);
 				return;
@@ -505,9 +580,18 @@ export default function LeadUploadModal({
 					.map(r => r.batchNumber)
 			).size;
 
-			const alreadyUploaded = allRecords.filter(
-				r => r.type === "valid" && r.status === "uploaded"
-			).length;
+			let alreadyUploaded = 0;
+			try {
+				const statsRes = await apiClient.get(
+					`/api/lead/session-stats/${campaignId}?uploadSessionId=${uploadSessionId}`
+				);
+				alreadyUploaded = statsRes.data.uploaded ?? 0;
+			} catch (err) {
+				showNotification(
+					getErrorMessage(err, "Failed to fetch upload lead"),
+					"error"
+				);
+			}
 
 			setUploadProgress({
 				current: 0,
@@ -516,7 +600,9 @@ export default function LeadUploadModal({
 			});
 
 			let totalUploaded = alreadyUploaded;
-			let totalSaved = 0;
+			const accumulatedFailed: Record<string, unknown>[] = [
+				...failedLeads,
+			];
 
 			const sortedBatchNumbers = Array.from(pendingBatches.keys()).sort(
 				(a, b) => a - b
@@ -542,27 +628,33 @@ export default function LeadUploadModal({
 					}
 				);
 				await markLeadsAsUploaded(ids);
-				totalUploaded += batch.length;
-				totalSaved += res.data.saved ?? 0;
+				totalUploaded =
+					res.data.sessionUploaded ??
+					totalUploaded + (res.data.saved ?? 0);
 				setUploadProgress(prev => ({
 					...prev,
 					uploaded: totalUploaded,
 				}));
-				try {
-					const failedRes = await apiClient.get(
-						`/api/lead/failed/${campaignId}`,
-						{ params: { uploadSessionId } }
-					);
-					setFailedLeads(failedRes.data.data);
-				} catch {
-					// not critical
+				if (!res.data.skipped && res.data.failedLeads?.length) {
+					accumulatedFailed.push(...res.data.failedLeads);
+					setFailedLeads([...accumulatedFailed]);
 				}
 			}
 
-			showNotification(
-				`${totalSaved} leads uploaded successfully`,
-				"success"
-			);
+			try {
+				const failedRes = await apiClient.get(
+					`/api/lead/failed/${campaignId}`,
+					{ params: { uploadSessionId } }
+				);
+				setFailedLeads(failedRes.data.data);
+			} catch (err) {
+				showNotification(
+					getErrorMessage(err, "Failed to fetch failed leads"),
+					"error"
+				);
+			}
+
+			showNotification(`leads uploaded successfully`, "success");
 
 			setIsUploadComplete(true);
 		} catch (err) {
@@ -661,6 +753,19 @@ export default function LeadUploadModal({
 		if (fileInputRef.current) fileInputRef.current.value = "";
 		if (fixedFileInputRef.current) fixedFileInputRef.current.value = "";
 	};
+
+	const processedLeadCount = Math.min(
+		validLeads.length,
+		uploadProgress.uploaded + failedLeads.length
+	);
+	const remainingLeadCount = Math.max(
+		validLeads.length - processedLeadCount,
+		0
+	);
+	const progressPercent =
+		validLeads.length > 0
+			? Math.round((processedLeadCount / validLeads.length) * 100)
+			: 0;
 
 	return (
 		<Dialog
@@ -1133,7 +1238,7 @@ export default function LeadUploadModal({
 														variant="caption"
 														color="text.secondary"
 													>
-														Uploaded
+														Saved
 													</Typography>
 												</Stack>
 												<Stack
@@ -1145,8 +1250,7 @@ export default function LeadUploadModal({
 														fontWeight={700}
 														color="warning.main"
 													>
-														{validLeads.length -
-															uploadProgress.uploaded}
+														{remainingLeadCount}
 													</Typography>
 													<Typography
 														variant="caption"
@@ -1184,9 +1288,7 @@ export default function LeadUploadModal({
 													}
 													value={
 														validLeads.length > 0
-															? (uploadProgress.uploaded /
-																	validLeads.length) *
-																100
+															? progressPercent
 															: 100
 													}
 													color={
@@ -1211,21 +1313,18 @@ export default function LeadUploadModal({
 															? "Uploading..."
 															: uploadError
 																? "Upload interrupted"
-																: uploadProgress.uploaded >
-																	  0
+																: isUploadComplete
 																	? "Upload complete"
-																	: "Ready to upload"}
+																	: processedLeadCount >
+																		  0
+																		? "Upload in progress"
+																		: "Ready to upload"}
 													</Typography>
 													<Typography
 														variant="caption"
 														color="text.secondary"
 													>
-														{Math.round(
-															(uploadProgress.uploaded /
-																validLeads.length) *
-																100
-														) || 0}
-														%
+														{progressPercent}%
 													</Typography>
 												</Stack>
 											</Stack>
