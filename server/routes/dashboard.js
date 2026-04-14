@@ -9,10 +9,15 @@ import { checkLogin, checkIsAdmin } from "../middleware/auth.js";
 
 const router = express.Router();
 
-router.get("/caller", checkLogin, getCallerDashboard);
-router.get("/caller/calls", checkLogin, getCallerCallsChart);
+router.get("/caller-dashboard", checkLogin, getCallerDashboard);
+router.get("/caller-dashboard/calls-chart", checkLogin, getCallerCallsChart);
 
-router.get("/admin", checkLogin, checkIsAdmin, getAdminDashboard);
-router.get("/admin/activity", checkLogin, checkIsAdmin, getAdminActivityChart);
+router.get("/admin-dashboard", checkLogin, checkIsAdmin, getAdminDashboard);
+router.get(
+	"/admin-dashboard/activity-chart",
+	checkLogin,
+	checkIsAdmin,
+	getAdminActivityChart
+);
 
 export default router;

@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { z } from "zod";
 
+type InvalidLeadRow = { id: string; errors: string } & Record<string, unknown>;
 const HEADER_MAP: Record<string, string> = {
 	"First Name": "firstName",
 	"Middle Name": "middleName",
@@ -60,6 +61,11 @@ const leadValidationSchema = z
 
 type Lead = z.infer<typeof leadValidationSchema>;
 
+type ZodValidLead = {
+	lead: Lead & { id: string };
+	originalRow: Record<string, unknown>;
+};
+
 function remapRow(row: Record<string, unknown>): Record<string, unknown> {
 	const result: Record<string, unknown> = {};
 	for (const [excelKey, value] of Object.entries(row)) {
@@ -88,24 +94,32 @@ self.onmessage = e => {
 				type: "array",
 				cellDates: true,
 			});
+			if (workbook.SheetNames.length === 0) {
+				self.postMessage({
+					type: "ERROR",
+					message: "No sheets found in file",
+				});
+				return;
+			}
+
 			const sheet = workbook.Sheets[workbook.SheetNames[0]];
 			const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(
 				sheet,
 				{ defval: "" }
 			);
 
-			const valid: (Lead & { id: string })[] = [];
-			const invalid: ({ id: string; errors: string } & Record<
-				string,
-				unknown
-			>)[] = [];
+			const zodValid: ZodValidLead[] = [];
+			const invalid: InvalidLeadRow[] = [];
 
 			for (let i = 0; i < json.length; i++) {
 				const remapped = remapRow(json[i]);
 				const parsed = leadValidationSchema.safeParse(remapped);
 
 				if (parsed.success) {
-					valid.push({ ...parsed.data, id: `v-${i}` });
+					zodValid.push({
+						lead: { ...parsed.data, id: `v-${i}` },
+						originalRow: json[i],
+					});
 				} else {
 					const flat = parsed.error.flatten();
 					const fieldPart = Object.entries(flat.fieldErrors)
@@ -117,6 +131,37 @@ self.onmessage = e => {
 						.join(" | ");
 
 					invalid.push({ ...json[i], id: `inv-${i}`, errors });
+				}
+			}
+
+			const valid: (Lead & { id: string })[] = [];
+			const seenMap = new Map<string, Set<string>>();
+
+			for (const lead of zodValid) {
+				const leadName = lead.lead.firstName.trim().toLowerCase();
+
+				const leadMobiles = [
+					lead.lead.studentMobile,
+					lead.lead.parentMobile,
+					lead.lead.whatsappNumber,
+				].filter(Boolean) as string[];
+
+				const isDuplicate =
+					seenMap.has(leadName) &&
+					leadMobiles.some(m => seenMap.get(leadName)!.has(m));
+
+				if (isDuplicate) {
+					invalid.push({
+						...lead.originalRow,
+						id: lead.lead.id,
+						errors: "Duplicate lead - same name and mobile number already exists in this file",
+					});
+				} else {
+					if (!seenMap.has(leadName)) {
+						seenMap.set(leadName, new Set());
+					}
+					leadMobiles.forEach(m => seenMap.get(leadName)!.add(m));
+					valid.push(lead.lead);
 				}
 			}
 

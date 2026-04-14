@@ -48,6 +48,9 @@ import type {
 	ChartMode,
 	CustomBarShapeProps,
 } from "../../types/index";
+import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
+import { useNotification } from "../../contexts/NotificationContext";
+import { getErrorMessage } from "../common/index";
 
 const getLeadName = (lead: RecentLead) =>
 	[lead.firstName, lead.middleName, lead.lastName]
@@ -181,13 +184,17 @@ const CallerDashboard = () => {
 		details: CallDetail[];
 	} | null>(null);
 	const theme = useTheme();
+	const { showNotification } = useNotification();
 	useEffect(() => {
 		const fetchDashboard = async () => {
 			setDashLoading(true);
 			try {
-				const res = await apiClient.get("/api/dashboard/caller");
+				const res = await apiClient.get(
+					"/api/dashboard/caller-dashboard"
+				);
 				setDashData(res.data.data);
-			} catch {
+			} catch (error) {
+				showNotification(getErrorMessage(error), "error");
 				setDashData({
 					assignedCampaigns: 0,
 					totalLeads: 0,
@@ -212,9 +219,12 @@ const CallerDashboard = () => {
 					params.from = from;
 					params.to = to;
 				}
-				const res = await apiClient.get("/api/dashboard/caller/calls", {
-					params,
-				});
+				const res = await apiClient.get(
+					"/api/dashboard/caller-dashboard/calls-chart",
+					{
+						params,
+					}
+				);
 				setChartData(res.data.data.chartData ?? []);
 				setChartTotals(
 					res.data.data.totals ?? {
@@ -224,7 +234,8 @@ const CallerDashboard = () => {
 						followUps: 0,
 					}
 				);
-			} catch {
+			} catch (error) {
+				showNotification(getErrorMessage(error), "error");
 				setChartData([]);
 				setChartTotals({
 					total: 0,
@@ -459,87 +470,45 @@ const CallerDashboard = () => {
 								<CircularProgress size={28} />
 							</Stack>
 						) : chartData.length === 0 ? (
-							<Box sx={{ width: "100%", height: 280 }}>
-								<svg width="100%" viewBox="0 0 680 280">
-									<line
-										x1="80"
-										y1="210"
-										x2="620"
-										y2="210"
-										stroke="#e0e0e0"
-										strokeWidth="1"
+							<Stack
+								height={280}
+								alignItems="center"
+								justifyContent="center"
+								spacing={1.5}
+							>
+								<Box
+									sx={{
+										width: 58,
+										height: 58,
+										borderRadius: "50%",
+										bgcolor: "action.hover",
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "center",
+									}}
+								>
+									<PhoneOutlinedIcon
+										sx={{
+											fontSize: 24,
+											color: "text.disabled",
+										}}
 									/>
-									{[60, 100, 140, 180].map(y => (
-										<line
-											key={y}
-											x1="80"
-											y1={y}
-											x2="620"
-											y2={y}
-											stroke="#e0e0e0"
-											strokeWidth="0.5"
-											strokeDasharray="4 4"
-										/>
-									))}
-									{[
-										[130, 130, 28, 80],
-										[162, 150, 28, 60],
-										[194, 170, 28, 40],
-										[266, 100, 28, 110],
-										[298, 130, 28, 80],
-										[330, 160, 28, 50],
-										[400, 120, 28, 90],
-										[432, 145, 28, 65],
-										[464, 170, 28, 40],
-										[536, 150, 28, 60],
-										[568, 165, 28, 45],
-									].map(([x, y, w, h], i) => (
-										<rect
-											key={i}
-											x={x}
-											y={y}
-											width={w}
-											height={h}
-											rx="3"
-											fill="#e0e0e0"
-											opacity={
-												i % 3 === 0
-													? 0.5
-													: i % 3 === 1
-														? 0.3
-														: 0.15
-											}
-										/>
-									))}
-									{[
-										["9 AM", 162],
-										["12 PM", 298],
-										["3 PM", 432],
-										["6 PM", 554],
-									].map(([label, x]) => (
-										<text
-											key={label}
-											x={x}
-											y="228"
-											textAnchor="middle"
-											fontSize="12"
-											fill="#aaa"
-										>
-											{label}
-										</text>
-									))}
-									<text
-										x="340"
-										y="128"
-										textAnchor="middle"
-										fontSize="14"
-										fontWeight="500"
-										fill="#888"
-									>
-										No calls yet
-									</text>
-								</svg>
-							</Box>
+								</Box>
+								<Typography
+									variant="body2"
+									fontWeight={600}
+									color="text.secondary"
+								>
+									No calls yet
+								</Typography>
+								<Typography
+									variant="caption"
+									color="text.disabled"
+								>
+									Call activity will appear here once calls
+									are made
+								</Typography>
+							</Stack>
 						) : (
 							<ResponsiveContainer width="100%" height={280}>
 								<BarChart
