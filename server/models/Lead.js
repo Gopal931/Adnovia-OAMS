@@ -15,6 +15,7 @@ const leadSchema = new mongoose.Schema(
 		sourceOfLead: {
 			type: String,
 			required: true,
+			enum: ["School", "TTN", "Data Handover", "BTL"],
 		},
 		city: {
 			type: String,

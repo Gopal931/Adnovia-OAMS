@@ -146,3 +146,22 @@ export const CHART_DAY_LABELS = [
 	"Fri",
 	"Sat",
 ];
+
+export const HOT_LEAD_STATUSES = [
+	callingStatusValues.ConnectedInterested, // 5
+	callingStatusValues.ConnectedParentDiscussion, // 20
+	callingStatusValues.ConnectedFinancialConcern, // 25
+];
+
+export const WARM_LEAD_STATUSES = [
+	callingStatusValues.ConnectedNeedsFollowUp, // 15
+	callingStatusValues.CallBackLater, // 45
+	callingStatusValues.FollowUpScheduled, // 50
+];
+
+export const COLD_LEAD_STATUSES = [
+	callingStatusValues.New, // 0
+	callingStatusValues.RingingNoAnswer, // 30
+	callingStatusValues.SwitchedOff, // 35
+	callingStatusValues.WrongNumber, // 40
+];

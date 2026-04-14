@@ -949,7 +949,8 @@ export const updateLead = async (req, res) => {
 			class: classVal,
 			stream,
 			schoolName,
-			sourceOfLead,
+			sourceOfLead:
+				req.user.role === rolesValues.Admin ? sourceOfLead : undefined,
 			contactPerson,
 			marksObtained,
 			lastCallDate:
