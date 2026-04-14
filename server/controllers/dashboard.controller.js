@@ -385,11 +385,21 @@ const getAdminGroupingMode = (from, to) => {
 const getAdminTotalLeads = dateFilter =>
 	Lead.countDocuments({ isDeleted: { $ne: true }, ...dateFilter });
 
+// const getAdminAdmitted = dateFilter =>
+// 	Lead.countDocuments({
+// 		isDeleted: { $ne: true },
+// 		leadStatus: 55,
+// 		...dateFilter,
+// 	});
+
 const getAdminAdmitted = dateFilter =>
 	Lead.countDocuments({
 		isDeleted: { $ne: true },
 		leadStatus: 55,
-		...dateFilter,
+		updatedAt: {
+			$gte: dateFilter.createdAt.$gte,
+			$lte: dateFilter.createdAt.$lte,
+		},
 	});
 
 const getAdminActiveCampaigns = dateFilter =>
@@ -513,6 +523,7 @@ const getAdminTopCallers = callDateFilter =>
 			},
 		},
 		{ $unwind: "$callerInfo" },
+		{ $match: { "callerInfo.role": 2 } },
 		{
 			$project: {
 				_id: 1,

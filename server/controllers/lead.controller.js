@@ -121,11 +121,80 @@ export const uploadLeadBatch = async (req, res) => {
 
 		const { valid: zodValid, failed: zodFailed } = validateLeads(leads);
 
+		const firstNames = zodValid.map(lead =>
+			lead.firstName.trim().toLowerCase()
+		);
+
+		const mobileNumbers = zodValid.flatMap(lead =>
+			[lead.studentMobile, lead.parentMobile, lead.whatsappNumber].filter(
+				Boolean
+			)
+		);
+
+		const existingLeads =
+			mobileNumbers.length > 0
+				? await Lead.find(
+						{
+							campaignId: new mongoose.Types.ObjectId(campaignId),
+							isDeleted: { $ne: true },
+							firstName: {
+								$in: firstNames.map(
+									n => new RegExp(`^${n}$`, "i")
+								),
+							},
+							$or: [
+								{ studentMobile: { $in: mobileNumbers } },
+								{ parentMobile: { $in: mobileNumbers } },
+								{ whatsappNumber: { $in: mobileNumbers } },
+							],
+						},
+						{
+							firstName: 1,
+							studentMobile: 1,
+							parentMobile: 1,
+							whatsappNumber: 1,
+						}
+					)
+				: [];
+
+		const duplicates = [];
+		const cleanLeads = [];
+
+		for (const lead of zodValid) {
+			const leadName = lead.firstName.trim().toLowerCase();
+
+			const leadMobiles = [
+				lead.studentMobile,
+				lead.parentMobile,
+				lead.whatsappNumber,
+			].filter(Boolean);
+
+			const isDuplicate = existingLeads.some(existing => {
+				const nameMatch =
+					existing.firstName.trim().toLowerCase() === leadName;
+				if (!nameMatch) return false;
+
+				const existingMobiles = [
+					existing.studentMobile,
+					existing.parentMobile,
+					existing.whatsappNumber,
+				].filter(Boolean);
+
+				return leadMobiles.some(m => existingMobiles.includes(m));
+			});
+
+			if (isDuplicate) {
+				duplicates.push(lead);
+			} else {
+				cleanLeads.push(lead);
+			}
+		}
+
 		let insertedLeads = [];
 		let writeErrors = [];
 
-		if (zodValid.length > 0) {
-			const mappedLeads = zodValid.map(lead => ({
+		if (cleanLeads.length > 0) {
+			const mappedLeads = cleanLeads.map(lead => ({
 				...lead,
 				campaignId: new mongoose.Types.ObjectId(campaignId),
 			}));
@@ -153,12 +222,21 @@ export const uploadLeadBatch = async (req, res) => {
 				data,
 				failedReason,
 			})),
+			...duplicates.map(lead => ({
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				operationId: operation._id,
+				uploadedBy: req.user._id,
+				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
+				data: lead,
+				failedReason:
+					"Duplicate lead - already exists in this campaign",
+			})),
 			...writeErrors.map(e => ({
 				campaignId: new mongoose.Types.ObjectId(campaignId),
 				operationId: operation._id,
 				uploadedBy: req.user._id,
 				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
-				data: zodValid[e.index],
+				data: cleanLeads[e.index],
 				failedReason: e.errmsg || e.message || "Database write error",
 			})),
 		];
@@ -200,7 +278,7 @@ export const uploadLeadBatch = async (req, res) => {
 		}
 
 		console.log(
-			`Batch ${batchNumber}/${totalBatches} done — ${insertedLeads.length} saved, ${failedDocs.length} failed`
+			`Batch ${batchNumber}/${totalBatches} done — ${insertedLeads.length} saved, ${duplicates.length} duplicates, ${failedDocs.length} failed`
 		);
 
 		if (batchNumber === totalBatches) {

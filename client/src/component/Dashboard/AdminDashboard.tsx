@@ -29,7 +29,6 @@ import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
 import LocalFireDepartmentOutlinedIcon from "@mui/icons-material/LocalFireDepartmentOutlined";
 import DeviceThermostatOutlinedIcon from "@mui/icons-material/DeviceThermostatOutlined";
 import AcUnitOutlinedIcon from "@mui/icons-material/AcUnitOutlined";
-import NorthEastIcon from "@mui/icons-material/NorthEast";
 import {
 	BarChart,
 	Bar,
@@ -50,6 +49,8 @@ import { callingStatusNumToStr } from "../../constants/index";
 import { leadStatusColor } from "../common/index";
 import FullScreenLoader from "../FullScreenLoader";
 import CloseIcon from "@mui/icons-material/Close";
+import { useNotification } from "../../contexts/NotificationContext";
+import { getErrorMessage } from "../common/index";
 
 type DashboardMode = "today" | "week" | "month" | "custom";
 
@@ -204,7 +205,6 @@ const CustomTooltip = ({
 const StatCard = ({
 	title,
 	value,
-	trend,
 	icon: Icon,
 	iconBg,
 	iconColor,
@@ -212,7 +212,6 @@ const StatCard = ({
 }: {
 	title: string;
 	value: string | number;
-	trend: string;
 	icon: React.ElementType;
 	iconBg: string;
 	iconColor: string;
@@ -246,25 +245,6 @@ const StatCard = ({
 							{value}
 						</Typography>
 					)}
-					<Box
-						sx={{
-							display: "flex",
-							alignItems: "center",
-							gap: 0.4,
-							mt: 0.5,
-						}}
-					>
-						<NorthEastIcon
-							sx={{ fontSize: 14, color: "success.main" }}
-						/>
-						<Typography
-							variant="caption"
-							color="success.main"
-							fontWeight={600}
-						>
-							{trend}
-						</Typography>
-					</Box>
 				</Box>
 				<Box
 					sx={{
@@ -353,6 +333,7 @@ const AdminDashboard = () => {
 		label: string;
 		details: CallDetail[];
 	} | null>(null);
+	const { showNotification } = useNotification();
 
 	const handleBarClick = useCallback(
 		(data: { activeLabel?: string | number }) => {
@@ -377,13 +358,15 @@ const AdminDashboard = () => {
 					params.from = from;
 					params.to = to;
 				}
-				const res = await apiClient.get("/api/dashboard/admin", {
-					params,
-				});
+				const res = await apiClient.get(
+					"/api/dashboard/admin-dashboard",
+					{ params }
+				);
 				const data: AdminDashData = res.data.data;
 				setDashData(data);
 				setStagePipeline(data.stagePipeline);
-			} catch {
+			} catch (error) {
+				showNotification(getErrorMessage(error), "error");
 				setDashData(null);
 			} finally {
 				setDashLoading(false);
@@ -412,7 +395,7 @@ const AdminDashboard = () => {
 					params.to = to;
 				}
 				const res = await apiClient.get(
-					"/api/dashboard/admin/activity",
+					"/api/dashboard/admin-dashboard/activity-chart",
 					{ params }
 				);
 				setActivityData(res.data.data.activityData ?? []);
@@ -447,12 +430,13 @@ const AdminDashboard = () => {
 					params.from = customFrom;
 					params.to = customTo;
 				}
-				const res = await apiClient.get("/api/dashboard/admin", {
-					params,
-				});
+				const res = await apiClient.get(
+					"/api/dashboard/admin-dashboard",
+					{ params }
+				);
 				setStagePipeline(res.data.data.stagePipeline);
-			} catch {
-				// keep previous data on error
+			} catch (error) {
+				console.error("fetchStagePipeline error:", error);
 			} finally {
 				setPipelineLoading(false);
 			}
@@ -588,7 +572,6 @@ const AdminDashboard = () => {
 					<StatCard
 						title="Total Leads"
 						value={dashData?.totalLeads ?? 0}
-						trend={`${dashData?.totalLeads ?? 0} total`}
 						icon={PeopleAltOutlinedIcon}
 						iconBg="rgba(25, 118, 210, 0.1)"
 						iconColor={theme.palette.primary.main}
@@ -599,7 +582,6 @@ const AdminDashboard = () => {
 					<StatCard
 						title="Admitted"
 						value={dashData?.admitted ?? 0}
-						trend={`${dashData?.admitted ?? 0} admitted`}
 						icon={SchoolOutlinedIcon}
 						iconBg="rgba(56, 142, 60, 0.1)"
 						iconColor={theme.palette.success.main}
@@ -610,7 +592,6 @@ const AdminDashboard = () => {
 					<StatCard
 						title="Conversion Rate (Admitted lead)"
 						value={`${dashData?.conversionRate ?? 0}%`}
-						trend={`${dashData?.conversionRate ?? 0}% overall`}
 						icon={TrendingUpOutlinedIcon}
 						iconBg="rgba(25, 118, 210, 0.08)"
 						iconColor={theme.palette.primary.main}
@@ -621,7 +602,6 @@ const AdminDashboard = () => {
 					<StatCard
 						title="Active Campaigns"
 						value={dashData?.activeCampaigns ?? 0}
-						trend={`${dashData?.callerCount ?? 0} callers`}
 						icon={PhoneOutlinedIcon}
 						iconBg="rgba(237, 108, 2, 0.1)"
 						iconColor={theme.palette.warning.main}
@@ -630,9 +610,7 @@ const AdminDashboard = () => {
 				</Grid>
 			</Grid>
 
-			{/* ── Lead Temperature + Stage Pipeline ── */}
 			<Grid container spacing={2} sx={{ mb: 3 }}>
-				{/* Lead Temperature */}
 				<Grid size={{ xs: 12, lg: 5 }}>
 					<Card sx={{ height: "100%" }}>
 						<CardContent
@@ -800,75 +778,79 @@ const AdminDashboard = () => {
 									))}
 								</Select>
 							</Box>
-							{pipelineLoading ? (
-								<Stack
-									alignItems="center"
-									justifyContent="center"
-									py={3}
-								>
-									<CircularProgress size={24} />
-								</Stack>
-							) : (
-								<Stack spacing={2}>
-									{stagePipeline.map((item, idx) => {
-										const pct =
-											totalPipeline > 0
-												? Math.round(
-														(item.leads /
-															totalPipeline) *
-															100
-													)
-												: 0;
-										return (
-											<Box key={item.stage}>
-												<Box
-													sx={{
-														display: "flex",
-														justifyContent:
-															"space-between",
-														mb: 0.5,
-													}}
-												>
-													<Typography
-														variant="body2"
-														fontWeight={600}
+							<Box sx={{ minHeight: 120 }}>
+								{pipelineLoading ? (
+									<Stack
+										alignItems="center"
+										justifyContent="center"
+										py={3}
+									>
+										<CircularProgress size={24} />
+									</Stack>
+								) : (
+									<Stack spacing={2}>
+										{stagePipeline.map((item, idx) => {
+											const pct =
+												totalPipeline > 0
+													? Math.round(
+															(item.leads /
+																totalPipeline) *
+																100
+														)
+													: 0;
+											return (
+												<Box key={item.stage}>
+													<Box
+														sx={{
+															display: "flex",
+															justifyContent:
+																"space-between",
+															mb: 0.5,
+														}}
 													>
-														Stage {item.stage}
-													</Typography>
-													<Typography
-														variant="body2"
-														color="text.secondary"
-													>
-														{item.leads} leads (
-														{pct}%)
-													</Typography>
-												</Box>
-												<Box
-													sx={{
-														height: 8,
-														borderRadius: 4,
-														bgcolor: "action.hover",
-													}}
-												>
+														<Typography
+															variant="body2"
+															fontWeight={600}
+														>
+															Stage {item.stage}
+														</Typography>
+														<Typography
+															variant="body2"
+															color="text.secondary"
+														>
+															{item.leads} leads (
+															{pct}%)
+														</Typography>
+													</Box>
 													<Box
 														sx={{
 															height: 8,
 															borderRadius: 4,
 															bgcolor:
-																STAGE_COLORS[
-																	idx
-																] ?? "#1976d2",
-															width: `${pct}%`,
-															transition:
-																"width 0.4s ease",
+																"action.hover",
 														}}
-													/>
+													>
+														<Box
+															sx={{
+																height: 8,
+																borderRadius: 4,
+																bgcolor:
+																	STAGE_COLORS[
+																		idx
+																	] ??
+																	"#1976d2",
+																width: `${pct}%`,
+																transition:
+																	"width 0.4s ease",
+															}}
+														/>
+													</Box>
 												</Box>
-											</Box>
-										);
-									})}
-								</Stack>
-							)}
+											);
+										})}
+									</Stack>
+								)}
+							</Box>
 						</CardContent>
 					</Card>
 				</Grid>
@@ -930,8 +912,8 @@ const AdminDashboard = () => {
 									>
 										<Box
 											sx={{
-												width: 65,
-												height: 65,
+												width: 48,
+												height: 48,
 												borderRadius: "50%",
 												bgcolor: "action.hover",
 												display: "flex",

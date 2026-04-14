@@ -161,7 +161,14 @@ export const createCampaign = async (req, res) => {
 			metadata: {
 				campaignType: campaign.campaignType,
 				campaignStatus: campaign.campaignStatus,
-				callerCount: campaign.assignedToCaller?.length ?? 0,
+				assignedCallers: (populatedCampaign.assignedToCaller || []).map(
+					caller => ({
+						id: caller._id,
+						name: `${caller.firstName} ${caller.lastName}`,
+						email: caller.email,
+					})
+				),
+				totalCallers: populatedCampaign.assignedToCaller?.length || 0,
 			},
 		});
 
@@ -291,7 +298,7 @@ export const updateCampaign = async (req, res) => {
 			id => !newCallerIds.includes(id)
 		);
 
-		const [addedCallers, removedCallers] = await Promise.all([
+		const [addedRaw, removedRaw] = await Promise.all([
 			addedIds.length > 0
 				? User.find({ _id: { $in: addedIds } }).select(
 						"firstName lastName email"
@@ -303,6 +310,18 @@ export const updateCampaign = async (req, res) => {
 					)
 				: [],
 		]);
+
+		const addedCallers = addedRaw.map(user => ({
+			id: user._id,
+			name: `${user.firstName} ${user.lastName}`,
+			email: user.email,
+		}));
+
+		const removedCallers = removedRaw.map(user => ({
+			id: user._id,
+			name: `${user.firstName} ${user.lastName}`,
+			email: user.email,
+		}));
 
 		const nothingChanged =
 			Object.keys(changedFields).length === 0 &&
@@ -564,7 +583,7 @@ export const updateCampaignCallers = async (req, res) => {
 			id => !newCallerIds.includes(id)
 		);
 
-		const [addedCallers, removedCallers] = await Promise.all([
+		const [addedRaw, removedRaw] = await Promise.all([
 			addedIds.length > 0
 				? User.find({ _id: { $in: addedIds } }).select(
 						"firstName lastName email"
@@ -577,13 +596,25 @@ export const updateCampaignCallers = async (req, res) => {
 				: [],
 		]);
 
+		const addedCallers = addedRaw.map(user => ({
+			id: user._id,
+			name: `${user.firstName} ${user.lastName}`,
+			email: user.email,
+		}));
+
+		const removedCallers = removedRaw.map(user => ({
+			id: user._id,
+			name: `${user.firstName} ${user.lastName}`,
+			email: user.email,
+		}));
+
 		const nothingChanged = addedIds.length === 0 && removedIds.length === 0;
 
 		if (!nothingChanged) {
 			await logActivity({
 				createdBy: req.user,
 				action: activityLogActions.CAMPAIGN_CALLERS_UPDATED,
-				summary: `Campaign callers updated — ${addedIds.length} added, ${removedIds.length} removed`,
+				summary: `Callers updated for "${oldCampaign.campaignName}" — ${addedIds.length} added, ${removedIds.length} removed`,
 				campaignId: campaign._id,
 				metadata: {
 					addedCallers,
