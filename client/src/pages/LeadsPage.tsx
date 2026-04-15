@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, memo } from "react";
+import { useEffect, useMemo, useRef, useState, memo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
 	Autocomplete,
@@ -44,6 +44,7 @@ import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import Menu from "@mui/material/Menu";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import PersonIcon from "@mui/icons-material/Person";
+import CallIcon from "@mui/icons-material/Call";
 import CloseIcon from "@mui/icons-material/Close";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
@@ -72,10 +73,10 @@ const menuHandlerRef = {
 	current: null as ((anchor: HTMLElement, row: LeadRow) => void) | null,
 };
 
-const EMPTY_SELECTION: GridRowSelectionModel = {
+const getEmptySelection = (): GridRowSelectionModel => ({
 	type: "include",
 	ids: new Set(),
-};
+});
 
 const CallerFilterSelect = memo(function CallerFilterSelect({
 	callerFilter,
@@ -197,7 +198,7 @@ function LeadsPage() {
 	);
 
 	const [selectedRows, setSelectedRows] =
-		useState<GridRowSelectionModel>(EMPTY_SELECTION);
+		useState<GridRowSelectionModel>(getEmptySelection());
 	const [assignCallerDialogOpen, setAssignCallerDialogOpen] = useState(false);
 	const [selectedCaller, setSelectedCaller] =
 		useState<CampaignAssignedCaller | null>(null);
@@ -216,6 +217,10 @@ function LeadsPage() {
 	const [deleteLoading, setDeleteLoading] = useState(false);
 	const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
 	const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+	const ignoreNextSelectionChangeRef = useRef(false);
+	const selectionIgnoreTimerRef = useRef<ReturnType<
+		typeof setTimeout
+	> | null>(null);
 
 	menuHandlerRef.current = (anchor, row) => {
 		setRowMenuAnchor(anchor);
@@ -272,7 +277,7 @@ function LeadsPage() {
 						</Typography>
 						{hasCallerAssigned && access.isAdmin && (
 							<Tooltip title="Caller Assigned">
-								<PersonIcon
+								<CallIcon
 									sx={{
 										fontSize: 16,
 										color: "success.main",
@@ -439,9 +444,21 @@ function LeadsPage() {
 		setSelectedCaller(null);
 	};
 
-	const handleClearSelection = () => {
-		setSelectedRows(EMPTY_SELECTION);
+	const clearLeadSelection = () => {
+		ignoreNextSelectionChangeRef.current = true;
+		if (selectionIgnoreTimerRef.current) {
+			clearTimeout(selectionIgnoreTimerRef.current);
+		}
+		selectionIgnoreTimerRef.current = setTimeout(() => {
+			ignoreNextSelectionChangeRef.current = false;
+			selectionIgnoreTimerRef.current = null;
+		}, 300);
+		setSelectedRows(getEmptySelection());
 		setMobileDrawerOpen(false);
+	};
+
+	const handleClearSelection = () => {
+		clearLeadSelection();
 	};
 
 	const handleRemoveLead = (leadId: string) => {
@@ -469,12 +486,10 @@ function LeadsPage() {
 			showNotification(res.data.message, "success");
 
 			handleAssignCallerDialogClose();
-			setSelectedRows(EMPTY_SELECTION);
-			setLeadCache({});
+			clearLeadSelection();
 			setActiveMenuRow(null);
-			setMobileDrawerOpen(false);
 
-			setPaginationModel(prev => ({ ...prev, page: 0 }));
+			setLeadsRefreshKey(prev => prev + 1);
 		} catch (error) {
 			showNotification(getErrorMessage(error), "error");
 		} finally {
@@ -495,16 +510,13 @@ function LeadsPage() {
 
 			showNotification(res.data.message, "success");
 
-			setSelectedRows(EMPTY_SELECTION);
-			setLeadCache({});
-			setMobileDrawerOpen(false);
-
+			clearLeadSelection();
 			const countsRes = await apiClient.get(
 				`/api/lead/stage-counts/${id}`
 			);
 			setStageCounts(countsRes.data.data ?? [0, 0, 0]);
 
-			setPaginationModel(prev => ({ ...prev, page: 0 }));
+			setLeadsRefreshKey(prev => prev + 1);
 		} catch (error) {
 			showNotification(getErrorMessage(error), "error");
 		} finally {
@@ -525,16 +537,14 @@ function LeadsPage() {
 
 			showNotification(res.data.message, "success");
 
-			setSelectedRows(EMPTY_SELECTION);
-			setLeadCache({});
-			setMobileDrawerOpen(false);
+			clearLeadSelection();
 
 			const countsRes = await apiClient.get(
 				`/api/lead/stage-counts/${id}`
 			);
 			setStageCounts(countsRes.data.data ?? [0, 0, 0]);
 
-			setPaginationModel(prev => ({ ...prev, page: 0 }));
+			setLeadsRefreshKey(prev => prev + 1);
 		} catch (error) {
 			showNotification(getErrorMessage(error), "error");
 		} finally {
@@ -543,6 +553,15 @@ function LeadsPage() {
 	};
 
 	const handleRowSelectionChange = (nextSelection: GridRowSelectionModel) => {
+		if (ignoreNextSelectionChangeRef.current) {
+			ignoreNextSelectionChangeRef.current = false;
+			if (selectionIgnoreTimerRef.current) {
+				clearTimeout(selectionIgnoreTimerRef.current);
+				selectionIgnoreTimerRef.current = null;
+			}
+			return;
+		}
+
 		if (nextSelection.type === "exclude") {
 			const currentPageSelectedIds = leads
 				.map(lead => lead._id)
@@ -594,6 +613,15 @@ function LeadsPage() {
 		return () => clearTimeout(t);
 	}, [searchTerm]);
 
+	useEffect(
+		() => () => {
+			if (selectionIgnoreTimerRef.current) {
+				clearTimeout(selectionIgnoreTimerRef.current);
+			}
+		},
+		[]
+	);
+
 	useEffect(() => {
 		setPaginationModel(prev => ({ ...prev, page: 0 }));
 	}, [
@@ -612,9 +640,8 @@ function LeadsPage() {
 		setStatusFilter("All");
 		setCallerFilter([]);
 		setSearchTerm("");
-		setSelectedRows(EMPTY_SELECTION);
+		clearLeadSelection();
 		setLeadCache({});
-		setMobileDrawerOpen(false);
 	}, [activeStage]);
 
 	useEffect(() => {
@@ -741,9 +768,8 @@ function LeadsPage() {
 			);
 
 			setBulkDeleteDialogOpen(false);
-			setSelectedRows(EMPTY_SELECTION);
+			clearLeadSelection();
 			setLeadCache({});
-			setMobileDrawerOpen(false);
 
 			const countsRes = await apiClient.get(
 				`/api/lead/stage-counts/${id}`

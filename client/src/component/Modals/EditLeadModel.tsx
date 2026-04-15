@@ -56,6 +56,17 @@ const defaultForm: LeadForm = {
 	remarks: "",
 };
 
+const TAB0_FIELDS = ["remarks"];
+const TAB1_FIELDS = [
+	"firstName",
+	"city",
+	"class",
+	"stream",
+	"schoolName",
+	"contactPerson",
+	"studentMobile",
+];
+
 type Props = {
 	open: boolean;
 	onClose: () => void;
@@ -168,6 +179,7 @@ const EditLeadModel = ({
 
 	const validate = () => {
 		const newErrors: Record<string, string> = {};
+		if (!form.remarks.trim()) newErrors.remarks = "Remark is required";
 		if (!form.firstName.trim())
 			newErrors.firstName = "First name is required";
 		// if (access.isAdmin && !form.sourceOfLead.trim())
@@ -179,14 +191,25 @@ const EditLeadModel = ({
 			newErrors.schoolName = "School name is required";
 		if (!form.contactPerson.trim())
 			newErrors.contactPerson = "Contact person is required";
-		if (!form.studentMobile.trim() && !form.parentMobile.trim())
+		if (
+			!form.studentMobile.trim() &&
+			!form.parentMobile.trim() &&
+			!form.whatsappNumber.trim()
+		)
 			newErrors.studentMobile = "At least one mobile number is required";
 		setErrors(newErrors);
-		return Object.keys(newErrors).length === 0;
+		return newErrors;
 	};
 
 	const handleSubmit = async () => {
-		if (!validate()) return;
+		const newErrors = validate();
+		if (Object.keys(newErrors).length > 0) {
+			const hasTab1Error = TAB1_FIELDS.some(f => newErrors[f]);
+			const hasTab0Error = TAB0_FIELDS.some(f => newErrors[f]);
+			if (hasTab1Error) setActiveTab(1);
+			else if (hasTab0Error) setActiveTab(0);
+			return;
+		}
 		if (!leadToEdit?._id) return;
 		setConfirmOpen(true);
 	};
@@ -344,6 +367,7 @@ const EditLeadModel = ({
 								icon: (
 									<PhoneCallbackIcon sx={{ fontSize: 16 }} />
 								),
+								fields: TAB0_FIELDS,
 							},
 							{
 								label: "Lead Info",
@@ -352,42 +376,61 @@ const EditLeadModel = ({
 										sx={{ fontSize: 16 }}
 									/>
 								),
+								fields: TAB1_FIELDS,
 							},
-						].map((tab, i) => (
-							<Box
-								key={tab.label}
-								onClick={() => setActiveTab(i)}
-								sx={{
-									flex: 1,
-									display: "flex",
-									alignItems: "center",
-									justifyContent: "center",
-									gap: 0.75,
-									py: 0.75,
-									borderRadius: 1.5,
-									cursor: "pointer",
-									fontSize: 14,
-									fontWeight: activeTab === i ? 600 : 400,
-									color:
-										activeTab === i
-											? "primary.main"
-											: "text.secondary",
-									bgcolor:
-										activeTab === i
-											? "background.paper"
-											: "transparent",
-									boxShadow:
-										activeTab === i
-											? "0 1px 4px rgba(0,0,0,0.08)"
-											: "none",
-									transition: "all 0.15s ease",
-									userSelect: "none",
-								}}
-							>
-								{tab.icon}
-								{tab.label}
-							</Box>
-						))}
+						].map((tab, i) => {
+							const hasError = tab.fields.some(f => errors[f]);
+							return (
+								<Box
+									key={tab.label}
+									onClick={() => setActiveTab(i)}
+									sx={{
+										flex: 1,
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "center",
+										gap: 0.75,
+										py: 0.75,
+										borderRadius: 1.5,
+										cursor: "pointer",
+										fontSize: 14,
+										fontWeight: activeTab === i ? 600 : 400,
+										color:
+											activeTab === i
+												? "primary.main"
+												: "text.secondary",
+										bgcolor:
+											activeTab === i
+												? "background.paper"
+												: "transparent",
+										boxShadow:
+											activeTab === i
+												? "0 1px 4px rgba(0,0,0,0.08)"
+												: "none",
+										transition: "all 0.15s ease",
+										userSelect: "none",
+										position: "relative",
+									}}
+								>
+									{tab.icon}
+									{tab.label}
+
+									{hasError && (
+										<Box
+											sx={{
+												width: 7,
+												height: 7,
+												borderRadius: "50%",
+												bgcolor: "error.main",
+												position: "absolute",
+												top: 6,
+												right: 10,
+											}}
+										/>
+									)}
+								</Box>
+							);
+						})}
 					</Box>
 				</Box>
 
@@ -413,28 +456,30 @@ const EditLeadModel = ({
 											e.target.value
 										)
 									}
-									SelectProps={{
-										renderValue: value => (
-											<Chip
-												label={
-													callingStatusNumToStr[
-														Number(value)
-													] ?? value
-												}
-												size="small"
-												sx={{
-													bgcolor: "warning.100",
-													color: "warning.800",
-													fontWeight: 600,
-													height: 24,
-												}}
-											/>
-										),
-										MenuProps: {
-											PaperProps: {
-												sx: {
-													maxHeight: 260,
-													overflowY: "auto",
+									slotProps={{
+										select: {
+											renderValue: value => (
+												<Chip
+													label={
+														callingStatusNumToStr[
+															Number(value)
+														] ?? value
+													}
+													size="small"
+													sx={{
+														bgcolor: "warning.100",
+														color: "warning.800",
+														fontWeight: 600,
+														height: 24,
+													}}
+												/>
+											),
+											MenuProps: {
+												PaperProps: {
+													sx: {
+														maxHeight: 260,
+														overflowY: "auto",
+													},
 												},
 											},
 										},
@@ -461,11 +506,16 @@ const EditLeadModel = ({
 								<TextField
 									fullWidth
 									size="small"
+									required
 									multiline
 									rows={3}
 									placeholder="What happened on the call? Add notes here..."
 									value={form.remarks}
-									helperText={`${form.remarks.length}/1000`}
+									error={!!errors.remarks}
+									helperText={
+										errors.remarks ||
+										`${form.remarks.length}/1000`
+									}
 									onChange={e => {
 										if (e.target.value.length <= 1000)
 											handleChange(
@@ -663,10 +713,19 @@ const EditLeadModel = ({
 										value={form.studentMobile}
 										error={!!errors.studentMobile}
 										helperText={errors.studentMobile}
+										slotProps={{
+											htmlInput: {
+												inputMode: "numeric",
+												pattern: "[0-9]*",
+											},
+										}}
 										onChange={e =>
 											handleChange(
 												"studentMobile",
-												e.target.value
+												e.target.value.replace(
+													/\D/g,
+													""
+												)
 											)
 										}
 									/>
@@ -675,10 +734,19 @@ const EditLeadModel = ({
 										fullWidth
 										size="small"
 										value={form.parentMobile}
+										slotProps={{
+											htmlInput: {
+												inputMode: "numeric",
+												pattern: "[0-9]*",
+											},
+										}}
 										onChange={e =>
 											handleChange(
 												"parentMobile",
-												e.target.value
+												e.target.value.replace(
+													/\D/g,
+													""
+												)
 											)
 										}
 									/>
@@ -687,10 +755,19 @@ const EditLeadModel = ({
 										fullWidth
 										size="small"
 										value={form.whatsappNumber}
+										slotProps={{
+											htmlInput: {
+												inputMode: "numeric",
+												pattern: "[0-9]*",
+											},
+										}}
 										onChange={e =>
 											handleChange(
 												"whatsappNumber",
-												e.target.value
+												e.target.value.replace(
+													/\D/g,
+													""
+												)
 											)
 										}
 									/>
