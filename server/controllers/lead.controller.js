@@ -1025,6 +1025,22 @@ export const updateLead = async (req, res) => {
 		if (!firstName?.trim()) {
 			return res.status(400).json({ message: "First name is required." });
 		}
+		if (!city?.trim())
+			return res.status(400).json({ message: "City is required." });
+		if (!classVal)
+			return res.status(400).json({ message: "Class is required." });
+		if (!stream)
+			return res.status(400).json({ message: "Stream is required." });
+		if (!schoolName?.trim())
+			return res
+				.status(400)
+				.json({ message: "School name is required." });
+		if (!contactPerson?.trim())
+			return res
+				.status(400)
+				.json({ message: "Contact person is required." });
+		if (!remarks?.trim())
+			return res.status(400).json({ message: "Remark is required." });
 
 		if (
 			!studentMobile?.trim() &&
@@ -1145,7 +1161,7 @@ export const updateLead = async (req, res) => {
 		const statusChanged =
 			oldLead.leadStatus !== Number(leadStatus ?? oldLead.leadStatus);
 
-		if (callRecordingUrl || statusChanged) {
+		if (callRecordingUrl || statusChanged || remarks?.trim()) {
 			await CallLogs.create({
 				campaignId: updatedLead.campaignId,
 				leadId: updatedLead._id,
