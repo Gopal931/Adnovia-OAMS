@@ -299,13 +299,30 @@ function LeadsPage() {
 			headerName: "Status",
 			flex: 0.8,
 			minWidth: 160,
-			renderCell: params => (
-				<Chip
-					label={callingStatusNumToStr[params.value]}
-					color={leadStatusColor(params.value)}
-					size="small"
-				/>
-			),
+			renderCell: params => {
+				const statusLabel = callingStatusNumToStr[params.value] ?? "-";
+				return (
+					<Tooltip title={statusLabel}>
+						<Chip
+							label={statusLabel}
+							color={leadStatusColor(params.value)}
+							size="small"
+							sx={{
+								width: 124,
+								justifyContent: "center",
+								"& .MuiChip-label": {
+									display: "block",
+									width: "100%",
+									textAlign: "center",
+									overflow: "hidden",
+									textOverflow: "ellipsis",
+									whiteSpace: "nowrap",
+								},
+							}}
+						/>
+					</Tooltip>
+				);
+			},
 		},
 		{
 			field: "studentMobile",
