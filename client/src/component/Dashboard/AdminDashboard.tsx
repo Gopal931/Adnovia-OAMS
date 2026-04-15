@@ -20,6 +20,7 @@ import {
 	DialogContent,
 	DialogTitle,
 	IconButton,
+	Tooltip as MuiTooltip,
 } from "@mui/material";
 import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
 import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
@@ -35,7 +36,7 @@ import {
 	XAxis,
 	YAxis,
 	CartesianGrid,
-	Tooltip,
+	Tooltip as ChartTooltip,
 	Legend,
 	ResponsiveContainer,
 	PieChart,
@@ -106,6 +107,35 @@ interface AdminDashData {
 	leadSources: LeadSource[];
 	campaigns: Campaign[];
 }
+
+const getEmptyDashData = (
+	previousData: AdminDashData | null
+): AdminDashData => ({
+	totalLeads: 0,
+	admitted: 0,
+	conversionRate: 0,
+	activeCampaigns: 0,
+	callerCount: 0,
+	hot: 0,
+	warm: 0,
+	cold: 0,
+	stagePipeline: [
+		{ stage: 1, leads: 0 },
+		{ stage: 2, leads: 0 },
+		{ stage: 3, leads: 0 },
+	],
+	leadsByStatus: {},
+	recentLeads: previousData?.recentLeads ?? [],
+	topCallers: [],
+	leadSources: [],
+	campaigns: [],
+});
+
+const EMPTY_STAGE_PIPELINE: StagePipelineItem[] = [
+	{ stage: 1, leads: 0 },
+	{ stage: 2, leads: 0 },
+	{ stage: 3, leads: 0 },
+];
 
 interface CallDetail {
 	leadName: string;
@@ -334,6 +364,7 @@ const AdminDashboard = () => {
 		details: CallDetail[];
 	} | null>(null);
 	const { showNotification } = useNotification();
+	const customRangeReady = mode !== "custom" || (customFrom && customTo);
 
 	const handleBarClick = useCallback(
 		(data: { activeLabel?: string | number }) => {
@@ -351,6 +382,13 @@ const AdminDashboard = () => {
 
 	const fetchDashboard = useCallback(
 		async (m: DashboardMode, from?: string, to?: string) => {
+			if (m === "custom" && (!from || !to)) {
+				setDashData(prev => getEmptyDashData(prev));
+				setStagePipeline(EMPTY_STAGE_PIPELINE);
+				setDashLoading(false);
+				return;
+			}
+
 			setDashLoading(true);
 			try {
 				const params: Record<string, string> = { mode: m };
@@ -368,11 +406,12 @@ const AdminDashboard = () => {
 			} catch (error) {
 				showNotification(getErrorMessage(error), "error");
 				setDashData(null);
+				setStagePipeline([]);
 			} finally {
 				setDashLoading(false);
 			}
 		},
-		[]
+		[showNotification]
 	);
 
 	useEffect(() => {
@@ -387,6 +426,13 @@ const AdminDashboard = () => {
 
 	const fetchActivity = useCallback(
 		async (m: DashboardMode, from?: string, to?: string) => {
+			if (m === "custom" && (!from || !to)) {
+				setActivityData([]);
+				setGrowthData([]);
+				setChartLoading(false);
+				return;
+			}
+
 			setChartLoading(true);
 			try {
 				const params: Record<string, string> = { mode: m };
@@ -420,8 +466,26 @@ const AdminDashboard = () => {
 		}
 	}, [mode, customFrom, customTo, fetchActivity]);
 
+	useEffect(() => {
+		if (customRangeReady) return;
+		setDashData(prev => getEmptyDashData(prev));
+		setStagePipeline(EMPTY_STAGE_PIPELINE);
+		setSelectedCampaignId("");
+		setActivityData([]);
+		setGrowthData([]);
+		setDashLoading(false);
+		setChartLoading(false);
+		setPipelineLoading(false);
+	}, [customRangeReady]);
+
 	const fetchStagePipeline = useCallback(
 		async (campaignId: string) => {
+			if (mode === "custom" && (!customFrom || !customTo)) {
+				setStagePipeline(EMPTY_STAGE_PIPELINE);
+				setPipelineLoading(false);
+				return;
+			}
+
 			setPipelineLoading(true);
 			try {
 				const params: Record<string, string> = { mode };
@@ -753,6 +817,7 @@ const AdminDashboard = () => {
 									onChange={e =>
 										setSelectedCampaignId(e.target.value)
 									}
+									disabled={!customRangeReady}
 									sx={{ fontSize: 13, minWidth: 190 }}
 									displayEmpty
 									MenuProps={{
@@ -1009,7 +1074,7 @@ const AdminDashboard = () => {
 													},
 												}}
 											/>
-											<Tooltip
+											<ChartTooltip
 												content={<CustomTooltip />}
 												cursor={false}
 											/>
@@ -1133,7 +1198,7 @@ const AdminDashboard = () => {
 													paddingAngle={2}
 													dataKey="value"
 												/>
-												<Tooltip
+												<ChartTooltip
 													cursor={false}
 													contentStyle={{
 														background:
@@ -1364,7 +1429,7 @@ const AdminDashboard = () => {
 													},
 												}}
 											/>
-											<Tooltip
+											<ChartTooltip
 												cursor={false}
 												contentStyle={{
 													background:
@@ -1499,7 +1564,7 @@ const AdminDashboard = () => {
 												}}
 												width={100}
 											/>
-											<Tooltip
+											<ChartTooltip
 												cursor={false}
 												contentStyle={{
 													background:
@@ -1659,12 +1724,34 @@ const AdminDashboard = () => {
 													{lead.source}
 												</TableCell>
 												<TableCell>
-													<Chip
-														label={lead.statusLabel}
-														size="small"
-														color={lead.statusColor}
-														variant="outlined"
-													/>
+													<MuiTooltip
+														title={lead.statusLabel}
+													>
+														<Chip
+															label={
+																lead.statusLabel
+															}
+															size="small"
+															color={
+																lead.statusColor
+															}
+															variant="outlined"
+															sx={{
+																maxWidth: 120,
+																"& .MuiChip-label":
+																	{
+																		display:
+																			"block",
+																		overflow:
+																			"hidden",
+																		textOverflow:
+																			"ellipsis",
+																		whiteSpace:
+																			"nowrap",
+																	},
+															}}
+														/>
+													</MuiTooltip>
 												</TableCell>
 											</TableRow>
 										))

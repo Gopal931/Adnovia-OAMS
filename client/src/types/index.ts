@@ -230,3 +230,5 @@ export type CustomBarShapeProps = {
 	label?: string;
 	index?: number;
 };
+
+export type DashboardMode = "today" | "week" | "month" | "custom";
