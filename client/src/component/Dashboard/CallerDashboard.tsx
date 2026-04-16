@@ -250,17 +250,29 @@ const CallerDashboard = () => {
 		[]
 	);
 
+	const customRangeReady = chartMode !== "custom" || (customFrom && customTo);
+
 	useEffect(() => {
 		if (chartMode !== "custom") {
 			fetchChartData(chartMode);
+		} else if (chartMode === "custom" && !customRangeReady) {
+			// Clear chart data when custom mode is selected but no dates are chosen
+			setChartData([]);
+			setChartTotals({
+				total: 0,
+				connected: 0,
+				notConnected: 0,
+				followUps: 0,
+			});
+			setChartLoading(false);
 		}
-	}, [chartMode, fetchChartData]);
+	}, [chartMode, customRangeReady, fetchChartData]);
 
 	useEffect(() => {
-		if (chartMode === "custom" && customFrom && customTo) {
+		if (chartMode === "custom" && customRangeReady) {
 			fetchChartData("custom", customFrom, customTo);
 		}
-	}, [chartMode, customFrom, customTo, fetchChartData]);
+	}, [chartMode, customFrom, customTo, customRangeReady, fetchChartData]);
 
 	const handleBarClick = (data: { activeLabel?: string | number }) => {
 		if (!data?.activeLabel) return;
