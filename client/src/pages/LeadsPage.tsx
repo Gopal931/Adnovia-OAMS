@@ -228,6 +228,13 @@ function LeadsPage() {
 	};
 	const [previewLead, setPreviewLead] = useState<LeadRow | null>(null);
 
+	const hasActiveFilters =
+		searchTerm !== "" ||
+		streamFilter !== "All" ||
+		classFilter !== "All" ||
+		statusFilter !== "All" ||
+		callerFilter.length > 0;
+
 	const columns: GridColDef[] = [
 		{
 			field: "studentName",
@@ -329,6 +336,17 @@ function LeadsPage() {
 				);
 			},
 		},
+		...(access.isCaller
+			? [
+					{
+						field: "stage",
+						headerName: "Stage",
+						width: 100,
+						valueGetter: (_: unknown, row: LeadRow) =>
+							`Stage ${row.stage ?? 1}`,
+					},
+				]
+			: []),
 		{
 			field: "studentMobile",
 			headerName: "Student Mobile",
@@ -353,16 +371,6 @@ function LeadsPage() {
 			valueGetter: (_: unknown, row: Record<string, string>) =>
 				row.whatsappNumber || "-",
 		},
-		...(access.isAdmin
-			? [
-					{
-						field: "sourceOfLead",
-						headerName: "Source",
-						flex: 1,
-						minWidth: 120,
-					},
-				]
-			: []),
 		...(access.isAdmin
 			? [
 					{
@@ -476,6 +484,14 @@ function LeadsPage() {
 
 	const handleClearSelection = () => {
 		clearLeadSelection();
+	};
+
+	const handleClearFilters = () => {
+		setSearchTerm("");
+		setStreamFilter("All");
+		setClassFilter("All");
+		setStatusFilter("All");
+		setCallerFilter([]);
 	};
 
 	const handleRemoveLead = (leadId: string) => {
@@ -1284,6 +1300,22 @@ function LeadsPage() {
 									onChange={setCallerFilter}
 								/>
 							)}
+							{hasActiveFilters && (
+								<Button
+									size="small"
+									variant="outlined"
+									color="error"
+									onClick={handleClearFilters}
+									sx={{
+										flexShrink: 0,
+										whiteSpace: "nowrap",
+										fontSize: 12,
+										px: 1.5,
+									}}
+								>
+									Clear Filters
+								</Button>
+							)}
 						</Stack>
 					</Card>
 
@@ -1317,6 +1349,9 @@ function LeadsPage() {
 									backgroundColor: "background.paper",
 									borderLeft: "1px solid",
 									borderColor: "divider",
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "center",
 								},
 								[`& .MuiDataGrid-columnHeader.${PINNED_CLASS}`]:
 									{
@@ -1330,9 +1365,9 @@ function LeadsPage() {
 								"& .MuiDataGrid-footerContainer": {
 									zIndex: 4,
 								},
-								"& .MuiDataGrid-virtualScroller": {
-									overflowX: "auto",
-								},
+								// "& .MuiDataGrid-virtualScroller": {
+								// 	overflowX: "auto",
+								// },
 							}}
 							slotProps={{
 								loadingOverlay: {

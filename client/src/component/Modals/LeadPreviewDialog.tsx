@@ -273,7 +273,7 @@ const LeadPreviewDialog = ({
 									size="small"
 								/>
 							)}
-							{showHistory && lead.stage && (
+							{lead.stage && (
 								<Chip
 									label={stageLabel(lead.stage)}
 									size="small"
