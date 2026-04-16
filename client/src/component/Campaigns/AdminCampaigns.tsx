@@ -21,6 +21,7 @@ import MoreVertIcon from "@mui/icons-material/MoreVert";
 import SearchIcon from "@mui/icons-material/Search";
 
 import CreateCampaignModal from "../Modals/campaignCreateModal";
+import CallerModal from "../Modals/CallerModal";
 import apiClient from "../../config/axios";
 import { useNotification } from "../../contexts/NotificationContext";
 
@@ -46,11 +47,6 @@ interface AdminCampaignsProps {
 	fetchCampaigns: () => void;
 }
 
-const getAssignedCallerCount = (campaign: Campaign) =>
-	Array.isArray(campaign.assignedToCaller)
-		? campaign.assignedToCaller.length
-		: 0;
-
 function AdminCampaigns({
 	campaigns,
 	loading,
@@ -72,6 +68,8 @@ function AdminCampaigns({
 	const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(
 		null
 	);
+	const [callerModalCampaign, setCallerModalCampaign] =
+		useState<Campaign | null>(null);
 
 	const open = Boolean(anchorEl);
 
@@ -158,11 +156,28 @@ function AdminCampaigns({
 			minWidth: 120,
 		},
 		{
-			field: "assignedToCaller",
+			field: "callerCount",
 			headerName: "Assigned Callers",
 			flex: 0.7,
 			minWidth: 120,
-			valueGetter: (_, row) => getAssignedCallerCount(row),
+			renderCell: (params: GridRenderCellParams<Campaign>) => (
+				<Button
+					size="small"
+					variant="text"
+					onClick={event => {
+						event.stopPropagation();
+						setCallerModalCampaign(params.row);
+					}}
+					sx={{
+						minWidth: 0,
+						px: 1,
+						textTransform: "none",
+						fontWeight: 500,
+					}}
+				>
+					{params.row.callerCount}
+				</Button>
+			),
 		},
 		{
 			field: "leadCount",
@@ -351,6 +366,11 @@ function AdminCampaigns({
 				}}
 				onSuccess={fetchCampaigns}
 				campaignToEdit={editingCampaign}
+			/>
+			<CallerModal
+				open={Boolean(callerModalCampaign)}
+				onClose={() => setCallerModalCampaign(null)}
+				campaign={callerModalCampaign}
 			/>
 		</Stack>
 	);

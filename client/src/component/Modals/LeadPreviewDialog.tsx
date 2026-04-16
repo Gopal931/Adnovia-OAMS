@@ -38,6 +38,7 @@ import type {
 import { callingStatusNumToStr } from "../../constants/index";
 import apiClient from "../../config/axios";
 import { leadStatusColor, stageLabel, formatDate } from "../common/index";
+import { fallbackImage } from "../../utils";
 
 type Props = {
 	open: boolean;
@@ -49,13 +50,6 @@ type Props = {
 const boolLabel = (value?: boolean) => {
 	if (value === undefined || value === null) return "N/A";
 	return value ? "Yes" : "No";
-};
-
-const getInitials = (name: string) => {
-	const parts = name.trim().split(" ").filter(Boolean);
-	if (parts.length === 0) return "?";
-	if (parts.length === 1) return parts[0][0].toUpperCase();
-	return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 };
 
 const getUserName = (user?: CallerUser | null) => {
@@ -240,16 +234,16 @@ const LeadPreviewDialog = ({
 			>
 				<Stack direction="row" alignItems="center" spacing={2}>
 					<Avatar
-						sx={{
-							width: 52,
-							height: 52,
-							bgcolor: "primary.main",
-							fontSize: 18,
-							fontWeight: 700,
-						}}
-					>
-						{getInitials(fullName)}
-					</Avatar>
+						src={fallbackImage({
+							firstName: lead.firstName ?? "",
+							lastName:
+								lead.lastName?.[0] ??
+								lead.firstName?.[1] ??
+								lead.firstName?.[0] ??
+								"",
+						})}
+						sx={{ width: 42, height: 42 }}
+					/>
 					<Box>
 						<Typography
 							variant="h6"

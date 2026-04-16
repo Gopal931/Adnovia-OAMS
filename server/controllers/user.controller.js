@@ -212,7 +212,10 @@ export const getUsers = async (req, res) => {
 		}
 
 		const users = await User.find(query)
-			.select("-password")
+			// .select("-password")
+			.select(
+				"_id firstName lastName email countryCode mobile role status"
+			)
 			.sort({ createdAt: -1 })
 			.skip((page - 1) * limit)
 			.limit(Number(limit));

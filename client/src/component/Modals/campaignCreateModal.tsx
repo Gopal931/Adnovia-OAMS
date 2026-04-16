@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	Autocomplete,
 	Button,
@@ -20,12 +20,7 @@ import {
 } from "../../constants";
 import { useNotification } from "../../contexts/NotificationContext";
 
-import type {
-	Campaign,
-	CampaignAssignedCaller,
-	User,
-	CampaignForm,
-} from "../../types";
+import type { Campaign, User, CampaignForm } from "../../types";
 
 type Props = {
 	open: boolean;
@@ -42,9 +37,6 @@ const defaultForm: CampaignForm = {
 	assignedToCaller: [],
 	dateOfCertification: "",
 };
-
-const getCallerId = (caller: string | CampaignAssignedCaller) =>
-	typeof caller === "string" ? caller : caller._id;
 
 const getCallerLabel = (
 	caller: Pick<User, "_id" | "firstName" | "lastName" | "email">
@@ -70,6 +62,7 @@ function CreateCampaignModal({
 		useState("");
 
 	const isEditMode = Boolean(campaignToEdit?._id);
+	const assignedCallerIdsRef = useRef<string[]>([]);
 
 	useEffect(() => {
 		if (!open) {
@@ -85,39 +78,67 @@ function CreateCampaignModal({
 				campaignStatus:
 					campaignToEdit.campaignStatus ??
 					campaignStatusValues.Active,
-				assignedToCaller: (campaignToEdit.assignedToCaller ?? []).map(
-					getCallerId
-				),
+				assignedToCaller: [],
 				dateOfCertification:
 					campaignToEdit.bootcampCampaignMetaData?.dateOfCertification?.slice(
 						0,
 						10
 					) ?? "",
 			});
-			setCallers(prev => {
-				const assignedCallers = (campaignToEdit.assignedToCaller ?? [])
-					.filter(
-						(caller): caller is CampaignAssignedCaller =>
-							typeof caller !== "string"
-					)
-					.map(caller => ({
-						_id: caller._id,
-						firstName: caller.firstName ?? "",
-						lastName: caller.lastName ?? "",
-						email: caller.email ?? "",
-						role: roleValues.Caller,
-						countryCode: "",
-						mobile: "",
-						status: 1,
-					}));
-
-				return [...prev, ...assignedCallers].filter(
-					(caller, index, array) =>
-						array.findIndex(item => item._id === caller._id) ===
-						index
-				);
-			});
 			setErrors({});
+
+			const fetchAssignedCallers = async () => {
+				setLoadingCallers(true);
+				try {
+					const res = await apiClient.get(
+						`/api/campaigns/${campaignToEdit._id}/callers`,
+						{ params: { all: "true" } }
+					);
+
+					const fetchedCallers: User[] = (res.data.data ?? []).map(
+						(
+							caller: Pick<
+								User,
+								| "_id"
+								| "firstName"
+								| "lastName"
+								| "email"
+								| "mobile"
+								| "countryCode"
+							>
+						) => ({
+							_id: caller._id,
+							firstName: caller.firstName ?? "",
+							lastName: caller.lastName ?? "",
+							email: caller.email ?? "",
+							role: roleValues.Caller,
+							countryCode: caller.countryCode ?? "",
+							mobile: caller.mobile ?? "",
+							status: 1,
+						})
+					);
+
+					setCallers(fetchedCallers);
+					assignedCallerIdsRef.current = fetchedCallers.map(
+						c => c._id
+					);
+					setForm(prev => ({
+						...prev,
+						assignedToCaller: fetchedCallers.map(c => c._id),
+					}));
+				} catch (error) {
+					const message = isAxiosError(error)
+						? error.response?.data?.message ||
+							error.response?.data?.error ||
+							error.message
+						: "Failed to load assigned callers";
+					showNotification(message, "error");
+				} finally {
+					setLoadingCallers(false);
+				}
+			};
+
+			fetchAssignedCallers();
 			return;
 		}
 
@@ -164,7 +185,7 @@ function CreateCampaignModal({
 
 				setCallers(prev => {
 					const selectedCallers = prev.filter(caller =>
-						form.assignedToCaller.includes(caller._id)
+						assignedCallerIdsRef.current.includes(caller._id)
 					);
 
 					return [...selectedCallers, ...activeCallers].filter(
@@ -187,12 +208,7 @@ function CreateCampaignModal({
 		};
 
 		fetchCallers();
-	}, [
-		debouncedCallerSearchTerm,
-		form.assignedToCaller,
-		open,
-		showNotification,
-	]);
+	}, [debouncedCallerSearchTerm, open, showNotification]);
 
 	const handleChange = (
 		field: keyof CampaignForm,

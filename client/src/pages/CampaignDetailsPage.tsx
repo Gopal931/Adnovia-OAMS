@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
 	Box,
@@ -67,6 +67,7 @@ function CampaignDetailsPage() {
 	const [savingCallers, setSavingCallers] = useState(false);
 	const [showAllCallers, setShowAllCallers] = useState(false);
 	const [activityModalOpen, setActivityModalOpen] = useState(false);
+	const assignedCallerIdsRef = useRef<string[]>([]);
 
 	useEffect(() => {
 		if (!id || !userId) return;
@@ -137,19 +138,34 @@ function CampaignDetailsPage() {
 
 	useEffect(() => {
 		if (!editCallersOpen) return;
+
 		const fetchCallers = async () => {
 			setLoadingCallers(true);
 			try {
 				const res = await apiClient.get("/api/users/get-users", {
 					params: { page: 1, limit: 50, search: callerSearchTerm },
 				});
-				setAllCallers(res.data.data ?? []);
+
+				const activeCallers = (res.data.data ?? []).filter(
+					(u: { role: number; status: number }) =>
+						u.role === 2 && u.status === 1
+				);
+
+				setAllCallers(prev => {
+					const selectedCallers = prev.filter(c =>
+						assignedCallerIdsRef.current.includes(c._id)
+					);
+					return [...selectedCallers, ...activeCallers].filter(
+						(c, i, arr) => arr.findIndex(x => x._id === c._id) === i
+					);
+				});
 			} catch {
 				showNotification("Failed to load callers", "error");
 			} finally {
 				setLoadingCallers(false);
 			}
 		};
+
 		const t = setTimeout(fetchCallers, 300);
 		return () => clearTimeout(t);
 	}, [editCallersOpen, callerSearchTerm]);
@@ -161,7 +177,7 @@ function CampaignDetailsPage() {
 			setCampaign(res.data.data);
 			setTotalLeads(res.data.data?.leadCount ?? 0);
 		} catch {
-			/* not critical */
+			showNotification("Failed to get leadCount", "error");
 		}
 		if (isClearingPending(userId, id!)) {
 			setHasPendingUpload(false);
@@ -191,6 +207,7 @@ function CampaignDetailsPage() {
 			showNotification("Callers updated successfully", "success");
 			const res = await apiClient.get(`/api/campaigns/${id}`);
 			setCampaign(res.data.data);
+			assignedCallerIdsRef.current = [];
 			setEditCallersOpen(false);
 		} catch (error) {
 			showNotification(getErrorMessage(error), "error");
@@ -199,12 +216,24 @@ function CampaignDetailsPage() {
 		}
 	};
 
-	const handleOpenEditCallers = () => {
-		const currentIds = (campaign?.assignedToCaller ?? []).map(c =>
-			typeof c === "string" ? c : c._id
-		);
-		setSelectedCallerIds(currentIds);
+	const handleOpenEditCallers = async () => {
 		setEditCallersOpen(true);
+		setLoadingCallers(true);
+		try {
+			const res = await apiClient.get(`/api/campaigns/${id}/callers`, {
+				params: { all: "true" },
+			});
+			const fetchedCallers = res.data.data ?? [];
+			const ids = fetchedCallers.map((c: { _id: string }) => c._id);
+
+			setAllCallers(fetchedCallers);
+			setSelectedCallerIds(ids);
+			assignedCallerIdsRef.current = ids;
+		} catch {
+			showNotification("Failed to load callers", "error");
+		} finally {
+			setLoadingCallers(false);
+		}
 	};
 
 	if (campaignLoading) return <FullScreenLoader />;
@@ -353,8 +382,10 @@ function CampaignDetailsPage() {
 							<>
 								<Stack direction="row" flexWrap="wrap" gap={1}>
 									{(showAllCallers
-										? campaign.assignedToCaller
-										: campaign.assignedToCaller.slice(0, 10)
+										? (campaign.assignedToCaller ?? [])
+										: (
+												campaign.assignedToCaller ?? []
+											).slice(0, 10)
 									).map((caller, index) =>
 										typeof caller !== "string" ? (
 											<Chip
