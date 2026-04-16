@@ -446,14 +446,15 @@ const AdminDashboard = () => {
 				);
 				setActivityData(res.data.data.activityData ?? []);
 				setGrowthData(res.data.data.growthData ?? []);
-			} catch {
+			} catch (error) {
+				showNotification(getErrorMessage(error), "error");
 				setActivityData([]);
 				setGrowthData([]);
 			} finally {
 				setChartLoading(false);
 			}
 		},
-		[]
+		[showNotification]
 	);
 
 	useEffect(() => {
