@@ -118,7 +118,7 @@ const buildCampaignPayload = (body, createdBy) => ({
 const populateCampaign = query =>
 	query.populate({
 		path: "assignedToCaller",
-		select: "firstName lastName email",
+		select: "firstName lastName email mobile countryCode",
 	});
 
 export const createCampaign = async (req, res) => {
@@ -400,12 +400,44 @@ export const getCampaigns = async (req, res) => {
 			];
 		}
 
-		const campaigns = await populateCampaign(
-			Campaign.find(query)
-				.sort({ createdAt: -1 })
-				.skip((numericPage - 1) * numericLimit)
-				.limit(numericLimit)
-		);
+		const campaigns = await Campaign.aggregate([
+			{ $match: query },
+			{ $sort: { createdAt: -1 } },
+			{ $skip: (numericPage - 1) * numericLimit },
+			{ $limit: numericLimit },
+			{
+				$lookup: {
+					from: "users",
+					localField: "assignedToCaller",
+					foreignField: "_id",
+					as: "callerDetails",
+				},
+			},
+			{
+				$addFields: {
+					callerCount: {
+						$size: {
+							$filter: {
+								input: "$callerDetails",
+								as: "caller",
+								cond: {
+									$ne: [
+										"$$caller.status",
+										userStatus.Deleted,
+									],
+								},
+							},
+						},
+					},
+				},
+			},
+			{
+				$project: {
+					assignedToCaller: 0,
+					callerDetails: 0,
+				},
+			},
+		]);
 
 		const total = await Campaign.countDocuments(query);
 		if (req.user.role === rolesValues.Caller) {
@@ -633,5 +665,114 @@ export const updateCampaignCallers = async (req, res) => {
 	} catch (err) {
 		console.error("updateCampaignCallers error:", err);
 		res.status(500).json({ message: "Failed to update callers" });
+	}
+};
+
+export const getCampaignCallers = async (req, res) => {
+	try {
+		const { id } = req.params;
+		const { page = 1, limit = 10, search = "", all = "false" } = req.query;
+
+		if (!mongoose.Types.ObjectId.isValid(id)) {
+			return res.status(400).json({ message: "Invalid campaign id" });
+		}
+
+		const campaign = await Campaign.findById(id).select(
+			"campaignName assignedToCaller"
+		);
+
+		if (!campaign) {
+			return res.status(404).json({ message: "Campaign not found" });
+		}
+
+		if (!campaign.assignedToCaller?.length) {
+			return res.status(200).json({
+				success: true,
+				data: [],
+				campaignName: campaign.campaignName,
+				pagination: {
+					total: 0,
+					page: 1,
+					limit: 10,
+					pages: 0,
+				},
+			});
+		}
+
+		const fetchAll = all === "true";
+		const numericPage = Math.max(1, Number(page) || 1);
+		const numericLimit = Math.min(100, Math.max(1, Number(limit) || 10));
+		const normalizedSearch = String(search).trim();
+
+		const searchQuery = {
+			_id: { $in: campaign.assignedToCaller },
+			status: { $ne: userStatus.Deleted },
+		};
+
+		if (normalizedSearch) {
+			const escapedSearch = normalizedSearch.replace(
+				/[.*+?^${}()|[\]\\]/g,
+				"\\$&"
+			);
+
+			searchQuery.$or = [
+				{ firstName: { $regex: escapedSearch, $options: "i" } },
+				{ lastName: { $regex: escapedSearch, $options: "i" } },
+				{ email: { $regex: escapedSearch, $options: "i" } },
+				{ mobile: { $regex: escapedSearch, $options: "i" } },
+				{
+					$expr: {
+						$regexMatch: {
+							input: {
+								$trim: {
+									input: {
+										$concat: [
+											"$firstName",
+											" ",
+											{ $ifNull: ["$lastName", ""] },
+										],
+									},
+								},
+							},
+							regex: escapedSearch,
+							options: "i",
+						},
+					},
+				},
+			];
+		}
+
+		const baseQuery = User.find(searchQuery)
+			.select("firstName lastName email countryCode mobile")
+			.sort({ createdAt: -1 })
+			.lean();
+
+		if (!fetchAll) {
+			baseQuery
+				.skip((numericPage - 1) * numericLimit)
+				.limit(numericLimit);
+		}
+
+		const [callers, total] = await Promise.all([
+			baseQuery,
+			User.countDocuments(searchQuery),
+		]);
+
+		res.status(200).json({
+			success: true,
+			data: callers,
+			campaignName: campaign.campaignName,
+			pagination: fetchAll
+				? null
+				: {
+						total,
+						page: numericPage,
+						limit: numericLimit,
+						pages: Math.ceil(total / numericLimit),
+					},
+		});
+	} catch (err) {
+		console.error("getCampaignCallers error:", err);
+		res.status(500).json({ message: "Failed to fetch campaign callers" });
 	}
 };

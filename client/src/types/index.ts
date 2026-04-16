@@ -46,6 +46,8 @@ export interface CampaignAssignedCaller {
 	firstName?: string;
 	lastName?: string;
 	email?: string;
+	mobile?: string;
+	countryCode?: string;
 }
 
 export interface BootcampCampaignMetaData {
@@ -58,7 +60,8 @@ export interface Campaign {
 	campaignDescription?: string;
 	campaignType: string;
 	campaignStatus: string;
-	assignedToCaller: Array<string | CampaignAssignedCaller>;
+	assignedToCaller?: (CampaignAssignedCaller | string)[];
+	callerCount: number;
 	leadCount: number;
 	bootcampCampaignMetaData?: BootcampCampaignMetaData;
 	createdAt: string;
