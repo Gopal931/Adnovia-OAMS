@@ -1737,11 +1737,16 @@ const AdminDashboard = () => {
 															}
 															variant="outlined"
 															sx={{
-																maxWidth: 120,
+																width: 124,
+																justifyContent:
+																	"center",
 																"& .MuiChip-label":
 																	{
 																		display:
 																			"block",
+																		width: "100%",
+																		textAlign:
+																			"center",
 																		overflow:
 																			"hidden",
 																		textOverflow:
