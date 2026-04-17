@@ -159,7 +159,6 @@ export const getUsers = async (req, res) => {
 				/[.*+?^${}()|[\]\\]/g,
 				"\\$&"
 			);
-			const digitsOnlySearch = normalizedSearch.replace(/\D/g, "");
 
 			query.$or = [
 				{ firstName: { $regex: escapedSearch, $options: "i" } },
@@ -186,29 +185,6 @@ export const getUsers = async (req, res) => {
 					},
 				},
 			];
-
-			if (digitsOnlySearch) {
-				query.$or.push({
-					$expr: {
-						$regexMatch: {
-							input: {
-								$concat: [
-									{
-										$replaceAll: {
-											input: "$countryCode",
-											find: "+",
-											replacement: "",
-										},
-									},
-									"$mobile",
-								],
-							},
-							regex: digitsOnlySearch,
-							options: "i",
-						},
-					},
-				});
-			}
 		}
 
 		const users = await User.find(query)

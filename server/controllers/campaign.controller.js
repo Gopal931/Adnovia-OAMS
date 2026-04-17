@@ -360,10 +360,18 @@ export const updateCampaign = async (req, res) => {
 
 export const getCampaigns = async (req, res) => {
 	try {
-		const { page = 1, limit = 10, search = "" } = req.query;
+		const {
+			page = 1,
+			limit = 10,
+			search = "",
+			status = "",
+			type = "",
+			startDate = "",
+			endDate = "",
+		} = req.query;
 		const normalizedSearch = String(search).trim();
-		const numericPage = Number(page);
-		const numericLimit = Number(limit);
+		const numericPage = Math.max(1, Number(page) || 1);
+		const numericLimit = Math.min(100, Math.max(1, Number(limit) || 10));
 		const query = {};
 		if (req.user.role === rolesValues.Caller) {
 			query.assignedToCaller = { $in: [req.user._id] };
@@ -372,34 +380,34 @@ export const getCampaigns = async (req, res) => {
 
 		if (normalizedSearch) {
 			const escapedSearch = escapeRegex(normalizedSearch);
-
-			query.$or = [
-				{ campaignName: { $regex: escapedSearch, $options: "i" } },
-				{
-					campaignDescription: {
-						$regex: escapedSearch,
-						$options: "i",
-					},
-				},
-				{ campaignType: { $regex: escapedSearch, $options: "i" } },
-				{ campaignStatus: { $regex: escapedSearch, $options: "i" } },
-				{
-					$expr: {
-						$regexMatch: {
-							input: {
-								$dateToString: {
-									format: "%d %b %Y",
-									date: "$createdAt",
-								},
-							},
-							regex: escapedSearch,
-							options: "i",
-						},
-					},
-				},
-			];
+			query.campaignName = { $regex: escapedSearch, $options: "i" };
 		}
 
+		if (req.user.role === rolesValues.Caller) {
+			query.assignedToCaller = { $in: [req.user._id] };
+			query.campaignStatus = "Active";
+
+			if (type) query.campaignType = type;
+			if (startDate || endDate) {
+				query.createdAt = {};
+				if (startDate) query.createdAt.$gte = new Date(startDate);
+				if (endDate)
+					query.createdAt.$lte = new Date(
+						new Date(endDate).setHours(23, 59, 59, 999)
+					);
+			}
+		} else {
+			if (status) query.campaignStatus = status;
+			if (type) query.campaignType = type;
+			if (startDate || endDate) {
+				query.createdAt = {};
+				if (startDate) query.createdAt.$gte = new Date(startDate);
+				if (endDate)
+					query.createdAt.$lte = new Date(
+						new Date(endDate).setHours(23, 59, 59, 999)
+					);
+			}
+		}
 		const campaigns = await Campaign.aggregate([
 			{ $match: query },
 			{ $sort: { createdAt: -1 } },
