@@ -1,12 +1,15 @@
 import { useState } from "react";
 import {
 	Box,
+	Button,
 	IconButton,
 	InputAdornment,
 	Menu,
 	MenuItem,
+	Select,
 	TextField,
 	Tooltip,
+	Typography,
 	Stack,
 } from "@mui/material";
 import {
@@ -23,6 +26,8 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import type { Campaign } from "../../types/index";
 import { useNavigate } from "react-router-dom";
 import { formatDate } from "../common/index";
+import { usePageFilters } from "../../hooks/usePageFilters";
+
 interface CallerCampaignsProps {
 	campaigns: Campaign[];
 	loading: boolean;
@@ -33,6 +38,12 @@ interface CallerCampaignsProps {
 	setPaginationModel: React.Dispatch<
 		React.SetStateAction<GridPaginationModel>
 	>;
+	typeFilter: string;
+	setTypeFilter: (value: string) => void;
+	startDate: string;
+	setStartDate: (value: string) => void;
+	endDate: string;
+	setEndDate: (value: string) => void;
 }
 
 function CallerCampaigns({
@@ -43,8 +54,15 @@ function CallerCampaigns({
 	setSearchTerm,
 	paginationModel,
 	setPaginationModel,
+	typeFilter,
+	setTypeFilter,
+	startDate,
+	setStartDate,
+	endDate,
+	setEndDate,
 }: CallerCampaignsProps) {
 	const navigate = useNavigate();
+	const { resetFilters } = usePageFilters("campaigns", {});
 
 	const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 	const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(
@@ -52,6 +70,12 @@ function CallerCampaigns({
 	);
 
 	const open = Boolean(anchorEl);
+
+	const hasActiveFilters =
+		searchTerm !== "" ||
+		typeFilter !== "" ||
+		startDate !== "" ||
+		endDate !== "";
 
 	const handleMenuOpen = (
 		event: React.MouseEvent<HTMLElement>,
@@ -79,7 +103,6 @@ function CallerCampaigns({
 					description.length > 100
 						? `${description.slice(0, 100)}...`
 						: description;
-
 				return (
 					<Tooltip title={truncated} placement="top">
 						<Box
@@ -147,18 +170,19 @@ function CallerCampaigns({
 				sx={{
 					display: "flex",
 					flexDirection: { xs: "column", sm: "row" },
-					justifyContent: "space-between",
+					gap: 1.5,
 					alignItems: { xs: "stretch", sm: "center" },
-					gap: 2,
 					flexShrink: 0,
+					flexWrap: { xs: "nowrap", sm: "wrap" },
+					pt: 1,
 				}}
 			>
 				<TextField
-					fullWidth
 					size="small"
-					placeholder="Search campaigns by name, type, or created date"
+					placeholder="Search by campaign name"
 					value={searchTerm}
-					onChange={event => setSearchTerm(event.target.value)}
+					onChange={e => setSearchTerm(e.target.value)}
+					sx={{ flex: 2, minWidth: { xs: "100%", sm: 180 } }}
 					slotProps={{
 						input: {
 							startAdornment: (
@@ -169,6 +193,52 @@ function CallerCampaigns({
 						},
 					}}
 				/>
+				<Select
+					size="small"
+					value={typeFilter}
+					onChange={e => setTypeFilter(e.target.value)}
+					displayEmpty
+					sx={{ flex: 1, minWidth: { xs: "100%", sm: 130 } }}
+				>
+					<MenuItem value="">
+						<Typography fontSize={13}>All Types</Typography>
+					</MenuItem>
+					<MenuItem value="Bootcamp">
+						<Typography fontSize={13}>Bootcamp</Typography>
+					</MenuItem>
+					<MenuItem value="Admission">
+						<Typography fontSize={13}>Admission</Typography>
+					</MenuItem>
+				</Select>
+				<TextField
+					size="small"
+					type="date"
+					label="From Date"
+					value={startDate}
+					onChange={e => setStartDate(e.target.value)}
+					slotProps={{ inputLabel: { shrink: true } }}
+					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
+				/>
+				<TextField
+					size="small"
+					type="date"
+					label="To Date"
+					value={endDate}
+					onChange={e => setEndDate(e.target.value)}
+					slotProps={{ inputLabel: { shrink: true } }}
+					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
+				/>
+				{hasActiveFilters && (
+					<Button
+						size="small"
+						variant="outlined"
+						color="error"
+						onClick={resetFilters}
+						sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+					>
+						Clear Filters
+					</Button>
+				)}
 			</Box>
 
 			<Box sx={{ flex: 1, overflow: "hidden", minHeight: 0 }}>
@@ -199,18 +269,12 @@ function CallerCampaigns({
 				anchorEl={anchorEl}
 				open={open}
 				onClose={handleMenuClose}
-				transformOrigin={{
-					vertical: "top",
-					horizontal: "right",
-				}}
+				transformOrigin={{ vertical: "top", horizontal: "right" }}
 				slotProps={{
 					paper: {
 						elevation: 3,
 						sx: {
-							"& .MuiMenuItem-root": {
-								fontSize: 14,
-								gap: 1.5,
-							},
+							"& .MuiMenuItem-root": { fontSize: 14, gap: 1.5 },
 						},
 					},
 				}}

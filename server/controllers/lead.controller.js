@@ -523,6 +523,7 @@ export const getLeadsByCampaign = async (req, res) => {
 					{ middleName: { $regex: escaped, $options: "i" } },
 					{ lastName: { $regex: escaped, $options: "i" } },
 					{ studentMobile: { $regex: escaped, $options: "i" } },
+					{ whatsappNumber: { $regex: escaped, $options: "i" } },
 					{ parentMobile: { $regex: escaped, $options: "i" } },
 				];
 			} else {

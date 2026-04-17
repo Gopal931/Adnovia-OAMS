@@ -397,6 +397,14 @@ function Users() {
 							variant="body2"
 							fontWeight={600}
 							color="text.primary"
+							sx={{
+								display: "inline-block",
+								maxWidth: 200,
+								whiteSpace: "nowrap",
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								verticalAlign: "bottom",
+							}}
 						>
 							{selectedUser
 								? `${selectedUser.firstName} ${selectedUser.lastName ?? ""}`.trim()

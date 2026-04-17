@@ -7,8 +7,10 @@ import {
 	InputAdornment,
 	Menu,
 	MenuItem,
+	Select,
 	TextField,
 	Tooltip,
+	Typography,
 	Stack,
 } from "@mui/material";
 import {
@@ -33,6 +35,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
 import { getErrorMessage, formatDate } from "../common/index";
+import { usePageFilters } from "../../hooks/usePageFilters";
 
 interface AdminCampaignsProps {
 	campaigns: Campaign[];
@@ -45,6 +48,14 @@ interface AdminCampaignsProps {
 		React.SetStateAction<GridPaginationModel>
 	>;
 	fetchCampaigns: () => void;
+	statusFilter: string;
+	setStatusFilter: (value: string) => void;
+	typeFilter: string;
+	setTypeFilter: (value: string) => void;
+	startDate: string;
+	setStartDate: (value: string) => void;
+	endDate: string;
+	setEndDate: (value: string) => void;
 }
 
 function AdminCampaigns({
@@ -56,9 +67,18 @@ function AdminCampaigns({
 	paginationModel,
 	setPaginationModel,
 	fetchCampaigns,
+	statusFilter,
+	setStatusFilter,
+	typeFilter,
+	setTypeFilter,
+	startDate,
+	setStartDate,
+	endDate,
+	setEndDate,
 }: AdminCampaignsProps) {
 	const { showNotification } = useNotification();
 	const navigate = useNavigate();
+	const { resetFilters } = usePageFilters("campaigns", {});
 
 	const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 	const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(
@@ -72,6 +92,13 @@ function AdminCampaigns({
 		useState<Campaign | null>(null);
 
 	const open = Boolean(anchorEl);
+
+	const hasActiveFilters =
+		searchTerm !== "" ||
+		statusFilter !== "" ||
+		typeFilter !== "" ||
+		startDate !== "" ||
+		endDate !== "";
 
 	const handleMenuOpen = (
 		event: React.MouseEvent<HTMLElement>,
@@ -104,7 +131,6 @@ function AdminCampaigns({
 						? "Inactive"
 						: "Active",
 			});
-
 			showNotification("Campaign status updated", "success");
 			fetchCampaigns();
 		} catch (error) {
@@ -125,7 +151,6 @@ function AdminCampaigns({
 					description.length > 100
 						? `${description.slice(0, 100)}...`
 						: description;
-
 				return (
 					<Tooltip title={truncated} placement="top">
 						<Box
@@ -224,22 +249,21 @@ function AdminCampaigns({
 	return (
 		<Stack sx={{ height: "100%", overflow: "hidden" }}>
 			<Box
-				mb={2}
+				mb={1.5}
 				sx={{
 					display: "flex",
 					flexDirection: { xs: "column", sm: "row" },
-					justifyContent: "space-between",
+					gap: 1.5,
 					alignItems: { xs: "stretch", sm: "center" },
-					gap: 2,
 					flexShrink: 0,
 				}}
 			>
 				<TextField
 					fullWidth
 					size="small"
-					placeholder="Search campaigns by name, type, or created date"
+					placeholder="Search by campaign name"
 					value={searchTerm}
-					onChange={event => setSearchTerm(event.target.value)}
+					onChange={e => setSearchTerm(e.target.value)}
 					slotProps={{
 						input: {
 							startAdornment: (
@@ -250,19 +274,147 @@ function AdminCampaigns({
 						},
 					}}
 				/>
-
 				<Button
 					variant="contained"
 					onClick={handleCreateCampaign}
-					sx={{
-						width: { xs: "100%", sm: "auto" },
-						whiteSpace: "nowrap",
-						px: 3,
-					}}
+					sx={{ whiteSpace: "nowrap", flexShrink: 0, px: 3 }}
 				>
 					Create Campaign
 				</Button>
 			</Box>
+
+			<Box mb={2} sx={{ flexShrink: 0 }}>
+				{/* Mobile: status + type in one row | Desktop: all in one row */}
+				<Box
+					sx={{
+						display: "flex",
+						flexDirection: "row",
+						gap: 1.5,
+						mb: { xs: 1.5, sm: 0 },
+						alignItems: "center",
+					}}
+				>
+					<Select
+						size="small"
+						value={statusFilter}
+						onChange={e => setStatusFilter(e.target.value)}
+						displayEmpty
+						sx={{ flex: 1, minWidth: 120 }}
+					>
+						<MenuItem value="">
+							<Typography fontSize={13}>All Status</Typography>
+						</MenuItem>
+						<MenuItem value="Active">
+							<Typography fontSize={13}>Active</Typography>
+						</MenuItem>
+						<MenuItem value="Inactive">
+							<Typography fontSize={13}>Inactive</Typography>
+						</MenuItem>
+					</Select>
+
+					<Select
+						size="small"
+						value={typeFilter}
+						onChange={e => setTypeFilter(e.target.value)}
+						displayEmpty
+						sx={{ flex: 1, minWidth: 120 }}
+					>
+						<MenuItem value="">
+							<Typography fontSize={13}>All Types</Typography>
+						</MenuItem>
+						<MenuItem value="Bootcamp">
+							<Typography fontSize={13}>Bootcamp</Typography>
+						</MenuItem>
+						<MenuItem value="Admission">
+							<Typography fontSize={13}>Admission</Typography>
+						</MenuItem>
+					</Select>
+
+					{/* Desktop only — dates + clear in same row */}
+					<TextField
+						size="small"
+						type="date"
+						label="From Date"
+						value={startDate}
+						onChange={e => setStartDate(e.target.value)}
+						slotProps={{ inputLabel: { shrink: true } }}
+						sx={{
+							flex: 1,
+							minWidth: 150,
+							display: { xs: "none", sm: "flex" },
+						}}
+					/>
+					<TextField
+						size="small"
+						type="date"
+						label="To Date"
+						value={endDate}
+						onChange={e => setEndDate(e.target.value)}
+						slotProps={{ inputLabel: { shrink: true } }}
+						sx={{
+							flex: 1,
+							minWidth: 150,
+							display: { xs: "none", sm: "flex" },
+						}}
+					/>
+					{hasActiveFilters && (
+						<Button
+							size="small"
+							variant="outlined"
+							color="error"
+							onClick={resetFilters}
+							sx={{
+								whiteSpace: "nowrap",
+								flexShrink: 0,
+								display: { xs: "none", sm: "flex" },
+							}}
+						>
+							Clear Filters
+						</Button>
+					)}
+				</Box>
+
+				<Box
+					sx={{
+						display: { xs: "flex", sm: "none" },
+						flexDirection: "row",
+						gap: 1.5,
+						alignItems: "center",
+						pt: 1,
+					}}
+				>
+					<TextField
+						size="small"
+						type="date"
+						label="From Date"
+						value={startDate}
+						onChange={e => setStartDate(e.target.value)}
+						slotProps={{ inputLabel: { shrink: true } }}
+						sx={{ flex: 1 }}
+					/>
+					<TextField
+						size="small"
+						type="date"
+						label="To Date"
+						value={endDate}
+						onChange={e => setEndDate(e.target.value)}
+						slotProps={{ inputLabel: { shrink: true } }}
+						sx={{ flex: 1 }}
+					/>
+					{hasActiveFilters && (
+						<Button
+							size="small"
+							variant="outlined"
+							color="error"
+							onClick={resetFilters}
+							sx={{ whiteSpace: "nowrap", flexShrink: 0 }}
+						>
+							Clear Filters
+						</Button>
+					)}
+				</Box>
+			</Box>
+
 			<Box sx={{ flex: 1, overflow: "hidden", minHeight: 0 }}>
 				<DataGrid
 					rows={campaigns}
@@ -277,10 +429,7 @@ function AdminCampaigns({
 					onRowClick={params =>
 						navigate(`/campaign/${params.row._id}`)
 					}
-					sx={{
-						cursor: "pointer",
-						height: "100%",
-					}}
+					sx={{ cursor: "pointer", height: "100%" }}
 					slotProps={{
 						loadingOverlay: {
 							variant: "circular-progress",
@@ -294,18 +443,12 @@ function AdminCampaigns({
 				anchorEl={anchorEl}
 				open={open}
 				onClose={handleMenuClose}
-				transformOrigin={{
-					vertical: "top",
-					horizontal: "right",
-				}}
+				transformOrigin={{ vertical: "top", horizontal: "right" }}
 				slotProps={{
 					paper: {
 						elevation: 3,
 						sx: {
-							"& .MuiMenuItem-root": {
-								fontSize: 14,
-								gap: 1.5,
-							},
+							"& .MuiMenuItem-root": { fontSize: 14, gap: 1.5 },
 						},
 					},
 				}}
@@ -321,23 +464,18 @@ function AdminCampaigns({
 					<PeopleAltOutlinedIcon fontSize="small" color="primary" />
 					View
 				</MenuItem>
-
 				<MenuItem
 					onClick={() => {
-						if (selectedCampaign) {
+						if (selectedCampaign)
 							handleEditCampaign(selectedCampaign);
-						}
 					}}
 				>
 					<EditIcon fontSize="small" color="info" />
 					Edit
 				</MenuItem>
-
 				<MenuItem
 					onClick={() => {
-						if (selectedCampaign) {
-							toggleStatus(selectedCampaign);
-						}
+						if (selectedCampaign) toggleStatus(selectedCampaign);
 						handleMenuClose();
 					}}
 					sx={{
