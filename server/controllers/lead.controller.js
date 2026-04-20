@@ -12,6 +12,160 @@ import { APP_CONFIG } from "../config/env.js";
 import { CallLogs } from "../models/CallLogs.js";
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const detectLeadChanges = (
+	oldLead,
+	body,
+	callerChanged,
+	oldCallerId,
+	newCallerId
+) => {
+	const {
+		firstName,
+		middleName,
+		lastName,
+		leadStatus,
+		studentMobile,
+		parentMobile,
+		whatsappNumber,
+		city,
+		class: classVal,
+		stream,
+		schoolName,
+		sourceOfLead,
+		contactPerson,
+		marksObtained,
+		dateOfTest,
+		remarks,
+		placeOfTest,
+		interestedInEngineering,
+		bootCampAttended,
+	} = body;
+
+	const changedFields = {};
+
+	const strChanged = (oldVal, newVal) =>
+		(oldVal ?? "") !== (newVal ?? "").trim();
+
+	const check = (key, oldVal, newVal) => {
+		if (oldVal !== newVal)
+			changedFields[key] = { from: oldVal, to: newVal };
+	};
+
+	if (strChanged(oldLead.firstName, firstName))
+		changedFields.firstName = {
+			from: oldLead.firstName,
+			to: firstName?.trim() ?? "",
+		};
+
+	if (strChanged(oldLead.middleName, middleName))
+		changedFields.middleName = {
+			from: oldLead.middleName,
+			to: middleName?.trim() ?? "",
+		};
+
+	if (strChanged(oldLead.lastName, lastName))
+		changedFields.lastName = {
+			from: oldLead.lastName,
+			to: lastName?.trim() ?? "",
+		};
+
+	if (strChanged(oldLead.city, city))
+		changedFields.city = { from: oldLead.city, to: city?.trim() ?? "" };
+
+	if (strChanged(oldLead.schoolName, schoolName))
+		changedFields.schoolName = {
+			from: oldLead.schoolName,
+			to: schoolName?.trim() ?? "",
+		};
+
+	if (strChanged(oldLead.contactPerson, contactPerson))
+		changedFields.contactPerson = {
+			from: oldLead.contactPerson,
+			to: contactPerson?.trim() ?? "",
+		};
+
+	if (strChanged(oldLead.placeOfTest, placeOfTest))
+		changedFields.placeOfTest = {
+			from: oldLead.placeOfTest,
+			to: placeOfTest?.trim() ?? "",
+		};
+
+	if (
+		sourceOfLead !== undefined &&
+		sourceOfLead !== "" &&
+		strChanged(oldLead.sourceOfLead, sourceOfLead)
+	)
+		changedFields.sourceOfLead = {
+			from: oldLead.sourceOfLead,
+			to: sourceOfLead?.trim() ?? "",
+		};
+
+	check("class", oldLead.class, classVal ?? "");
+	check("stream", oldLead.stream, stream ?? "");
+
+	if (strChanged(oldLead.studentMobile, studentMobile))
+		changedFields.studentMobile = {
+			from: oldLead.studentMobile,
+			to: studentMobile?.trim() ?? "",
+		};
+
+	if (strChanged(oldLead.parentMobile, parentMobile))
+		changedFields.parentMobile = {
+			from: oldLead.parentMobile,
+			to: parentMobile?.trim() ?? "",
+		};
+
+	if (strChanged(oldLead.whatsappNumber, whatsappNumber))
+		changedFields.whatsappNumber = {
+			from: oldLead.whatsappNumber,
+			to: whatsappNumber?.trim() ?? "",
+		};
+
+	if (leadStatus !== undefined && oldLead.leadStatus !== Number(leadStatus))
+		changedFields.leadStatus = {
+			from: oldLead.leadStatus,
+			to: Number(leadStatus),
+		};
+
+	if ((oldLead.marksObtained ?? "") !== (marksObtained ?? ""))
+		changedFields.marksObtained = {
+			from: oldLead.marksObtained,
+			to: marksObtained ?? null,
+		};
+
+	check(
+		"interestedInEngineering",
+		oldLead.interestedInEngineering,
+		interestedInEngineering
+	);
+	check("bootCampAttended", oldLead.bootCampAttended, bootCampAttended);
+
+	const oldDate = oldLead.dateOfTest
+		? new Date(oldLead.dateOfTest).toISOString().slice(0, 10)
+		: null;
+	const newDate = dateOfTest
+		? new Date(dateOfTest).toISOString().slice(0, 10)
+		: null;
+	if (oldDate !== newDate)
+		changedFields.dateOfTest = { from: oldDate, to: newDate };
+
+	if (remarks?.trim()) {
+		const lastRemark = oldLead.remarks?.length
+			? oldLead.remarks[oldLead.remarks.length - 1].message
+			: null;
+
+		changedFields.remarks = {
+			from: lastRemark,
+			to: remarks.trim(),
+		};
+	}
+
+	if (callerChanged)
+		changedFields.assignedCaller = { from: oldCallerId, to: newCallerId };
+
+	return changedFields;
+};
+
 const validateLeads = leads => {
 	const valid = [];
 	const failed = [];
@@ -321,17 +475,25 @@ export const uploadLeadBatch = async (req, res) => {
 				uploadSessionId,
 				status: "completed",
 			});
-			const allLeadIds = ops.flatMap(op => op.leadIds ?? []);
-			const totalSaved = allLeadIds.length;
+
+			const totalSaved = ops.reduce(
+				(sum, op) => sum + (op.leadIds?.length ?? 0),
+				0
+			);
+
+			const totalFailed = await FailedLead.countDocuments({
+				campaignId,
+				uploadSessionId,
+			});
 
 			await logActivity({
 				createdBy: req.user,
 				action: activityLogActions.LEAD_BATCH_UPLOADED,
-				summary: `${totalSaved} Leads uploaded`,
+				summary: `${req.user.firstName} uploaded ${totalSaved} leads`,
 				campaignId,
-				leadIds: allLeadIds,
 				metadata: {
 					totalSaved,
+					totalFailed,
 					uploadSessionId,
 				},
 			});
@@ -674,6 +836,108 @@ export const getLeadStageCounts = async (req, res) => {
 		});
 	}
 };
+export const assignCallerToLeads = async (req, res) => {
+	try {
+		const { leadIds, callerId, campaignId, stage } = req.body;
+
+		if (!Array.isArray(leadIds) || leadIds.length === 0) {
+			return res.status(400).json({
+				message: "No leads selected. Please select at least one lead.",
+			});
+		}
+
+		if (!callerId || !mongoose.Types.ObjectId.isValid(callerId)) {
+			return res.status(400).json({
+				message: "Invalid caller selected. Please try again.",
+			});
+		}
+
+		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
+			return res.status(400).json({ message: "Invalid campaign." });
+		}
+
+		const validIds = leadIds
+			.filter(id => mongoose.Types.ObjectId.isValid(id))
+			.map(id => new mongoose.Types.ObjectId(id));
+
+		if (validIds.length === 0) {
+			return res.status(400).json({
+				message: "Invalid lead IDs provided.",
+			});
+		}
+
+		//fetch current leads to know each one
+		const existingLeads = await Lead.find(
+			{
+				_id: { $in: validIds },
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				isDeleted: { $ne: true },
+			},
+			{ _id: 1, assignedCaller: 1, stage: 1 }
+		);
+
+		if (existingLeads.length === 0) {
+			return res.status(404).json({ message: "No leads found." });
+		}
+
+		const now = new Date();
+		const callerObjectId = new mongoose.Types.ObjectId(callerId);
+
+		const bulkOps = existingLeads.map(lead => {
+			const callerFrom = lead.assignedCaller ?? null;
+			const action =
+				callerFrom &&
+				callerFrom.toString() !== callerObjectId.toString()
+					? "reassigned"
+					: !callerFrom
+						? "assigned"
+						: "assigned"; // same caller re-assigned
+
+			return {
+				updateOne: {
+					filter: { _id: lead._id },
+					update: {
+						$set: { assignedCaller: callerObjectId },
+						$push: {
+							callerHistory: {
+								action,
+								callerFrom,
+								callerTo: callerObjectId,
+								stage: stage ?? lead.stage,
+								assignedBy: req.user._id,
+								timestamp: now,
+							},
+						},
+					},
+				},
+			};
+		});
+
+		const result = await Lead.bulkWrite(bulkOps);
+
+		await logActivity({
+			createdBy: req.user,
+			action: activityLogActions.LEAD_CALLER_ASSIGNED,
+			summary: `Caller assigned to ${result.modifiedCount} Leads`,
+			campaignId,
+			leadIds: validIds,
+			metadata: {
+				callerId,
+			},
+		});
+
+		return res.status(200).json({
+			success: true,
+			assigned: result.modifiedCount,
+			message: `Caller assigned to ${result.modifiedCount} leads successfully.`,
+		});
+	} catch (err) {
+		console.error("assignCallerToLeads error:", err);
+		res.status(500).json({
+			message: "Failed to assign caller. Please try again.",
+		});
+	}
+};
 
 export const moveLeadsToNextStage = async (req, res) => {
 	try {
@@ -763,8 +1027,10 @@ export const moveLeadsToNextStage = async (req, res) => {
 			campaignId,
 			leadIds: validIds,
 			metadata: {
-				from: currentStage,
-				to: nextStage,
+				changedStage: {
+					from: currentStage,
+					to: nextStage,
+				},
 				count: result.modifiedCount,
 			},
 		});
@@ -778,110 +1044,6 @@ export const moveLeadsToNextStage = async (req, res) => {
 		console.error("moveLeadsToNextStage error:", err);
 		res.status(500).json({
 			message: "Failed to move leads. Please try again.",
-		});
-	}
-};
-
-export const assignCallerToLeads = async (req, res) => {
-	try {
-		const { leadIds, callerId, campaignId, stage } = req.body;
-
-		if (!Array.isArray(leadIds) || leadIds.length === 0) {
-			return res.status(400).json({
-				message: "No leads selected. Please select at least one lead.",
-			});
-		}
-
-		if (!callerId || !mongoose.Types.ObjectId.isValid(callerId)) {
-			return res.status(400).json({
-				message: "Invalid caller selected. Please try again.",
-			});
-		}
-
-		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
-			return res.status(400).json({ message: "Invalid campaign." });
-		}
-
-		const validIds = leadIds
-			.filter(id => mongoose.Types.ObjectId.isValid(id))
-			.map(id => new mongoose.Types.ObjectId(id));
-
-		if (validIds.length === 0) {
-			return res.status(400).json({
-				message: "Invalid lead IDs provided.",
-			});
-		}
-
-		//fetch current leads to know each one
-		const existingLeads = await Lead.find(
-			{
-				_id: { $in: validIds },
-				campaignId: new mongoose.Types.ObjectId(campaignId),
-				isDeleted: { $ne: true },
-			},
-			{ _id: 1, assignedCaller: 1, stage: 1 }
-		);
-
-		if (existingLeads.length === 0) {
-			return res.status(404).json({ message: "No leads found." });
-		}
-
-		const now = new Date();
-		const callerObjectId = new mongoose.Types.ObjectId(callerId);
-
-		const bulkOps = existingLeads.map(lead => {
-			const callerFrom = lead.assignedCaller ?? null;
-			const action =
-				callerFrom &&
-				callerFrom.toString() !== callerObjectId.toString()
-					? "reassigned"
-					: !callerFrom
-						? "assigned"
-						: "assigned"; // same caller re-assigned
-
-			return {
-				updateOne: {
-					filter: { _id: lead._id },
-					update: {
-						$set: { assignedCaller: callerObjectId },
-						$push: {
-							callerHistory: {
-								action,
-								callerFrom,
-								callerTo: callerObjectId,
-								stage: stage ?? lead.stage,
-								assignedBy: req.user._id,
-								timestamp: now,
-							},
-						},
-					},
-				},
-			};
-		});
-
-		const result = await Lead.bulkWrite(bulkOps);
-
-		await logActivity({
-			createdBy: req.user,
-			action: activityLogActions.LEAD_CALLER_ASSIGNED,
-			summary: `Caller assigned to ${result.modifiedCount} Leads`,
-			campaignId,
-			leadIds: validIds,
-			metadata: {
-				callerId,
-				count: result.modifiedCount,
-			},
-		});
-
-		return res.status(200).json({
-			success: true,
-			assigned: result.modifiedCount,
-			message: `Caller assigned to ${result.modifiedCount} leads successfully.`,
-		});
-	} catch (err) {
-		console.error("assignCallerToLeads error:", err);
-		res.status(500).json({
-			message: "Failed to assign caller. Please try again.",
 		});
 	}
 };
@@ -972,8 +1134,10 @@ export const moveLeadsToPreviousStage = async (req, res) => {
 			campaignId,
 			leadIds: validIds,
 			metadata: {
-				from: Number(currentStage),
-				to: prevStage,
+				changedStage: {
+					from: Number(currentStage),
+					to: prevStage,
+				},
 				count: result.modifiedCount,
 			},
 		});
@@ -1111,8 +1275,9 @@ export const updateLead = async (req, res) => {
 			stream,
 			schoolName,
 			sourceOfLead:
-				req.user.role === rolesValues.Admin ? sourceOfLead : undefined,
-			contactPerson,
+				req.user.role === rolesValues.Admin
+					? sourceOfLead
+					: oldLead.sourceOfLead,
 			marksObtained,
 			lastCallDate:
 				oldLead.leadStatus !== Number(leadStatus)
@@ -1174,77 +1339,13 @@ export const updateLead = async (req, res) => {
 			});
 		}
 
-		const changedFields = {};
-
-		if ((oldLead.firstName ?? "") !== (firstName ?? "").trim())
-			changedFields.firstName = {
-				from: oldLead.firstName,
-				to: firstName.trim(),
-			};
-
-		if ((oldLead.middleName ?? "") !== (middleName ?? "").trim())
-			changedFields.middleName = {
-				from: oldLead.middleName,
-				to: middleName?.trim() ?? "",
-			};
-
-		if ((oldLead.lastName ?? "") !== (lastName ?? "").trim())
-			changedFields.lastName = {
-				from: oldLead.lastName,
-				to: lastName?.trim() ?? "",
-			};
-
-		if (oldLead.leadStatus !== Number(leadStatus))
-			changedFields.leadStatus = {
-				from: oldLead.leadStatus,
-				to: Number(leadStatus),
-			};
-
-		if ((oldLead.studentMobile ?? "") !== (studentMobile ?? "").trim())
-			changedFields.studentMobile = {
-				from: oldLead.studentMobile,
-				to: studentMobile?.trim() ?? "",
-			};
-
-		if ((oldLead.parentMobile ?? "") !== (parentMobile ?? "").trim())
-			changedFields.parentMobile = {
-				from: oldLead.parentMobile,
-				to: parentMobile?.trim() ?? "",
-			};
-
-		if ((oldLead.whatsappNumber ?? "") !== (whatsappNumber ?? "").trim())
-			changedFields.whatsappNumber = {
-				from: oldLead.whatsappNumber,
-				to: whatsappNumber?.trim() ?? "",
-			};
-
-		if ((oldLead.city ?? "") !== (city ?? "").trim())
-			changedFields.city = { from: oldLead.city, to: city?.trim() ?? "" };
-
-		if ((oldLead.class ?? "") !== (classVal ?? ""))
-			changedFields.class = { from: oldLead.class, to: classVal ?? "" };
-
-		if ((oldLead.stream ?? "") !== (stream ?? ""))
-			changedFields.stream = { from: oldLead.stream, to: stream ?? "" };
-
-		if ((oldLead.schoolName ?? "") !== (schoolName ?? "").trim())
-			changedFields.schoolName = {
-				from: oldLead.schoolName,
-				to: schoolName?.trim() ?? "",
-			};
-
-		if ((oldLead.sourceOfLead ?? "") !== (sourceOfLead ?? "").trim())
-			changedFields.sourceOfLead = {
-				from: oldLead.sourceOfLead,
-				to: sourceOfLead?.trim() ?? "",
-			};
-
-		if (callerChanged) {
-			changedFields.assignedCaller = {
-				from: oldCallerId,
-				to: newCallerId,
-			};
-		}
+		const changedFields = detectLeadChanges(
+			oldLead,
+			req.body,
+			callerChanged,
+			oldCallerId,
+			newCallerId
+		);
 
 		if (Object.keys(changedFields).length > 0) {
 			await logActivity({
@@ -1255,8 +1356,6 @@ export const updateLead = async (req, res) => {
 				campaignId: updatedLead.campaignId,
 				leadIds: [updatedLead._id],
 				metadata: {
-					leadName:
-						`${updatedLead.firstName} ${updatedLead.lastName ?? ""}`.trim(),
 					changedFields,
 				},
 			});
@@ -1300,14 +1399,9 @@ export const deleteLead = async (req, res) => {
 		await logActivity({
 			createdBy: req.user,
 			action: activityLogActions.LEAD_DELETED,
-			summary:
-				`Lead ${lead.firstName} ${lead.lastName ?? ""} deleted`.trim(),
+			summary: `Lead deleted`.trim(),
 			campaignId: lead.campaignId,
 			leadIds: [lead._id],
-			metadata: {
-				leadName: `${lead.firstName} ${lead.lastName ?? ""}`.trim(),
-				stage: lead.stage,
-			},
 		});
 
 		return res.status(200).json({
@@ -1365,9 +1459,6 @@ export const deleteLeads = async (req, res) => {
 			summary: `${result.modifiedCount} Leads deleted`,
 			campaignId,
 			leadIds: validIds,
-			metadata: {
-				count: result.modifiedCount,
-			},
 		});
 
 		return res.status(200).json({

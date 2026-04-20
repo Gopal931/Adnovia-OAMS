@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, memo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
 	Autocomplete,
 	Dialog,
@@ -167,7 +167,6 @@ const CallerFilterSelect = memo(function CallerFilterSelect({
 function LeadsPage() {
 	const { id } = useParams<{ id: string }>();
 	const { showNotification } = useNotification();
-	const navigate = useNavigate();
 	const { user } = useAuth();
 	const access = getAccess(user!);
 
@@ -1070,23 +1069,6 @@ function LeadsPage() {
 					access.isAdmin && sidebarOpen && isMobile ? "64px" : 0,
 			}}
 		>
-			<Stack
-				direction="row"
-				alignItems="center"
-				spacing={0.5}
-				mb={1}
-				sx={{ cursor: "pointer", width: "fit-content" }}
-				onClick={() => navigate(`/campaign/${id}`)}
-			>
-				<ArrowBackIcon
-					fontSize="small"
-					sx={{ color: "text.secondary" }}
-				/>
-				<Typography variant="body2" color="text.secondary">
-					Back to Campaign
-				</Typography>
-			</Stack>
-
 			<Typography
 				variant={isMobile ? "h6" : "h5"}
 				fontWeight={600}

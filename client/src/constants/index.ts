@@ -76,3 +76,42 @@ export const callingStatusNumToStr: Record<number, string> = {
 	55: "Admitted",
 	60: "Not Eligible",
 };
+
+export const TOPBAR_HEIGHT = 81;
+
+export const MONTH_NAMES = [
+	"January",
+	"February",
+	"March",
+	"April",
+	"May",
+	"June",
+	"July",
+	"August",
+	"September",
+	"October",
+	"November",
+	"December",
+];
+
+export const FIELD_LABELS: Record<string, string> = {
+	firstName: "First Name",
+	middleName: "Middle Name",
+	lastName: "Last Name",
+	leadStatus: "Lead Status",
+	studentMobile: "Student Mobile",
+	parentMobile: "Parent Mobile",
+	whatsappNumber: "WhatsApp",
+	city: "City",
+	class: "Class",
+	stream: "Stream",
+	schoolName: "School Name",
+	sourceOfLead: "Source of Lead",
+	assignedCaller: "Assigned Caller",
+	remarks: "Remark",
+	campaignName: "Campaign Name",
+	campaignDescription: "Description",
+	campaignType: "Campaign Type",
+	campaignStatus: "Campaign Status",
+	dateOfCertification: "Certification Date",
+};

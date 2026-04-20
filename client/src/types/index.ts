@@ -235,3 +235,50 @@ export type CustomBarShapeProps = {
 };
 
 export type DashboardMode = "today" | "week" | "month" | "custom";
+
+export type EnrichedUser = {
+	_id: string;
+	name: string;
+	email?: string | null;
+	mobile?: string | null;
+};
+
+export type ChangedField = {
+	from: string | null | boolean | number;
+	to: string | null | boolean | number;
+};
+
+export type ActivityLog = {
+	_id: string;
+	action: number;
+	actionText: string;
+	summary: string;
+	createdBy: {
+		_id: string;
+		firstName: string;
+		lastName?: string;
+		email: string;
+		role: number;
+	};
+	campaignId: string;
+	leadIds: string[];
+	metadata: Record<string, unknown> | null;
+	createdAt: string;
+};
+
+export type ActivityLead = {
+	_id?: string;
+	name: string;
+	studentMobile?: string | null;
+	parentMobile?: string | null;
+	whatsappNumber?: string | null;
+	stage?: number | null;
+	failedReason?: string;
+	isFailed?: boolean;
+};
+
+export type ActivityMonth = {
+	year: number;
+	month: number;
+	count: number;
+};

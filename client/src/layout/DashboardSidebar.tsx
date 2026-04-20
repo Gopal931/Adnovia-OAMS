@@ -77,10 +77,12 @@ export default function DashboardLayout({ children }: Props) {
 		else setDesktopOpen(prev => !prev);
 	};
 
-	const currentPage = location.pathname.startsWith("/campaign/")
-		? "Leads"
-		: navItems.find(n => n.path === location.pathname)?.label ||
-			"Dashboard";
+	const currentPage = location.pathname.includes("/activity")
+		? "Activity"
+		: location.pathname.startsWith("/campaign/")
+			? "Leads"
+			: navItems.find(n => n.path === location.pathname)?.label ||
+				"Dashboard";
 
 	const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setAnchorEl(event.currentTarget);
