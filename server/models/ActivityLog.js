@@ -29,18 +29,11 @@ const activityLogSchema = new mongoose.Schema(
 			index: true,
 		},
 
-		// MongoDB document size limit is 16MB
 		leadIds: {
 			type: [mongoose.Schema.Types.ObjectId],
 			ref: "Lead",
 			default: [],
 		},
-
-		// changes: {
-		// 	before: { type: Object, default: null },
-		// 	after: { type: Object, default: null },
-		// },
-
 		metadata: {
 			type: Object,
 			default: null,
