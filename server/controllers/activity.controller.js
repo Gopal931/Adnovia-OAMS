@@ -222,6 +222,20 @@ export const getCampaignActivity = async (req, res) => {
 		if (month && year) {
 			const numericMonth = Number(month);
 			const numericYear = Number(year);
+
+			if (
+				isNaN(numericMonth) ||
+				numericMonth < 1 ||
+				numericMonth > 12 ||
+				isNaN(numericYear) ||
+				numericYear < 1000 ||
+				numericYear > 9999
+			) {
+				return res
+					.status(400)
+					.json({ message: "Invalid month or year provided" });
+			}
+
 			const start = new Date(numericYear, numericMonth - 1, 1);
 			const end = new Date(numericYear, numericMonth, 1);
 			query.createdAt = { $gte: start, $lt: end };
@@ -374,6 +388,7 @@ export const getActivityLeads = async (req, res) => {
 				});
 			}
 
+			// Step 1 — count total leads (no memory issue)
 			const ops = await Operation.find({
 				campaignId,
 				uploadSessionId,
@@ -398,15 +413,12 @@ export const getActivityLeads = async (req, res) => {
 				});
 			}
 
-			const pageIds = allLeadIds.slice(
-				(numericPage - 1) * numericLimit,
-				numericPage * numericLimit
-			);
-
-			const leads = await Lead.find({ _id: { $in: pageIds } })
+			const leads = await Lead.find({ _id: { $in: allLeadIds } })
 				.select(
 					"firstName lastName studentMobile parentMobile whatsappNumber stage"
 				)
+				.skip((numericPage - 1) * numericLimit)
+				.limit(numericLimit)
 				.lean();
 
 			return res.status(200).json({

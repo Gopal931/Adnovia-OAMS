@@ -598,7 +598,6 @@ export const getAdminDashboard = async (req, res) => {
 			campaignId && mongoose.Types.ObjectId.isValid(campaignId)
 				? new mongoose.Types.ObjectId(campaignId)
 				: null;
-		console.log("C", campaignId);
 
 		const [
 			totalLeads,

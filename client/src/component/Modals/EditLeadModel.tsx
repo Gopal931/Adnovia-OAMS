@@ -33,6 +33,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { getAccess } from "../../layout/accessRules";
 import { callingStatusNumToStr } from "../../constants/index";
 import type { LeadForm } from "../../types/index";
+import { leadStatusColor } from "../common/index";
 
 const defaultForm: LeadForm = {
 	firstName: "",
@@ -466,9 +467,10 @@ const EditLeadModel = ({
 														] ?? value
 													}
 													size="small"
+													color={leadStatusColor(
+														Number(value)
+													)}
 													sx={{
-														bgcolor: "warning.100",
-														color: "warning.800",
 														fontWeight: 600,
 														height: 24,
 													}}
@@ -488,7 +490,25 @@ const EditLeadModel = ({
 									{Object.entries(callingStatusNumToStr).map(
 										([num, label]) => (
 											<MenuItem key={num} value={num}>
-												{label}
+												<Stack
+													direction="row"
+													alignItems="center"
+													spacing={1}
+												>
+													<Chip
+														label={label}
+														size="small"
+														color={leadStatusColor(
+															Number(num)
+														)}
+														sx={{
+															fontWeight: 500,
+															height: 22,
+															pointerEvents:
+																"none",
+														}}
+													/>
+												</Stack>
 											</MenuItem>
 										)
 									)}

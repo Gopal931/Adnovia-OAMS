@@ -290,28 +290,32 @@ const ActivityLeadsList = ({
 	const loaderRef = useRef<HTMLDivElement | null>(null);
 	const pageRef = useRef(1);
 
+	const fetchLeads = useCallback(
+		async (p: number, reset = false) => {
+			setLoading(true);
+			try {
+				const res = await apiClient.get(
+					`/api/campaigns/${campaignId}/activity/${logId}/leads`,
+					{ params: { page: p, limit: 10, type } }
+				);
+				const data: ActivityLead[] = res.data.data ?? [];
+				setLeads(prev => (reset ? data : [...prev, ...data]));
+				setHasMore(p < (res.data.pagination?.pages ?? 1));
+			} catch (error) {
+				showNotification(getErrorMessage(error), "error");
+			} finally {
+				setLoading(false);
+			}
+		},
+		[campaignId, logId, type, showNotification]
+	);
+
 	useEffect(() => {
 		setLeads([]);
 		setHasMore(false);
 		pageRef.current = 1;
 		fetchLeads(1, true);
-	}, [logId, type]);
-	const fetchLeads = async (p: number, reset = false) => {
-		setLoading(true);
-		try {
-			const res = await apiClient.get(
-				`/api/campaigns/${campaignId}/activity/${logId}/leads`,
-				{ params: { page: p, limit: 10, type } }
-			);
-			const data: ActivityLead[] = res.data.data ?? [];
-			setLeads(prev => (reset ? data : [...prev, ...data]));
-			setHasMore(p < (res.data.pagination?.pages ?? 1));
-		} catch (error) {
-			showNotification(getErrorMessage(error), "error");
-		} finally {
-			setLoading(false);
-		}
-	};
+	}, [logId, type, fetchLeads]);
 
 	useEffect(() => {
 		if (!loaderRef.current) return;
@@ -326,7 +330,7 @@ const ActivityLeadsList = ({
 		);
 		observer.observe(loaderRef.current);
 		return () => observer.disconnect();
-	}, [hasMore, loading]);
+	}, [hasMore, loading, fetchLeads]);
 
 	if (loading && leads.length === 0) {
 		return (
@@ -2449,17 +2453,18 @@ export default function ActivityPage() {
 				</Stack>
 			) : (
 				<Box>
-					{months.map(m => (
-						<MonthSection
-							key={`${m.year}-${m.month}`}
-							campaignId={id!}
-							year={m.year}
-							month={m.month}
-							count={m.count}
-							selected={selected}
-							onLogClick={handleLogClick}
-						/>
-					))}
+					{id &&
+						months.map(m => (
+							<MonthSection
+								key={`${m.year}-${m.month}`}
+								campaignId={id}
+								year={m.year}
+								month={m.month}
+								count={m.count}
+								selected={selected}
+								onLogClick={handleLogClick}
+							/>
+						))}
 				</Box>
 			)}
 
