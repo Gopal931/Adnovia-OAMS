@@ -24,6 +24,7 @@ import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
 import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
 import CloseIcon from "@mui/icons-material/Close";
+import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
 import {
 	BarChart,
 	Bar,
@@ -252,6 +253,8 @@ const CallerDashboard = () => {
 
 	const customRangeReady = chartMode !== "custom" || (customFrom && customTo);
 
+	const todayDate = new Date().toISOString().split("T")[0];
+
 	useEffect(() => {
 		if (chartMode !== "custom") {
 			fetchChartData(chartMode);
@@ -369,6 +372,9 @@ const CallerDashboard = () => {
 								p: 0.5,
 								gap: 0.5,
 								flexShrink: 0,
+								overflowX: "auto",
+								"&::-webkit-scrollbar": { display: "none" },
+								scrollbarWidth: "none",
 							}}
 						>
 							{(["today", "week", "custom"] as const).map(
@@ -380,14 +386,18 @@ const CallerDashboard = () => {
 											setActiveBar(null);
 										}}
 										sx={{
-											px: 2,
-											py: 0.75,
+											px: { xs: 1.25, sm: 2 },
+											py: { xs: 0.5, sm: 0.75 },
 											borderRadius: 1.5,
 											cursor: "pointer",
-											fontSize: 13,
+											fontSize: { xs: 11, sm: 13 },
 											fontWeight: 600,
 											whiteSpace: "nowrap",
 											transition: "all 0.15s ease",
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "center",
+											flex: { xs: 1, sm: "initial" },
 											bgcolor:
 												chartMode === mode
 													? "background.paper"
@@ -416,7 +426,7 @@ const CallerDashboard = () => {
 										{mode === "today"
 											? "Today"
 											: mode === "week"
-												? "This Week"
+												? "Week"
 												: "Custom Date"}
 									</Box>
 								)
@@ -427,9 +437,13 @@ const CallerDashboard = () => {
 					{chartMode === "custom" && (
 						<Stack
 							direction="row"
-							spacing={2}
+							spacing={1}
 							mb={1.5}
 							alignItems="center"
+							justifyContent={{
+								xs: "space-between",
+								sm: "flex-start",
+							}}
 						>
 							<Typography variant="body2" color="text.secondary">
 								From
@@ -439,8 +453,11 @@ const CallerDashboard = () => {
 								size="small"
 								value={customFrom}
 								onChange={e => setCustomFrom(e.target.value)}
-								slotProps={{ inputLabel: { shrink: true } }}
-								sx={{ width: 160 }}
+								slotProps={{
+									inputLabel: { shrink: true },
+									htmlInput: { max: todayDate },
+								}}
+								sx={{ width: { xs: "100%", sm: 145 } }}
 							/>
 							<Typography variant="body2" color="text.secondary">
 								To
@@ -450,8 +467,11 @@ const CallerDashboard = () => {
 								size="small"
 								value={customTo}
 								onChange={e => setCustomTo(e.target.value)}
-								slotProps={{ inputLabel: { shrink: true } }}
-								sx={{ width: 160 }}
+								slotProps={{
+									inputLabel: { shrink: true },
+									htmlInput: { max: todayDate },
+								}}
+								sx={{ width: { xs: "100%", sm: 145 } }}
 							/>
 						</Stack>
 					)}
@@ -473,7 +493,45 @@ const CallerDashboard = () => {
 								{ outline: "none !important" },
 						}}
 					>
-						{chartLoading ? (
+						{!customRangeReady ? (
+							<Stack
+								height={280}
+								alignItems="center"
+								justifyContent="center"
+								spacing={1}
+							>
+								<Box
+									sx={{
+										width: 64,
+										height: 64,
+										borderRadius: "50%",
+										bgcolor: "rgba(25, 118, 210, 0.1)",
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "center",
+										mb: 1,
+									}}
+								>
+									<CalendarTodayOutlinedIcon
+										sx={{
+											fontSize: 32,
+											color: "primary.main",
+										}}
+									/>
+								</Box>
+								<Typography variant="h6" fontWeight={700}>
+									Select a Date Range
+								</Typography>
+								<Typography
+									variant="body2"
+									color="text.secondary"
+									textAlign="center"
+								>
+									Please select both From and To dates to view
+									your Costom range Dashboard
+								</Typography>
+							</Stack>
+						) : chartLoading ? (
 							<Stack
 								height={280}
 								alignItems="center"
@@ -769,12 +827,27 @@ const CallerDashboard = () => {
 											sx={{
 												display: "flex",
 												justifyContent: "space-between",
-												alignItems: "center",
+												alignItems: {
+													xs: "flex-start",
+													sm: "center",
+												},
+												flexDirection: {
+													xs: "column",
+													sm: "row",
+												},
+												gap: { xs: 1, sm: 0 },
 												px: 2,
 												py: 1.5,
 											}}
 										>
-											<Box sx={{ minWidth: 0, mr: 1 }}>
+											<Box
+												sx={{
+													minWidth: 0,
+													flex: 1,
+													width: "100%",
+													mr: { sm: 1 },
+												}}
+											>
 												<Typography
 													variant="body2"
 													fontWeight={600}
@@ -797,7 +870,17 @@ const CallerDashboard = () => {
 												size="small"
 												color={call.color}
 												variant="outlined"
-												sx={{ flexShrink: 0 }}
+												sx={{
+													flexShrink: 0,
+													maxWidth: "100%",
+													"& .MuiChip-label": {
+														display: "block",
+														overflow: "hidden",
+														textOverflow:
+															"ellipsis",
+														whiteSpace: "nowrap",
+													},
+												}}
 											/>
 										</Box>
 										{index < recentCallRows.length - 1 && (
