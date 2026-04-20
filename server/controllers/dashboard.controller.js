@@ -489,30 +489,10 @@ const getAdminTopCallers = callDateFilter =>
 			$group: {
 				_id: "$callerId",
 				totalCalls: { $sum: 1 },
-				converted: {
-					$sum: {
-						$cond: [{ $eq: ["$leadStatusAfterCall", 55] }, 1, 0],
-					},
-				},
 			},
 		},
 		{ $match: { totalCalls: { $gt: 0 } } },
-		{
-			$addFields: {
-				conversionRate: {
-					$round: [
-						{
-							$multiply: [
-								{ $divide: ["$converted", "$totalCalls"] },
-								100,
-							],
-						},
-						1,
-					],
-				},
-			},
-		},
-		{ $sort: { conversionRate: -1, totalCalls: -1 } },
+		{ $sort: { totalCalls: -1 } },
 		{ $limit: 5 },
 		{
 			$lookup: {
@@ -528,8 +508,6 @@ const getAdminTopCallers = callDateFilter =>
 			$project: {
 				_id: 1,
 				totalCalls: 1,
-				converted: 1,
-				conversionRate: 1,
 				name: {
 					$trim: {
 						input: {
@@ -560,7 +538,7 @@ const getAdminCampaignsList = dateFilter =>
 
 export const getAdminDashboard = async (req, res) => {
 	try {
-		const { campaignId, mode = "today", from, to } = req.query;
+		const { campaignId, mode = "today", from, to, pipeline } = req.query;
 
 		let start, end;
 
@@ -598,7 +576,25 @@ export const getAdminDashboard = async (req, res) => {
 			campaignId && mongoose.Types.ObjectId.isValid(campaignId)
 				? new mongoose.Types.ObjectId(campaignId)
 				: null;
-
+		if (pipeline === "true") {
+			const stagePipeline = await getAdminStagePipeline(
+				dateFilter,
+				campaignFilter
+			);
+			const stageMap = Object.fromEntries(
+				stagePipeline.map(s => [s._id, s.count])
+			);
+			return res.status(200).json({
+				success: true,
+				data: {
+					stagePipeline: [
+						{ stage: 1, leads: stageMap[1] ?? 0 },
+						{ stage: 2, leads: stageMap[2] ?? 0 },
+						{ stage: 3, leads: stageMap[3] ?? 0 },
+					],
+				},
+			});
+		}
 		const [
 			totalLeads,
 			admitted,
@@ -657,8 +653,6 @@ export const getAdminDashboard = async (req, res) => {
 			callerId: c._id,
 			name: c.name,
 			totalCalls: c.totalCalls,
-			converted: c.converted,
-			conversionRate: c.conversionRate,
 		}));
 
 		return res.status(200).json({
