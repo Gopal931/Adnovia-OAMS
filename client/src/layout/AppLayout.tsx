@@ -14,6 +14,7 @@ import ForgotPassword from "../pages/ForgotPassword";
 import ResetPassword from "../pages/ResetPassword";
 import CampaignDetailsPage from "../pages/CampaignDetailsPage";
 import LeadsPage from "../pages/LeadsPage";
+import CampaignActivity from "../pages/CampaignActivity";
 function AppLayout() {
 	const { user, loading } = useAuth();
 
@@ -90,6 +91,11 @@ function AppLayout() {
 								<Route
 									path="/campaign/:id/leads"
 									element={<LeadsPage />}
+								/>
+
+								<Route
+									path="/campaign/:id/activity"
+									element={<CampaignActivity />}
 								/>
 							</>
 						)}

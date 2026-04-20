@@ -918,18 +918,49 @@ const EditLeadModel = ({
 											}}
 										/>
 									</Stack>
-									<TextField
-										label="Place of Test"
-										fullWidth
-										size="small"
-										value={form.placeOfTest}
-										onChange={e =>
-											handleChange(
-												"placeOfTest",
-												e.target.value
-											)
-										}
-									/>
+									<Stack
+										direction={{ xs: "column", sm: "row" }}
+										spacing={2}
+									>
+										<TextField
+											label="Place of Test"
+											fullWidth
+											size="small"
+											value={form.placeOfTest}
+											onChange={e =>
+												handleChange(
+													"placeOfTest",
+													e.target.value
+												)
+											}
+										/>
+										{access.isAdmin && (
+											<TextField
+												select
+												label="Source of Lead"
+												fullWidth
+												size="small"
+												value={form.sourceOfLead}
+												onChange={e =>
+													handleChange(
+														"sourceOfLead",
+														e.target.value
+													)
+												}
+											>
+												{[
+													"School",
+													"TTN",
+													"Data Handover",
+													"BTL",
+												].map(s => (
+													<MenuItem key={s} value={s}>
+														{s}
+													</MenuItem>
+												))}
+											</TextField>
+										)}
+									</Stack>
 									<Stack
 										direction={{ xs: "column", sm: "row" }}
 										spacing={2}

@@ -209,7 +209,7 @@ function Users() {
 			minWidth: 100,
 			renderCell: (params: GridRenderCellParams) => (
 				<Chip
-					label={params.row.status === 1 ? "Active" : "Inactive"}
+					label={params.row.status === 1 ? "Enable" : "Disable"}
 					color={params.row.status === 1 ? "success" : "default"}
 					size="small"
 				/>

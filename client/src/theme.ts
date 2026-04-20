@@ -14,15 +14,18 @@ export const theme = createTheme({
 			main: "#2e7d32",
 			light: "#bbf7d0",
 			dark: "#1b5e20",
+			"50": "#f0fdf4",
 		},
 		error: {
 			main: "#e04b4b",
 			light: "#fecaca",
 			dark: "#b71c1c",
+			"50": "#fff5f5",
 		},
 		warning: {
 			main: "#ed6c02",
 			dark: "#e65100",
+			light: "#fef3c7",
 		},
 		info: {
 			main: "#0288d1",
@@ -36,6 +39,7 @@ export const theme = createTheme({
 		text: {
 			primary: "#1a1a1a",
 			secondary: "#555",
+			disabled: "#9e9e9e",
 		},
 
 		divider: "#e0e0e0",

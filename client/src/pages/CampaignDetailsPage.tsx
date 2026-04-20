@@ -35,7 +35,6 @@ import { getLeadsByCampaign } from "../utils/db";
 import { useAuth } from "../contexts/AuthContext";
 import { removeClearingFlag, isClearingPending } from "../utils/uploadCleanup";
 import HistoryIcon from "@mui/icons-material/History";
-import ActivityModal from "../component/Modals/ActivityModal";
 import { getAccess } from "../layout/accessRules";
 import { getErrorMessage } from "../component/common/index";
 
@@ -66,7 +65,6 @@ function CampaignDetailsPage() {
 	const [loadingCallers, setLoadingCallers] = useState(false);
 	const [savingCallers, setSavingCallers] = useState(false);
 	const [showAllCallers, setShowAllCallers] = useState(false);
-	const [activityModalOpen, setActivityModalOpen] = useState(false);
 	const assignedCallerIdsRef = useRef<string[]>([]);
 
 	useEffect(() => {
@@ -519,7 +517,9 @@ function CampaignDetailsPage() {
 									disableElevation
 									size="small"
 									startIcon={<HistoryIcon fontSize="small" />}
-									onClick={() => setActivityModalOpen(true)}
+									onClick={() =>
+										navigate(`/campaign/${id}/activity`)
+									}
 									sx={{
 										borderRadius: 2,
 										fontWeight: 600,
@@ -668,14 +668,6 @@ function CampaignDetailsPage() {
 						</Button>
 					</DialogActions>
 				</Dialog>
-			)}
-
-			{access.isAdmin && (
-				<ActivityModal
-					open={activityModalOpen}
-					onClose={() => setActivityModalOpen(false)}
-					campaignId={id ?? ""}
-				/>
 			)}
 		</Box>
 	);

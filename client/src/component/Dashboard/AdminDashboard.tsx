@@ -381,8 +381,8 @@ const AdminDashboard = () => {
 	};
 
 	const fetchDashboard = useCallback(
-		async (m: DashboardMode, from?: string, to?: string) => {
-			if (m === "custom" && (!from || !to)) {
+		async (mode: DashboardMode, from?: string, to?: string) => {
+			if (mode === "custom" && (!from || !to)) {
 				setDashData(prev => getEmptyDashData(prev));
 				setStagePipeline(EMPTY_STAGE_PIPELINE);
 				setDashLoading(false);
@@ -391,8 +391,8 @@ const AdminDashboard = () => {
 
 			setDashLoading(true);
 			try {
-				const params: Record<string, string> = { mode: m };
-				if (m === "custom" && from && to) {
+				const params: Record<string, string> = { mode: mode };
+				if (mode === "custom" && from && to) {
 					params.from = from;
 					params.to = to;
 				}
@@ -545,7 +545,8 @@ const AdminDashboard = () => {
 		(sum, item) => sum + item.value,
 		0
 	);
-	if (dashLoading) return <FullScreenLoader />;
+	// if (dashLoading) return <FullScreenLoader />;
+	if (dashLoading && dashData === null) return <FullScreenLoader />;
 
 	return (
 		<Box sx={{ p: 1 }}>

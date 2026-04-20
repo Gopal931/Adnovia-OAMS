@@ -161,14 +161,8 @@ export const createCampaign = async (req, res) => {
 			metadata: {
 				campaignType: campaign.campaignType,
 				campaignStatus: campaign.campaignStatus,
-				assignedCallers: (populatedCampaign.assignedToCaller || []).map(
-					caller => ({
-						id: caller._id,
-						name: `${caller.firstName} ${caller.lastName}`,
-						email: caller.email,
-					})
-				),
-				totalCallers: populatedCampaign.assignedToCaller?.length || 0,
+				assignedCallers: campaign.assignedToCaller ?? [],
+				totalCallers: campaign.assignedToCaller?.length ?? 0,
 			},
 		});
 
@@ -298,31 +292,6 @@ export const updateCampaign = async (req, res) => {
 			id => !newCallerIds.includes(id)
 		);
 
-		const [addedRaw, removedRaw] = await Promise.all([
-			addedIds.length > 0
-				? User.find({ _id: { $in: addedIds } }).select(
-						"firstName lastName email"
-					)
-				: [],
-			removedIds.length > 0
-				? User.find({ _id: { $in: removedIds } }).select(
-						"firstName lastName email"
-					)
-				: [],
-		]);
-
-		const addedCallers = addedRaw.map(user => ({
-			id: user._id,
-			name: `${user.firstName} ${user.lastName}`,
-			email: user.email,
-		}));
-
-		const removedCallers = removedRaw.map(user => ({
-			id: user._id,
-			name: `${user.firstName} ${user.lastName}`,
-			email: user.email,
-		}));
-
 		const nothingChanged =
 			Object.keys(changedFields).length === 0 &&
 			addedIds.length === 0 &&
@@ -336,8 +305,10 @@ export const updateCampaign = async (req, res) => {
 				campaignId: updatedCampaign._id,
 				metadata: {
 					changedFields,
-					addedCallers,
-					removedCallers,
+					addedCallers: addedIds,
+					removedCallers: removedIds,
+					addedCount: addedIds.length,
+					removedCount: removedIds.length,
 				},
 			});
 		}
@@ -509,6 +480,9 @@ export const updateCampaignStatus = async (req, res) => {
 			return res.status(400).json({ message: "Invalid campaign status" });
 		}
 
+		const oldCampaign =
+			await Campaign.findById(id).select("campaignStatus");
+
 		const campaign = await populateCampaign(
 			Campaign.findByIdAndUpdate(
 				id,
@@ -527,7 +501,8 @@ export const updateCampaignStatus = async (req, res) => {
 			summary: `Campaign status changed to ${campaignStatus}`,
 			campaignId: campaign._id,
 			metadata: {
-				campaignStatus,
+				from: oldCampaign.campaignStatus,
+				to: campaignStatus,
 			},
 		});
 
@@ -623,42 +598,17 @@ export const updateCampaignCallers = async (req, res) => {
 			id => !newCallerIds.includes(id)
 		);
 
-		const [addedRaw, removedRaw] = await Promise.all([
-			addedIds.length > 0
-				? User.find({ _id: { $in: addedIds } }).select(
-						"firstName lastName email"
-					)
-				: [],
-			removedIds.length > 0
-				? User.find({ _id: { $in: removedIds } }).select(
-						"firstName lastName email"
-					)
-				: [],
-		]);
-
-		const addedCallers = addedRaw.map(user => ({
-			id: user._id,
-			name: `${user.firstName} ${user.lastName}`,
-			email: user.email,
-		}));
-
-		const removedCallers = removedRaw.map(user => ({
-			id: user._id,
-			name: `${user.firstName} ${user.lastName}`,
-			email: user.email,
-		}));
-
 		const nothingChanged = addedIds.length === 0 && removedIds.length === 0;
 
 		if (!nothingChanged) {
 			await logActivity({
 				createdBy: req.user,
 				action: activityLogActions.CAMPAIGN_CALLERS_UPDATED,
-				summary: `Callers updated for "${oldCampaign.campaignName}" — ${addedIds.length} added, ${removedIds.length} removed`,
+				summary: `Callers updated for "${oldCampaign.campaignName}"`,
 				campaignId: campaign._id,
 				metadata: {
-					addedCallers,
-					removedCallers,
+					addedCallers: addedIds,
+					removedCallers: removedIds,
 					addedCount: addedIds.length,
 					removedCount: removedIds.length,
 				},
