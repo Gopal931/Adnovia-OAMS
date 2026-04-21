@@ -67,3 +67,5 @@ export const formatDate = (value?: string) => {
 		year: "numeric",
 	}).format(date);
 };
+
+export const getTodayDate = new Date().toISOString().split("T")[0];

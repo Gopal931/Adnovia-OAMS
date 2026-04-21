@@ -35,6 +35,7 @@ import { isAxiosError } from "axios";
 import CreateUserModal from "../component/Modals/userCreateModal";
 import apiClient from "../config/axios";
 import type { User } from "../types";
+import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
 
 function Users() {
 	const { showNotification } = useNotification();
@@ -294,6 +295,19 @@ function Users() {
 					autoHeight={false}
 					sx={{
 						height: "100%",
+					}}
+					slots={{
+						noRowsOverlay: () => (
+							<NoRowsOverlay
+								icon={PersonOffOutlinedIcon}
+								primaryMessage="No users found"
+								secondaryMessage={
+									searchTerm
+										? "No users match your search criteria."
+										: "No users have been added yet."
+								}
+							/>
+						),
 					}}
 					slotProps={{
 						loadingOverlay: {

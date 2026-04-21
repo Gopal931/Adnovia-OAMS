@@ -22,11 +22,13 @@ import {
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import SearchIcon from "@mui/icons-material/Search";
 import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
+import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
 
 import type { Campaign } from "../../types/index";
 import { useNavigate } from "react-router-dom";
-import { formatDate } from "../common/index";
+import { formatDate, getTodayDate } from "../common/index";
 import { usePageFilters } from "../../hooks/usePageFilters";
+import { NoRowsOverlay } from "../common/NoRowsOverlay";
 
 interface CallerCampaignsProps {
 	campaigns: Campaign[];
@@ -216,7 +218,10 @@ function CallerCampaigns({
 					label="From Date"
 					value={startDate}
 					onChange={e => setStartDate(e.target.value)}
-					slotProps={{ inputLabel: { shrink: true } }}
+					slotProps={{
+						inputLabel: { shrink: true },
+						htmlInput: { max: getTodayDate },
+					}}
 					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
 				/>
 				<TextField
@@ -225,7 +230,10 @@ function CallerCampaigns({
 					label="To Date"
 					value={endDate}
 					onChange={e => setEndDate(e.target.value)}
-					slotProps={{ inputLabel: { shrink: true } }}
+					slotProps={{
+						inputLabel: { shrink: true },
+						htmlInput: { max: getTodayDate },
+					}}
 					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
 				/>
 				{hasActiveFilters && (
@@ -256,6 +264,19 @@ function CallerCampaigns({
 						navigate(`/campaign/${params.row._id}`)
 					}
 					sx={{ cursor: "pointer", height: "100%" }}
+					slots={{
+						noRowsOverlay: () => (
+							<NoRowsOverlay
+								icon={CampaignOutlinedIcon}
+								primaryMessage="No campaigns found"
+								secondaryMessage={
+									hasActiveFilters
+										? "No campaigns match your filters."
+										: "No campaigns have been assigned to you yet."
+								}
+							/>
+						),
+					}}
 					slotProps={{
 						loadingOverlay: {
 							variant: "circular-progress",

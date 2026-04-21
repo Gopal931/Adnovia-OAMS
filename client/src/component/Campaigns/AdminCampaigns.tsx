@@ -21,6 +21,7 @@ import {
 } from "@mui/x-data-grid";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import SearchIcon from "@mui/icons-material/Search";
+import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
 
 import CreateCampaignModal from "../Modals/campaignCreateModal";
 import CallerModal from "../Modals/CallerModal";
@@ -34,8 +35,9 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import EditIcon from "@mui/icons-material/Edit";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
-import { getErrorMessage, formatDate } from "../common/index";
+import { getErrorMessage, formatDate, getTodayDate } from "../common/index";
 import { usePageFilters } from "../../hooks/usePageFilters";
+import { NoRowsOverlay } from "../common/NoRowsOverlay";
 
 interface AdminCampaignsProps {
 	campaigns: Campaign[];
@@ -337,7 +339,10 @@ function AdminCampaigns({
 						label="From Date"
 						value={startDate}
 						onChange={e => setStartDate(e.target.value)}
-						slotProps={{ inputLabel: { shrink: true } }}
+						slotProps={{
+							inputLabel: { shrink: true },
+							htmlInput: { max: getTodayDate },
+						}}
 						sx={{
 							flex: 1,
 							minWidth: 150,
@@ -350,7 +355,10 @@ function AdminCampaigns({
 						label="To Date"
 						value={endDate}
 						onChange={e => setEndDate(e.target.value)}
-						slotProps={{ inputLabel: { shrink: true } }}
+						slotProps={{
+							inputLabel: { shrink: true },
+							htmlInput: { max: getTodayDate },
+						}}
 						sx={{
 							flex: 1,
 							minWidth: 150,
@@ -389,7 +397,10 @@ function AdminCampaigns({
 						label="From Date"
 						value={startDate}
 						onChange={e => setStartDate(e.target.value)}
-						slotProps={{ inputLabel: { shrink: true } }}
+						slotProps={{
+							inputLabel: { shrink: true },
+							htmlInput: { max: getTodayDate },
+						}}
 						sx={{ flex: 1 }}
 					/>
 					<TextField
@@ -398,7 +409,10 @@ function AdminCampaigns({
 						label="To Date"
 						value={endDate}
 						onChange={e => setEndDate(e.target.value)}
-						slotProps={{ inputLabel: { shrink: true } }}
+						slotProps={{
+							inputLabel: { shrink: true },
+							htmlInput: { max: getTodayDate },
+						}}
 						sx={{ flex: 1 }}
 					/>
 					{hasActiveFilters && (
@@ -430,6 +444,19 @@ function AdminCampaigns({
 						navigate(`/campaign/${params.row._id}`)
 					}
 					sx={{ cursor: "pointer", height: "100%" }}
+					slots={{
+						noRowsOverlay: () => (
+							<NoRowsOverlay
+								icon={CampaignOutlinedIcon}
+								primaryMessage="No campaigns found"
+								secondaryMessage={
+									hasActiveFilters
+										? "No campaigns match your filters."
+										: "No campaigns have been created yet."
+								}
+							/>
+						),
+					}}
 					slotProps={{
 						loadingOverlay: {
 							variant: "circular-progress",
