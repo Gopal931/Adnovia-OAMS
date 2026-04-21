@@ -68,4 +68,4 @@ export const formatDate = (value?: string) => {
 	}).format(date);
 };
 
-export const todayDate = new Date().toISOString().split("T")[0];
+export const getTodayDate = new Date().toISOString().split("T")[0];

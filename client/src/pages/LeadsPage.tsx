@@ -58,6 +58,7 @@ import { useAuth } from "../contexts/AuthContext";
 import LeadPreviewDialog from "../component/Modals/LeadPreviewDialog";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import { leadStatusColor, getErrorMessage } from "../component/common/index";
+import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
 
 const getCallerLabel = (caller: CampaignAssignedCaller) => {
 	const fullName =
@@ -1330,46 +1331,15 @@ function LeadsPage() {
 							}}
 							slots={{
 								noRowsOverlay: () => (
-									<Stack
-										height="100%"
-										alignItems="center"
-										justifyContent="center"
-										spacing={1.5}
-									>
-										<Box
-											sx={{
-												width: 56,
-												height: 56,
-												borderRadius: "50%",
-												bgcolor: "action.hover",
-												display: "flex",
-												alignItems: "center",
-												justifyContent: "center",
-											}}
-										>
-											<PeopleAltOutlinedIcon
-												sx={{
-													fontSize: 28,
-													color: "text.disabled",
-												}}
-											/>
-										</Box>
-										<Typography
-											variant="body2"
-											fontWeight={600}
-											color="text.secondary"
-										>
-											No leads found
-										</Typography>
-										<Typography
-											variant="caption"
-											color="text.disabled"
-										>
-											{hasActiveFilters
+									<NoRowsOverlay
+										icon={PeopleAltOutlinedIcon}
+										primaryMessage="No leads found"
+										secondaryMessage={
+											hasActiveFilters
 												? "No leads match your filters."
-												: "No leads have been added to this campaign yet."}
-										</Typography>
-									</Stack>
+												: "No leads have been added to this campaign yet."
+										}
+									/>
 								),
 							}}
 							slotProps={{

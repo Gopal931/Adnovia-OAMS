@@ -35,8 +35,9 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import EditIcon from "@mui/icons-material/Edit";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import VisibilityOffIcon from "@mui/icons-material/VisibilityOff";
-import { getErrorMessage, formatDate, todayDate } from "../common/index";
+import { getErrorMessage, formatDate, getTodayDate } from "../common/index";
 import { usePageFilters } from "../../hooks/usePageFilters";
+import { NoRowsOverlay } from "../common/NoRowsOverlay";
 
 interface AdminCampaignsProps {
 	campaigns: Campaign[];
@@ -340,7 +341,7 @@ function AdminCampaigns({
 						onChange={e => setStartDate(e.target.value)}
 						slotProps={{
 							inputLabel: { shrink: true },
-							htmlInput: { max: todayDate },
+							htmlInput: { max: getTodayDate },
 						}}
 						sx={{
 							flex: 1,
@@ -356,7 +357,7 @@ function AdminCampaigns({
 						onChange={e => setEndDate(e.target.value)}
 						slotProps={{
 							inputLabel: { shrink: true },
-							htmlInput: { max: todayDate },
+							htmlInput: { max: getTodayDate },
 						}}
 						sx={{
 							flex: 1,
@@ -398,7 +399,7 @@ function AdminCampaigns({
 						onChange={e => setStartDate(e.target.value)}
 						slotProps={{
 							inputLabel: { shrink: true },
-							htmlInput: { max: todayDate },
+							htmlInput: { max: getTodayDate },
 						}}
 						sx={{ flex: 1 }}
 					/>
@@ -410,7 +411,7 @@ function AdminCampaigns({
 						onChange={e => setEndDate(e.target.value)}
 						slotProps={{
 							inputLabel: { shrink: true },
-							htmlInput: { max: todayDate },
+							htmlInput: { max: getTodayDate },
 						}}
 						sx={{ flex: 1 }}
 					/>
@@ -445,46 +446,15 @@ function AdminCampaigns({
 					sx={{ cursor: "pointer", height: "100%" }}
 					slots={{
 						noRowsOverlay: () => (
-							<Stack
-								height="100%"
-								alignItems="center"
-								justifyContent="center"
-								spacing={1.5}
-							>
-								<Box
-									sx={{
-										width: 56,
-										height: 56,
-										borderRadius: "50%",
-										bgcolor: "action.hover",
-										display: "flex",
-										alignItems: "center",
-										justifyContent: "center",
-									}}
-								>
-									<CampaignOutlinedIcon
-										sx={{
-											fontSize: 28,
-											color: "text.disabled",
-										}}
-									/>
-								</Box>
-								<Typography
-									variant="body2"
-									fontWeight={600}
-									color="text.secondary"
-								>
-									No campaigns found
-								</Typography>
-								<Typography
-									variant="caption"
-									color="text.disabled"
-								>
-									{hasActiveFilters
+							<NoRowsOverlay
+								icon={CampaignOutlinedIcon}
+								primaryMessage="No campaigns found"
+								secondaryMessage={
+									hasActiveFilters
 										? "No campaigns match your filters."
-										: "No campaigns have been created yet."}
-								</Typography>
-							</Stack>
+										: "No campaigns have been created yet."
+								}
+							/>
 						),
 					}}
 					slotProps={{

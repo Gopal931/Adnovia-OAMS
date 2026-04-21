@@ -26,8 +26,9 @@ import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
 
 import type { Campaign } from "../../types/index";
 import { useNavigate } from "react-router-dom";
-import { formatDate, todayDate } from "../common/index";
+import { formatDate, getTodayDate } from "../common/index";
 import { usePageFilters } from "../../hooks/usePageFilters";
+import { NoRowsOverlay } from "../common/NoRowsOverlay";
 
 interface CallerCampaignsProps {
 	campaigns: Campaign[];
@@ -219,7 +220,7 @@ function CallerCampaigns({
 					onChange={e => setStartDate(e.target.value)}
 					slotProps={{
 						inputLabel: { shrink: true },
-						htmlInput: { max: todayDate },
+						htmlInput: { max: getTodayDate },
 					}}
 					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
 				/>
@@ -231,7 +232,7 @@ function CallerCampaigns({
 					onChange={e => setEndDate(e.target.value)}
 					slotProps={{
 						inputLabel: { shrink: true },
-						htmlInput: { max: todayDate },
+						htmlInput: { max: getTodayDate },
 					}}
 					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
 				/>
@@ -265,46 +266,15 @@ function CallerCampaigns({
 					sx={{ cursor: "pointer", height: "100%" }}
 					slots={{
 						noRowsOverlay: () => (
-							<Stack
-								height="100%"
-								alignItems="center"
-								justifyContent="center"
-								spacing={1.5}
-							>
-								<Box
-									sx={{
-										width: 56,
-										height: 56,
-										borderRadius: "50%",
-										bgcolor: "action.hover",
-										display: "flex",
-										alignItems: "center",
-										justifyContent: "center",
-									}}
-								>
-									<CampaignOutlinedIcon
-										sx={{
-											fontSize: 28,
-											color: "text.disabled",
-										}}
-									/>
-								</Box>
-								<Typography
-									variant="body2"
-									fontWeight={600}
-									color="text.secondary"
-								>
-									No campaigns found
-								</Typography>
-								<Typography
-									variant="caption"
-									color="text.disabled"
-								>
-									{hasActiveFilters
+							<NoRowsOverlay
+								icon={CampaignOutlinedIcon}
+								primaryMessage="No campaigns found"
+								secondaryMessage={
+									hasActiveFilters
 										? "No campaigns match your filters."
-										: "No campaigns have been assigned to you yet."}
-								</Typography>
-							</Stack>
+										: "No campaigns have been assigned to you yet."
+								}
+							/>
 						),
 					}}
 					slotProps={{
