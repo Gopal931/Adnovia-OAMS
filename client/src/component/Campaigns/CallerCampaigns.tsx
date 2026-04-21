@@ -22,10 +22,11 @@ import {
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import SearchIcon from "@mui/icons-material/Search";
 import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
+import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
 
 import type { Campaign } from "../../types/index";
 import { useNavigate } from "react-router-dom";
-import { formatDate } from "../common/index";
+import { formatDate, todayDate } from "../common/index";
 import { usePageFilters } from "../../hooks/usePageFilters";
 
 interface CallerCampaignsProps {
@@ -216,7 +217,10 @@ function CallerCampaigns({
 					label="From Date"
 					value={startDate}
 					onChange={e => setStartDate(e.target.value)}
-					slotProps={{ inputLabel: { shrink: true } }}
+					slotProps={{
+						inputLabel: { shrink: true },
+						htmlInput: { max: todayDate },
+					}}
 					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
 				/>
 				<TextField
@@ -225,7 +229,10 @@ function CallerCampaigns({
 					label="To Date"
 					value={endDate}
 					onChange={e => setEndDate(e.target.value)}
-					slotProps={{ inputLabel: { shrink: true } }}
+					slotProps={{
+						inputLabel: { shrink: true },
+						htmlInput: { max: todayDate },
+					}}
 					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
 				/>
 				{hasActiveFilters && (
@@ -256,6 +263,50 @@ function CallerCampaigns({
 						navigate(`/campaign/${params.row._id}`)
 					}
 					sx={{ cursor: "pointer", height: "100%" }}
+					slots={{
+						noRowsOverlay: () => (
+							<Stack
+								height="100%"
+								alignItems="center"
+								justifyContent="center"
+								spacing={1.5}
+							>
+								<Box
+									sx={{
+										width: 56,
+										height: 56,
+										borderRadius: "50%",
+										bgcolor: "action.hover",
+										display: "flex",
+										alignItems: "center",
+										justifyContent: "center",
+									}}
+								>
+									<CampaignOutlinedIcon
+										sx={{
+											fontSize: 28,
+											color: "text.disabled",
+										}}
+									/>
+								</Box>
+								<Typography
+									variant="body2"
+									fontWeight={600}
+									color="text.secondary"
+								>
+									No campaigns found
+								</Typography>
+								<Typography
+									variant="caption"
+									color="text.disabled"
+								>
+									{hasActiveFilters
+										? "No campaigns match your filters."
+										: "No campaigns have been assigned to you yet."}
+								</Typography>
+							</Stack>
+						),
+					}}
 					slotProps={{
 						loadingOverlay: {
 							variant: "circular-progress",

@@ -53,6 +53,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import EditLeadDialog from "../component/Modals/EditLeadModel";
 import { STAGES, callingStatusNumToStr } from "../constants/index";
 import { getAccess } from "../layout/accessRules";
+import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import { useAuth } from "../contexts/AuthContext";
 import LeadPreviewDialog from "../component/Modals/LeadPreviewDialog";
 import VisibilityIcon from "@mui/icons-material/Visibility";
@@ -66,8 +67,6 @@ const getCallerLabel = (caller: CampaignAssignedCaller) => {
 
 const getLeadName = (lead: LeadRow) =>
 	[lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(" ");
-
-const PINNED_CLASS = "col-pinned-right";
 
 const menuHandlerRef = {
 	current: null as ((anchor: HTMLElement, row: LeadRow) => void) | null,
@@ -411,8 +410,6 @@ function LeadsPage() {
 			field: "actions",
 			headerName: "Actions",
 			width: 80,
-			cellClassName: PINNED_CLASS,
-			headerClassName: PINNED_CLASS,
 			sortable: false,
 			disableColumnMenu: true,
 			renderCell: params => (
@@ -1324,32 +1321,56 @@ function LeadsPage() {
 								: {})}
 							sx={{
 								height: "100%",
-								[`& .MuiDataGrid-cell.${PINNED_CLASS}`]: {
-									position: "sticky",
-									right: 0,
-									zIndex: 4,
-									backgroundColor: "background.paper",
-									borderLeft: "1px solid",
-									borderColor: "divider",
-									display: "flex",
-									alignItems: "center",
-									justifyContent: "center",
-								},
-								[`& .MuiDataGrid-columnHeader.${PINNED_CLASS}`]:
-									{
-										position: "sticky",
-										right: 0,
-										zIndex: 5,
-										backgroundColor: "background.paper",
-										borderLeft: "1px solid",
-										borderColor: "divider",
-									},
 								"& .MuiDataGrid-footerContainer": {
 									zIndex: 4,
 								},
 								// "& .MuiDataGrid-virtualScroller": {
 								// 	overflowX: "auto",
 								// },
+							}}
+							slots={{
+								noRowsOverlay: () => (
+									<Stack
+										height="100%"
+										alignItems="center"
+										justifyContent="center"
+										spacing={1.5}
+									>
+										<Box
+											sx={{
+												width: 56,
+												height: 56,
+												borderRadius: "50%",
+												bgcolor: "action.hover",
+												display: "flex",
+												alignItems: "center",
+												justifyContent: "center",
+											}}
+										>
+											<PeopleAltOutlinedIcon
+												sx={{
+													fontSize: 28,
+													color: "text.disabled",
+												}}
+											/>
+										</Box>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											color="text.secondary"
+										>
+											No leads found
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.disabled"
+										>
+											{hasActiveFilters
+												? "No leads match your filters."
+												: "No leads have been added to this campaign yet."}
+										</Typography>
+									</Stack>
+								),
 							}}
 							slotProps={{
 								loadingOverlay: {
