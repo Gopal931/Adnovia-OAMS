@@ -10,7 +10,7 @@ import crypto from "crypto";
 import { userStatus } from "../constants/index.js";
 import { sendEmail } from "../services/emaiService.js";
 import { resetPasswordTemplate } from "../utils/emailTemplates.js";
-import { verifyRecaptcha } from "../utils/verifyReCaptcha.js";
+import { verifyHCaptcha } from "../utils/verifyHCaptcha.js";
 
 export const generateAccessToken = async user => {
 	const payloadData = {
@@ -169,7 +169,7 @@ export const forgotPassword = async (req, res) => {
 				message: "Captcha Token Not Found",
 			});
 		}
-		const isCaptchaValid = await verifyRecaptcha(captchaToken);
+		const isCaptchaValid = await verifyHCaptcha(captchaToken);
 
 		if (!isCaptchaValid) {
 			return res.status(400).json({
