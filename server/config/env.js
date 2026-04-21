@@ -31,7 +31,7 @@ const envSchema = z.object({
 
 	EMAIL_FROM: z.string().email(),
 
-	RECAPTCHA_SECRET_KEY: z.string().min(1),
+	HCAPTCHA_SECRET: z.string().min(1),
 
 	S3_SPACES_KEY: z.string().min(1),
 	S3_SPACES_SECRET: z.string().min(1),

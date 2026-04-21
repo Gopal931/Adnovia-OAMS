@@ -12,13 +12,13 @@ import validator from "validator";
 import { isAxiosError } from "axios";
 import { useNavigate } from "react-router-dom";
 import apiClient from "../config/axios";
-import ReCAPTCHA from "react-google-recaptcha";
+import HCaptcha from "@hcaptcha/react-hcaptcha";
 
 export default function ForgotPassword() {
 	const [email, setEmail] = useState("");
 	const [loading, setLoading] = useState(false);
 	const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-	const captchaRef = useRef<ReCAPTCHA | null>(null);
+	const captchaRef = useRef<HCaptcha | null>(null);
 
 	const { showNotification } = useNotification();
 	const navigate = useNavigate();
@@ -58,7 +58,7 @@ export default function ForgotPassword() {
 			showNotification(message, "error");
 		} finally {
 			setLoading(false);
-			captchaRef.current?.reset();
+			captchaRef.current?.resetCaptcha();
 			setCaptchaToken(null);
 		}
 	};
@@ -112,13 +112,11 @@ export default function ForgotPassword() {
 						/>
 
 						<Box display="flex" justifyContent="center">
-							<ReCAPTCHA
+							<HCaptcha
 								ref={captchaRef}
-								sitekey={
-									import.meta.env.VITE_RECAPTCHA_SITE_KEY
-								}
-								onChange={token => setCaptchaToken(token)}
-								onExpired={() => setCaptchaToken(null)}
+								sitekey={import.meta.env.VITE_HCAPTCHA_SITE_KEY}
+								onVerify={token => setCaptchaToken(token)}
+								onExpire={() => setCaptchaToken(null)}
 							/>
 						</Box>
 
