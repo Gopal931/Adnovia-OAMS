@@ -9,7 +9,8 @@
 		"lint:fix": "eslint . --fix",
 		"format": "prettier --write \"**/*.{js,json,md,mjs}\"",
 		"format:check": "prettier --check \"**/*.{js,json,md,mjs}\"",
-		"start": "node index.js"
+		"start": "node index.js",
+		"migration": "node migration/index.js"
 	},
 	"dependencies": {
 		"@agendajs/mongo-backend": "^4.0.0",
