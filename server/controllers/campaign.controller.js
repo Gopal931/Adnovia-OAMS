@@ -105,7 +105,6 @@ const buildCampaignPayload = (body, createdBy) => ({
 	campaignType: body.campaignType.trim(),
 	campaignStatus: body.campaignStatus.trim(),
 	assignedToCaller: body.assignedToCaller ?? [],
-	leadCount: body.leadCount !== undefined ? Number(body.leadCount) : 0,
 	bootcampCampaignMetaData:
 		body.campaignType?.trim() === "Bootcamp"
 			? body.bootcampCampaignMetaData
