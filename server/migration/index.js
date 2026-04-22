@@ -7,17 +7,37 @@ const fixLeadCounts = async () => {
 	const campaigns = await Campaign.find({}, { _id: 1, campaignName: 1 });
 	console.log(`Found ${campaigns.length} campaigns to fix...`);
 
+	let successfulUpdates = 0;
+	let failedUpdates = 0;
+
 	for (const campaign of campaigns) {
-		const realCount = await Lead.countDocuments({
-			campaignId: campaign._id,
-			isDeleted: { $ne: true },
-		});
+		try {
+			const realCount = await Lead.countDocuments({
+				campaignId: campaign._id,
+				isDeleted: { $ne: true },
+			});
 
-		await Campaign.findByIdAndUpdate(campaign._id, {
-			$set: { leadCount: realCount },
-		});
+			await Campaign.findByIdAndUpdate(campaign._id, {
+				$set: { leadCount: realCount },
+			});
 
-		console.log(`"${campaign.campaignName}" leadCount is ${realCount}`);
+			console.log(`"${campaign.campaignName}" leadCount is ${realCount}`);
+			successfulUpdates++;
+		} catch (error) {
+			console.error(
+				`Failed to update leadCount for campaign "${campaign.campaignName}" (${campaign._id}):`,
+				error
+			);
+			failedUpdates++;
+		}
+	}
+
+	console.log(
+		`Migration summary: ${successfulUpdates} successful updates, ${failedUpdates} failed updates.`
+	);
+
+	if (failedUpdates > 0) {
+		throw new Error("Some campaign lead counts failed to update.");
 	}
 
 	console.log("All lead counts fixed!");
