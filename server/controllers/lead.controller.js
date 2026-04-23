@@ -7,6 +7,8 @@ import { leadValidationSchema } from "../validations/lead.validation.js";
 import { activityLogActions, rolesValues } from "../constants/index.js";
 import { logActivity } from "../utils/activityLog.js";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { spacesClient } from "../config/spaces.js";
 import { APP_CONFIG } from "../config/env.js";
 import { CallLogs } from "../models/CallLogs.js";
@@ -776,27 +778,64 @@ export const getLeadById = async (req, res) => {
 			return res.status(400).json({ message: "Invalid lead ID." });
 		}
 
-		const lead = await Lead.findOne({
-			_id: leadId,
-			isDeleted: { $ne: true },
-		})
-			.populate("assignedCaller", "firstName lastName")
-			.populate("remarks.updatedBy", "firstName lastName")
-			.populate("callerHistory.callerFrom", "firstName lastName")
-			.populate("callerHistory.callerTo", "firstName lastName")
-			.populate("callerHistory.assignedBy", "firstName lastName");
+		const [lead, callLogs] = await Promise.all([
+			Lead.findOne({ _id: leadId, isDeleted: { $ne: true } })
+				.populate("assignedCaller", "firstName lastName")
+				.populate("remarks.updatedBy", "firstName lastName")
+				.populate("callerHistory.callerFrom", "firstName lastName")
+				.populate("callerHistory.callerTo", "firstName lastName")
+				.populate("callerHistory.assignedBy", "firstName lastName"),
+
+			CallLogs.find({ leadId })
+				.populate("callerId", "firstName lastName")
+				.sort({ callDate: -1 }),
+		]);
 
 		if (!lead) {
 			return res.status(404).json({ message: "Lead not found." });
 		}
 
-		return res.status(200).json({ success: true, data: lead });
+		const callLogsWithSignedUrls = await Promise.all(
+			callLogs.map(async log => {
+				const plainLog = log.toObject();
+
+				if (!plainLog.callRecordingUrl) return plainLog;
+
+				try {
+					const baseUrl = `https://${APP_CONFIG.S3_SPACES_BUCKET}.${APP_CONFIG.S3_SPACES_REGION}.digitaloceanspaces.com/`;
+					const key = plainLog.callRecordingUrl.replace(baseUrl, "");
+
+					const command = new GetObjectCommand({
+						Bucket: APP_CONFIG.S3_SPACES_BUCKET,
+						Key: key,
+					});
+
+					const signedUrl = await getSignedUrl(
+						spacesClient,
+						command,
+						{
+							expiresIn: 3600,
+						}
+					);
+					console.log(signedUrl);
+
+					return { ...plainLog, callRecordingUrl: signedUrl };
+				} catch (err) {
+					console.error("Failed to sign URL:", err);
+					return plainLog;
+				}
+			})
+		);
+
+		return res.status(200).json({
+			success: true,
+			data: { ...lead.toObject(), callLogs: callLogsWithSignedUrls },
+		});
 	} catch (err) {
 		console.error("getLeadById error:", err);
 		res.status(500).json({ message: "Failed to fetch lead." });
 	}
 };
-
 export const getLeadStageCounts = async (req, res) => {
 	try {
 		const { id: campaignId } = req.params;
