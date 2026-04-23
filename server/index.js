@@ -13,6 +13,7 @@ import campaignRoutes from "./routes/campaign.js";
 import leadRoutes from "./routes/lead.js";
 import activityRoutes from "./routes/activity.js";
 import dashboardRoutes from "./routes/dashboard.js";
+import reportRoutes from "./routes/report.js";
 
 const app = express();
 const PORT = APP_CONFIG.PORT || 5005;
@@ -33,6 +34,7 @@ app.use("/api/campaigns", campaignRoutes);
 app.use("/api/lead", leadRoutes);
 app.use("/api/campaigns", activityRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/reports", reportRoutes);
 
 app.get("/", (_req, res) => {
 	res.send("Server is working for OMAS");
