@@ -615,6 +615,17 @@ const EditLeadModel = ({
 											>
 												{recordingFile.name}
 											</Typography>
+											<audio
+												controls
+												src={URL.createObjectURL(
+													recordingFile
+												)}
+												style={{
+													width: "100%",
+													height: 36,
+													marginTop: 8,
+												}}
+											/>
 										</>
 									) : (
 										<>
