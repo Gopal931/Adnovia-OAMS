@@ -577,9 +577,9 @@ function CampaignDetailsPage() {
 
 							<Button
 								variant="outlined"
-								onClick={() => {
-									/* report */
-								}}
+								onClick={() =>
+									navigate(`/reports?campaignId=${id}`)
+								}
 								sx={{
 									borderRadius: 2,
 									whiteSpace: "nowrap",
