@@ -210,6 +210,7 @@ const CreateUserModal = ({
 						value={form.email}
 						error={!!errors.email}
 						helperText={errors.email}
+						disabled={isEditMode}
 						onChange={e => handleChange("email", e.target.value)}
 					/>
 

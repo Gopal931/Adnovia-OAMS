@@ -113,7 +113,6 @@ export const updateUser = async (req, res) => {
 			{
 				firstName,
 				lastName,
-				email,
 				role,
 				mobile,
 				countryCode,
