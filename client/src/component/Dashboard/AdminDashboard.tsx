@@ -52,6 +52,8 @@ import FullScreenLoader from "../FullScreenLoader";
 import CloseIcon from "@mui/icons-material/Close";
 import { useNotification } from "../../contexts/NotificationContext";
 import { getErrorMessage } from "../common/index";
+import { fallbackImage } from "../../utils";
+import { Avatar } from "@mui/material";
 
 type DashboardMode = "today" | "week" | "month" | "custom";
 
@@ -423,6 +425,13 @@ const AdminDashboard = () => {
 
 	useEffect(() => {
 		if (mode === "custom" && customFrom && customTo) {
+			if (new Date(customFrom) > new Date(customTo)) {
+				showNotification(
+					"'From' date cannot be after 'To' date.",
+					"error"
+				);
+				return;
+			}
 			fetchDashboard("custom", customFrom, customTo);
 		}
 	}, [mode, customFrom, customTo, fetchDashboard]);
@@ -466,6 +475,7 @@ const AdminDashboard = () => {
 
 	useEffect(() => {
 		if (mode === "custom" && customFrom && customTo) {
+			if (new Date(customFrom) > new Date(customTo)) return;
 			fetchActivity("custom", customFrom, customTo);
 		}
 	}, [mode, customFrom, customTo, fetchActivity]);
@@ -1752,168 +1762,318 @@ const AdminDashboard = () => {
 										Recent Leads
 									</Typography>
 								</Box>
-								<Box sx={{ overflowX: "auto" }}>
-									<Table size="small">
-										<TableHead>
-											<TableRow>
-												{[
-													"Name",
-													"School",
-													"Class",
-													"Source",
-													"Status",
-												].map(col => (
-													<TableCell
-														key={col}
-														sx={{
-															fontWeight: 600,
-															color: "text.secondary",
-															fontSize: 13,
-															whiteSpace:
-																"nowrap",
-														}}
-													>
-														{col}
-													</TableCell>
-												))}
-											</TableRow>
-										</TableHead>
-										<TableBody>
-											{recentLeadsRows.length === 0 ? (
-												<TableRow>
-													<TableCell colSpan={5}>
-														<Stack
-															alignItems="center"
-															justifyContent="center"
-															spacing={1.5}
-															py={4}
-														>
-															<Box
+
+								{recentLeadsRows.length === 0 ? (
+									<Stack
+										alignItems="center"
+										justifyContent="center"
+										spacing={1.5}
+										py={4}
+									>
+										<Box
+											sx={{
+												width: 48,
+												height: 48,
+												borderRadius: "50%",
+												bgcolor: "action.hover",
+												display: "flex",
+												alignItems: "center",
+												justifyContent: "center",
+											}}
+										>
+											<PeopleAltOutlinedIcon
+												sx={{
+													fontSize: 24,
+													color: "text.disabled",
+												}}
+											/>
+										</Box>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											color="text.secondary"
+										>
+											No leads yet
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.disabled"
+										>
+											Recent leads will appear here once
+											added
+										</Typography>
+									</Stack>
+								) : (
+									<>
+										<Box
+											sx={{
+												display: {
+													xs: "none",
+													sm: "block",
+												},
+											}}
+										>
+											<Table size="small">
+												<TableHead>
+													<TableRow>
+														{[
+															"Name",
+															"School",
+															"Class",
+															"Source",
+															"Status",
+														].map(col => (
+															<TableCell
+																key={col}
 																sx={{
-																	width: 48,
-																	height: 48,
-																	borderRadius:
-																		"50%",
-																	bgcolor:
-																		"action.hover",
-																	display:
-																		"flex",
-																	alignItems:
-																		"center",
-																	justifyContent:
-																		"center",
+																	fontWeight: 600,
+																	color: "text.secondary",
+																	fontSize: 13,
+																	whiteSpace:
+																		"nowrap",
 																}}
 															>
-																<PeopleAltOutlinedIcon
-																	sx={{
-																		fontSize: 24,
-																		color: "text.disabled",
-																	}}
-																/>
-															</Box>
-															<Typography
-																variant="body2"
-																fontWeight={600}
-																color="text.secondary"
+																{col}
+															</TableCell>
+														))}
+													</TableRow>
+												</TableHead>
+												<TableBody>
+													{recentLeadsRows.map(
+														lead => (
+															<TableRow
+																key={lead._id}
+																sx={{
+																	"&:last-child td":
+																		{
+																			border: 0,
+																		},
+																}}
 															>
-																No leads yet
+																<TableCell
+																	sx={{
+																		fontWeight: 600,
+																		fontSize: 13,
+																		maxWidth: 160,
+																		whiteSpace:
+																			"nowrap",
+																		overflow:
+																			"hidden",
+																		textOverflow:
+																			"ellipsis",
+																	}}
+																>
+																	<MuiTooltip
+																		title={
+																			lead.name
+																		}
+																	>
+																		<span>
+																			{
+																				lead.name
+																			}
+																		</span>
+																	</MuiTooltip>
+																</TableCell>
+																<TableCell
+																	sx={{
+																		color: "text.secondary",
+																		fontSize: 13,
+																	}}
+																>
+																	{
+																		lead.school
+																	}
+																</TableCell>
+																<TableCell
+																	sx={{
+																		color: "text.secondary",
+																		fontSize: 13,
+																	}}
+																>
+																	{lead.class}
+																</TableCell>
+																<TableCell
+																	sx={{
+																		color: "text.secondary",
+																		fontSize: 13,
+																	}}
+																>
+																	{
+																		lead.source
+																	}
+																</TableCell>
+																<TableCell>
+																	<MuiTooltip
+																		title={
+																			lead.statusLabel
+																		}
+																	>
+																		<Chip
+																			label={
+																				lead.statusLabel
+																			}
+																			size="small"
+																			color={
+																				lead.statusColor
+																			}
+																			variant="outlined"
+																			sx={{
+																				width: 124,
+																				justifyContent:
+																					"center",
+																				"& .MuiChip-label":
+																					{
+																						display:
+																							"block",
+																						width: "100%",
+																						textAlign:
+																							"center",
+																						overflow:
+																							"hidden",
+																						textOverflow:
+																							"ellipsis",
+																						whiteSpace:
+																							"nowrap",
+																					},
+																			}}
+																		/>
+																	</MuiTooltip>
+																</TableCell>
+															</TableRow>
+														)
+													)}
+												</TableBody>
+											</Table>
+										</Box>
+
+										<Stack
+											spacing={1}
+											sx={{
+												display: {
+													xs: "flex",
+													sm: "none",
+												},
+												p: 1.5,
+											}}
+										>
+											{recentLeadsRows.map(lead => (
+												<Box
+													key={lead._id}
+													sx={{
+														border: "1px solid",
+														borderColor: "divider",
+														borderRadius: 2,
+														p: 1.5,
+														display: "flex",
+														alignItems: "center",
+														gap: 1.5,
+													}}
+												>
+													{/* Avatar */}
+													<Avatar
+														src={fallbackImage({
+															firstName:
+																lead.name?.split(
+																	" "
+																)[0] ?? "",
+															lastName:
+																lead.name?.split(
+																	" "
+																)[1] ?? "",
+														})}
+														sx={{
+															width: 36,
+															height: 36,
+															flexShrink: 0,
+														}}
+													/>
+
+													{/* Name + School + Class + Source */}
+													<Box
+														sx={{
+															flex: 1,
+															minWidth: 0,
+														}}
+													>
+														<Typography
+															variant="body2"
+															fontWeight={700}
+															noWrap
+														>
+															{lead.name}
+														</Typography>
+														<Typography
+															variant="caption"
+															color="text.secondary"
+															noWrap
+															display="block"
+														>
+															{lead.school}
+														</Typography>
+														<Box
+															sx={{
+																display: "flex",
+																gap: 0.75,
+																mt: 0.25,
+																flexWrap:
+																	"wrap",
+															}}
+														>
+															<Typography
+																variant="caption"
+																color="text.disabled"
+															>
+																{lead.class}
 															</Typography>
 															<Typography
 																variant="caption"
 																color="text.disabled"
 															>
-																Recent leads
-																will appear here
-																once added
+																•
 															</Typography>
-														</Stack>
-													</TableCell>
-												</TableRow>
-											) : (
-												recentLeadsRows.map(lead => (
-													<TableRow
-														key={lead._id}
-														sx={{
-															"&:last-child td": {
-																border: 0,
-															},
-														}}
-													>
-														<TableCell
-															sx={{
-																fontWeight: 600,
-																fontSize: 13,
-															}}
-														>
-															{lead.name}
-														</TableCell>
-														<TableCell
-															sx={{
-																color: "text.secondary",
-																fontSize: 13,
-															}}
-														>
-															{lead.school}
-														</TableCell>
-														<TableCell
-															sx={{
-																color: "text.secondary",
-																fontSize: 13,
-															}}
-														>
-															{lead.class}
-														</TableCell>
-														<TableCell
-															sx={{
-																color: "text.secondary",
-																fontSize: 13,
-															}}
-														>
-															{lead.source}
-														</TableCell>
-														<TableCell>
-															<MuiTooltip
-																title={
-																	lead.statusLabel
-																}
+															<Typography
+																variant="caption"
+																color="text.disabled"
 															>
-																<Chip
-																	label={
-																		lead.statusLabel
-																	}
-																	size="small"
-																	color={
-																		lead.statusColor
-																	}
-																	variant="outlined"
-																	sx={{
-																		width: 124,
-																		justifyContent:
-																			"center",
-																		"& .MuiChip-label":
-																			{
-																				display:
-																					"block",
-																				width: "100%",
-																				textAlign:
-																					"center",
-																				overflow:
-																					"hidden",
-																				textOverflow:
-																					"ellipsis",
-																				whiteSpace:
-																					"nowrap",
-																			},
-																	}}
-																/>
-															</MuiTooltip>
-														</TableCell>
-													</TableRow>
-												))
-											)}
-										</TableBody>
-									</Table>
-								</Box>
+																{lead.source}
+															</Typography>
+														</Box>
+													</Box>
+
+													{/* Status Chip */}
+													<MuiTooltip
+														title={lead.statusLabel}
+													>
+														<Chip
+															label={
+																lead.statusLabel
+															}
+															size="small"
+															color={
+																lead.statusColor
+															}
+															variant="outlined"
+															sx={{
+																flexShrink: 0,
+																maxWidth: 110,
+																"& .MuiChip-label":
+																	{
+																		overflow:
+																			"hidden",
+																		textOverflow:
+																			"ellipsis",
+																		whiteSpace:
+																			"nowrap",
+																	},
+															}}
+														/>
+													</MuiTooltip>
+												</Box>
+											))}
+										</Stack>
+									</>
+								)}
 							</Card>
 						</Grid>
 
@@ -2067,9 +2227,27 @@ const AdminDashboard = () => {
 						onClose={handleCloseModal}
 						maxWidth="sm"
 						fullWidth
+						PaperProps={{
+							sx: {
+								borderRadius: { xs: 1, sm: 1 },
+								m: { xs: 1.5, sm: 3 },
+								width: { xs: "calc(100% - 60px)", sm: "100%" },
+								maxHeight: { xs: "85vh", sm: "80vh" },
+								display: "flex",
+								flexDirection: "column",
+							},
+						}}
 					>
 						<DialogTitle
-							sx={{ fontWeight: 700, fontSize: 18, pb: 1, pr: 6 }}
+							sx={{
+								fontWeight: 700,
+								fontSize: { xs: 16, sm: 18 },
+								pb: 1,
+								pr: 6,
+								flexShrink: 0,
+								borderBottom: "1px solid",
+								borderColor: "divider",
+							}}
 						>
 							All Calls — {modalData?.label}
 							<IconButton
@@ -2084,80 +2262,131 @@ const AdminDashboard = () => {
 								<CloseIcon fontSize="small" />
 							</IconButton>
 						</DialogTitle>
-						<DialogContent sx={{ pt: 0, pb: 2.5 }}>
-							<Table size="small">
-								<TableHead>
-									<TableRow>
-										{[
-											"Lead Name",
-											"Campaign",
-											"Status",
-											"Time",
-										].map(col => (
-											<TableCell
-												key={col}
-												sx={{
-													fontWeight: 600,
-													color: "text.secondary",
-													fontSize: 13,
-												}}
-											>
-												{col}
-											</TableCell>
-										))}
-									</TableRow>
-								</TableHead>
-								<TableBody>
-									{modalData?.details.map((d, i) => (
-										<TableRow
-											key={i}
+
+						<DialogContent
+							sx={{
+								pt: 1.5,
+								pb: 2.5,
+								px: { xs: 1.5, sm: 2.5 },
+								overflowY: "auto",
+								flex: 1,
+							}}
+						>
+							<Stack spacing={1.5}>
+								{modalData?.details.map((d, i) => (
+									<Box
+										key={i}
+										sx={{
+											border: "1px solid",
+											borderColor: "divider",
+											borderRadius: 1,
+											p: { xs: 1.25, sm: 1.5 },
+											display: "flex",
+											alignItems: "center",
+											gap: { xs: 1, sm: 1.5 },
+										}}
+									>
+										<Avatar
+											src={fallbackImage({
+												firstName:
+													d.leadName?.split(" ")[0] ??
+													"",
+												lastName:
+													d.leadName?.split(" ")[1] ??
+													"",
+											})}
 											sx={{
-												"&:last-child td": {
-													border: 0,
-												},
+												width: { xs: 32, sm: 36 },
+												height: { xs: 32, sm: 36 },
+												flexShrink: 0,
+											}}
+										/>
+
+										<Box sx={{ flex: 1, minWidth: 0 }}>
+											<MuiTooltip
+												title={d.leadName}
+												placement="top"
+											>
+												<Typography
+													fontWeight={700}
+													noWrap
+													sx={{
+														fontSize: {
+															xs: 13,
+															sm: 14,
+														},
+													}}
+												>
+													{d.leadName}
+												</Typography>
+											</MuiTooltip>
+											<MuiTooltip
+												title={d.campaign}
+												placement="bottom"
+											>
+												<Typography
+													variant="caption"
+													color="text.secondary"
+													noWrap
+													display="block"
+													sx={{
+														fontSize: {
+															xs: 11,
+															sm: 12,
+														},
+													}}
+												>
+													{d.campaign}
+												</Typography>
+											</MuiTooltip>
+										</Box>
+
+										<Box
+											sx={{
+												flexShrink: 0,
+												textAlign: "right",
+												maxWidth: { xs: 90, sm: 130 },
 											}}
 										>
-											<TableCell
+											<Typography
+												fontWeight={700}
+												display="block"
 												sx={{
-													fontWeight: 600,
-													fontSize: 13,
-												}}
-											>
-												{d.leadName}
-											</TableCell>
-											<TableCell
-												sx={{
-													color: "text.secondary",
-													fontSize: 13,
-												}}
-											>
-												{d.campaign}
-											</TableCell>
-											<TableCell>
-												<Typography
-													variant="body2"
-													fontWeight={600}
-													color={
+													fontSize: {
+														xs: 11,
+														sm: 12,
+													},
+													color:
 														d.status === "Connected"
 															? "success.main"
 															: d.status ===
 																  "Follow-up"
 																? "warning.main"
-																: "error.main"
-													}
-												>
-													{callingStatusNumToStr[
-														d.actualStatus
-													] ?? d.status}
-												</Typography>
-											</TableCell>
-											<TableCell sx={{ fontSize: 13 }}>
+																: "error.main",
+													whiteSpace: "normal",
+													wordBreak: "break-word",
+													lineHeight: 1.3,
+												}}
+											>
+												{callingStatusNumToStr[
+													d.actualStatus
+												] ?? d.status}
+											</Typography>
+											<Typography
+												color="text.disabled"
+												sx={{
+													fontSize: {
+														xs: 10,
+														sm: 12,
+													},
+												}}
+											>
 												{d.time}
-											</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
+											</Typography>
+										</Box>
+									</Box>
+								))}
+							</Stack>
 						</DialogContent>
 					</Dialog>
 				</>
