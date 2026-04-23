@@ -39,6 +39,7 @@ import { callingStatusNumToStr } from "../../constants/index";
 import apiClient from "../../config/axios";
 import { leadStatusColor, stageLabel, formatDate } from "../common/index";
 import { fallbackImage } from "../../utils";
+import HeadphonesOutlinedIcon from "@mui/icons-material/HeadphonesOutlined";
 
 type Props = {
 	open: boolean;
@@ -163,13 +164,23 @@ const LeadPreviewDialog = ({
 		[]
 	);
 	const [historyLoading, setHistoryLoading] = useState(false);
+	const [callLogs, setCallLogs] = useState<any[]>([]);
+
 	useEffect(() => {
 		if (!open) {
 			setShowCallerHistory(false);
 			setCallerHistory([]);
 			setShowAllRemarks(false);
+			setCallLogs([]);
+			return;
 		}
-	}, [open]);
+		if (lead?._id) {
+			apiClient
+				.get(`/api/lead/${lead._id}`)
+				.then(res => setCallLogs(res.data.data.callLogs ?? []))
+				.catch(() => {});
+		}
+	}, [open, lead?._id]);
 
 	const handleToggleCallerHistory = async () => {
 		if (showCallerHistory) {
@@ -186,7 +197,7 @@ const LeadPreviewDialog = ({
 			setCallerHistory(res.data.data.callerHistory ?? []);
 			setShowCallerHistory(true);
 		} catch {
-			// silently fail
+			//
 		} finally {
 			setHistoryLoading(false);
 		}
@@ -249,6 +260,13 @@ const LeadPreviewDialog = ({
 							variant="h6"
 							fontWeight={700}
 							lineHeight={1.2}
+							sx={{
+								maxWidth: 260,
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								whiteSpace: "nowrap",
+							}}
+							title={fullName}
 						>
 							{fullName}
 						</Typography>
@@ -479,7 +497,11 @@ const LeadPreviewDialog = ({
 									<Typography
 										variant="body2"
 										color="text.primary"
-										sx={{ mb: showAllRemarks ? 2 : 0 }}
+										sx={{
+											mb: showAllRemarks ? 2 : 0,
+											wordBreak: "break-word",
+										}}
+										title={latestRemark.message}
 									>
 										{latestRemark.message}
 									</Typography>
@@ -504,6 +526,13 @@ const LeadPreviewDialog = ({
 													<Typography
 														variant="body2"
 														color="text.primary"
+														sx={{
+															mb: showAllRemarks
+																? 2
+																: 0,
+															wordBreak:
+																"break-word",
+														}}
 													>
 														{remark.message}
 													</Typography>
@@ -555,6 +584,82 @@ const LeadPreviewDialog = ({
 											))}
 									</Stack>
 								)}
+							</Box>
+						</>
+					)}
+					{callLogs.filter(log => log.callRecordingUrl).length >
+						0 && (
+						<>
+							<Divider />
+							<Box>
+								<Stack
+									direction="row"
+									alignItems="center"
+									gap={0.5}
+									mb={1.5}
+								>
+									<HeadphonesOutlinedIcon
+										fontSize="small"
+										color="primary"
+									/>
+									<Typography
+										variant="body2"
+										fontWeight={600}
+										color="text.secondary"
+									>
+										Call Recordings
+									</Typography>
+								</Stack>
+								<Stack spacing={1.5}>
+									{callLogs
+										.filter(log => log.callRecordingUrl)
+										.map((log, i) => (
+											<Box
+												key={log._id ?? i}
+												sx={{
+													p: 1.5,
+													border: "1px solid",
+													borderColor: "divider",
+													borderRadius: 2,
+													bgcolor:
+														"background.default",
+												}}
+											>
+												<Stack
+													direction="row"
+													justifyContent="space-between"
+													mb={0.75}
+												>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														{
+															log.callerId
+																?.firstName
+														}{" "}
+														{log.callerId?.lastName}
+													</Typography>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+													>
+														{formatDate(
+															log.callDate
+														)}
+													</Typography>
+												</Stack>
+												<audio
+													controls
+													src={log.callRecordingUrl}
+													style={{
+														width: "100%",
+														height: 36,
+													}}
+												/>
+											</Box>
+										))}
+								</Stack>
 							</Box>
 						</>
 					)}

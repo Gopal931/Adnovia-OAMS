@@ -2272,7 +2272,7 @@ const AdminDashboard = () => {
 								flex: 1,
 							}}
 						>
-							<Stack spacing={1.5}>
+							<Stack spacing={1.5} mt={3}>
 								{modalData?.details.map((d, i) => (
 									<Box
 										key={i}
