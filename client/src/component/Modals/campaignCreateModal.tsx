@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
 	Autocomplete,
+	Chip,
+	Tooltip,
 	Button,
 	Dialog,
 	DialogActions,
@@ -45,6 +47,10 @@ const getCallerLabel = (
 		`${caller.firstName ?? ""} ${caller.lastName ?? ""}`.trim();
 	return fullName || caller.email || caller._id;
 };
+
+const getCallerTooltip = (
+	caller: Pick<User, "_id" | "firstName" | "lastName" | "email">
+) => caller.email || "Email not available";
 
 function CreateCampaignModal({
 	open,
@@ -452,6 +458,40 @@ function CreateCampaignModal({
 							option._id === value._id
 						}
 						filterOptions={options => options}
+						renderOption={(props, option) => {
+							return (
+								<li {...props} key={option._id}>
+									<Tooltip
+										title={getCallerTooltip(option)}
+										placement="right"
+									>
+										<span>{getCallerLabel(option)}</span>
+									</Tooltip>
+								</li>
+							);
+						}}
+						renderTags={(value, getTagProps) =>
+							value.map((option, index) => {
+								const { key, ...tagProps } = getTagProps({
+									index,
+								});
+								return (
+									<Tooltip
+										key={key}
+										title={getCallerTooltip(option)}
+										placement="top"
+									>
+										<span>
+											<Chip
+												{...tagProps}
+												label={getCallerLabel(option)}
+												size="small"
+											/>
+										</span>
+									</Tooltip>
+								);
+							})
+						}
 						renderInput={params => (
 							<TextField
 								{...params}

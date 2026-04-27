@@ -15,6 +15,7 @@ import {
 	Chip,
 	CircularProgress,
 	DialogTitle,
+	Tooltip,
 } from "@mui/material";
 import { isAxiosError } from "axios";
 import CloseIcon from "@mui/icons-material/Close";
@@ -285,6 +286,14 @@ const EditLeadDialog = ({
 		const errs: Record<string, string> = {};
 		if (!leadForm.firstName.trim())
 			errs.firstName = "First name is required";
+		if (leadForm.firstName.length > 50)
+			errs.firstName = "Max 50 characters allowed";
+
+		if (leadForm.middleName && leadForm.middleName.length > 50)
+			errs.middleName = "Max 50 characters allowed";
+
+		if (leadForm.lastName && leadForm.lastName.length > 50)
+			errs.lastName = "Max 50 characters allowed";
 		if (!leadForm.city.trim()) errs.city = "City is required";
 		if (!leadForm.class) errs.class = "Class is required";
 		if (!leadForm.stream) errs.stream = "Stream is required";
@@ -799,7 +808,13 @@ const EditLeadDialog = ({
 										size="small"
 										value={leadForm.firstName}
 										error={!!leadErrors.firstName}
-										helperText={leadErrors.firstName}
+										helperText={
+											leadErrors.firstName ||
+											`${leadForm.firstName.length}/50`
+										}
+										slotProps={{
+											htmlInput: { maxLength: 50 },
+										}}
 										onChange={e =>
 											handleLeadChange(
 												"firstName",
@@ -812,6 +827,10 @@ const EditLeadDialog = ({
 										fullWidth
 										size="small"
 										value={leadForm.middleName}
+										helperText={`${leadForm.middleName.length}/50`}
+										slotProps={{
+											htmlInput: { maxLength: 50 },
+										}}
 										onChange={e =>
 											handleLeadChange(
 												"middleName",
@@ -824,6 +843,10 @@ const EditLeadDialog = ({
 										fullWidth
 										size="small"
 										value={leadForm.lastName}
+										helperText={`${leadForm.lastName.length}/50`}
+										slotProps={{
+											htmlInput: { maxLength: 50 },
+										}}
 										onChange={e =>
 											handleLeadChange(
 												"lastName",
@@ -1037,14 +1060,24 @@ const EditLeadDialog = ({
 											label="Marks Obtained"
 											fullWidth
 											size="small"
-											type="number"
+											type="text"
 											value={leadForm.marksObtained}
-											onChange={e =>
+											inputMode="numeric"
+											slotProps={{
+												htmlInput: {
+													pattern: "[0-9]*",
+												},
+											}}
+											onChange={e => {
+												const value = e.target.value;
+												if (!/^\d*$/.test(value))
+													return;
+
 												handleLeadChange(
 													"marksObtained",
-													e.target.value
-												)
-											}
+													value
+												);
+											}}
 										/>
 										<TextField
 											label="Date of Test"
@@ -1174,6 +1207,25 @@ const EditLeadDialog = ({
 											}
 											noOptionsText="No callers available"
 											clearOnEscape
+											renderOption={(props, option) => (
+												<li {...props}>
+													<Tooltip
+														title={
+															option.email ||
+															"Email not available"
+														}
+														placement="bottom"
+													>
+														<span
+															style={{
+																width: "100%",
+															}}
+														>
+															{`${option.firstName ?? ""} ${option.lastName ?? ""}`.trim()}
+														</span>
+													</Tooltip>
+												</li>
+											)}
 											renderInput={params => (
 												<TextField
 													{...params}
@@ -1294,7 +1346,6 @@ const EditLeadDialog = ({
 				</DialogActions>
 			</Dialog>
 
-			{/* Confirm: Update Lead */}
 			<Dialog
 				open={confirmEditLeadOpen}
 				onClose={() => setConfirmEditLeadOpen(false)}

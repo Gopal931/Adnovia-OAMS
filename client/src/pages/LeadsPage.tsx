@@ -391,11 +391,19 @@ function LeadsPage() {
 									}}
 								>
 									{caller?.firstName ? (
-										<Typography variant="body2">
-											{[caller.firstName, caller.lastName]
-												.filter(Boolean)
-												.join(" ")}
-										</Typography>
+										<Tooltip
+											title={caller.email}
+											placement="bottom"
+										>
+											<Typography variant="body2">
+												{[
+													caller.firstName,
+													caller.lastName,
+												]
+													.filter(Boolean)
+													.join(" ")}
+											</Typography>
+										</Tooltip>
 									) : (
 										<Typography
 											variant="body2"
@@ -1430,7 +1438,7 @@ function LeadsPage() {
 			{access.isAdmin && isMobile && (
 				<SwipeableDrawer
 					anchor="bottom"
-					open={mobileDrawerOpen}
+					open={mobileDrawerOpen && selectedLeadCount > 0}
 					onOpen={() => setMobileDrawerOpen(true)}
 					onClose={() => setMobileDrawerOpen(false)}
 					disableSwipeToOpen
@@ -1526,6 +1534,21 @@ function LeadsPage() {
 								},
 								listbox: { sx: { maxHeight: 220 } },
 							}}
+							renderOption={(props, option) => (
+								<li {...props}>
+									<Tooltip
+										title={
+											option.email ||
+											"Email not available"
+										}
+										placement="bottom"
+									>
+										<span style={{ width: "100%" }}>
+											{getCallerLabel(option)}
+										</span>
+									</Tooltip>
+								</li>
+							)}
 							renderInput={params => (
 								<TextField
 									{...params}

@@ -640,6 +640,51 @@ function CampaignDetailsPage() {
 							}
 							filterOptions={options => options}
 							sx={{ mt: 1 }}
+							renderOption={(props, option) => {
+								return (
+									<li {...props} key={option._id}>
+										<Tooltip
+											title={
+												option.email ||
+												"Email not available"
+											}
+											placement="right"
+										>
+											<span>
+												{`${option.firstName ?? ""} ${option.lastName ?? ""}`.trim() ||
+													option.email ||
+													option._id}
+											</span>
+										</Tooltip>
+									</li>
+								);
+							}}
+							renderTags={(value, getTagProps) =>
+								value.map((option, index) => {
+									const { key, ...tagProps } = getTagProps({
+										index,
+									});
+									return (
+										<Tooltip
+											key={key}
+											title={option.email}
+											placement="top"
+										>
+											<span>
+												<Chip
+													{...tagProps}
+													label={
+														`${option.firstName ?? ""} ${option.lastName ?? ""}`.trim() ||
+														option.email ||
+														option._id
+													}
+													size="small"
+												/>
+											</span>
+										</Tooltip>
+									);
+								})
+							}
 							renderInput={params => (
 								<TextField
 									{...params}
