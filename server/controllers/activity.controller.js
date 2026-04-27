@@ -8,6 +8,8 @@ import User from "../models/User.js";
 import { Lead } from "../models/Lead.js";
 import { FailedLead } from "../models/FailedLead.js";
 import { Operation } from "../models/Operation.js";
+import { CallLogs } from "../models/CallLogs.js";
+import { getSignedRecordingUrl } from "../utils/getSignedRecordingUrl.js";
 
 const getUserName = async id => {
 	if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
@@ -141,6 +143,46 @@ const enrichLeadUpdated = async meta => {
 	return enriched;
 };
 
+const enrichCallLogAdded = async meta => {
+	const enriched = { ...meta };
+
+	if (enriched.callLogId) {
+		const callLog = await CallLogs.findById(enriched.callLogId)
+			.populate("callerId", "firstName lastName email")
+			.lean();
+
+		if (callLog) {
+			const signedRecordingUrl = callLog.callRecordingUrl
+				? await getSignedRecordingUrl(callLog.callRecordingUrl)
+				: null;
+			enriched.callLog = {
+				remarks: callLog.remarks,
+				leadStatusAfterCall: callLog.leadStatusAfterCall,
+				callPickedBy: callLog.callPickedBy ?? null,
+				feeDiscussion: callLog.feeDiscussion ?? null,
+				scopeOfDegree: callLog.scopeOfDegree ?? null,
+				programDetails: callLog.programDetails ?? null,
+				campusLocation: callLog.campusLocation ?? null,
+				uspsExplained: callLog.uspsExplained ?? null,
+				nextAction: callLog.nextAction ?? null,
+				hasRecording: !!callLog.callRecordingUrl,
+				callRecordingUrl: signedRecordingUrl ?? null,
+				callDate: callLog.callDate,
+				caller: callLog.callerId
+					? {
+							_id: callLog.callerId._id,
+							name: `${callLog.callerId.firstName} ${callLog.callerId.lastName ?? ""}`.trim(),
+							email: callLog.callerId.email ?? null,
+						}
+					: null,
+			};
+			delete enriched.callLogId;
+		}
+	}
+
+	return enriched;
+};
+
 const enrichLeadDeleted = async (meta, leadIds) => {
 	const leadId = leadIds?.[0];
 	if (!leadId || !mongoose.Types.ObjectId.isValid(String(leadId)))
@@ -203,6 +245,7 @@ const ENRICHMENT_MAP = {
 	[activityLogActions.LEAD_BULK_DELETED]: enrichLeadBulkDeleted,
 	[activityLogActions.LEAD_CALLER_ASSIGNED]: enrichLeadCallerAssigned,
 	[activityLogActions.LEAD_STAGE_CHANGED]: enrichLeadStageChanged,
+	[activityLogActions.CALL_LOG_ADDED]: enrichCallLogAdded,
 };
 
 export const getCampaignActivity = async (req, res) => {

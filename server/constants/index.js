@@ -41,6 +41,7 @@ export const activityLogActions = {
 	LEAD_BULK_DELETED: 8,
 	LEAD_CALLER_ASSIGNED: 9,
 	LEAD_STAGE_CHANGED: 10,
+	CALL_LOG_ADDED: 11,
 };
 
 export const activityLogActionsNumToStr = {
@@ -54,6 +55,7 @@ export const activityLogActionsNumToStr = {
 	8: "Leads Bulk Deleted",
 	9: "Caller Assigned",
 	10: "Lead Stage Changed",
+	11: "Call Log Added",
 };
 
 export const callingStatusValues = {
