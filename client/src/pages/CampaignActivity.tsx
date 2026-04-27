@@ -43,6 +43,7 @@ import { useNotification } from "../contexts/NotificationContext";
 import { getErrorMessage } from "../component/common/index";
 import { theme } from "../theme";
 import { TOPBAR_HEIGHT, MONTH_NAMES, FIELD_LABELS } from "../constants/index";
+import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
 import type {
 	EnrichedUser,
 	ChangedField,
@@ -94,6 +95,10 @@ const ACTION_CONFIG: Record<number, { color: string; Icon: ElementType }> = {
 	[activityLogActions.LEAD_STAGE_CHANGED]: {
 		color: "#0891b2",
 		Icon: SwapVertOutlinedIcon,
+	},
+	[activityLogActions.CALL_LOG_ADDED]: {
+		color: "#059669",
+		Icon: PhoneCallbackIcon,
 	},
 };
 
@@ -1737,7 +1742,345 @@ const renderers: Record<
 			campaignId={campaignId}
 		/>
 	),
+	[activityLogActions.CALL_LOG_ADDED]: meta => {
+		const callLog = meta.callLog as
+			| {
+					remarks: string;
+					leadStatusAfterCall: number;
+					callPickedBy?: string | null;
+					feeDiscussion?: string | null;
+					scopeOfDegree?: string | null;
+					programDetails?: string | null;
+					campusLocation?: string | null;
+					uspsExplained?: string | null;
+					nextAction?: string | null;
+					hasRecording: boolean;
+					callDate: string;
+					caller?: { name: string; email?: string | null } | null;
+					leadStatusBefore?: number;
+					leadStatusAfter?: number;
+					callRecordingUrl?: string | null;
+			  }
+			| undefined;
+
+		if (!callLog) {
+			return (
+				<Typography
+					variant="body2"
+					color="text.secondary"
+					fontStyle="italic"
+				>
+					No call details available.
+				</Typography>
+			);
+		}
+
+		const rows = [
+			{ label: "Call Picked By", value: callLog.callPickedBy },
+			{ label: "Fee Discussion", value: callLog.feeDiscussion },
+			{ label: "Scope of Degree", value: callLog.scopeOfDegree },
+			{ label: "Program Details", value: callLog.programDetails },
+			{ label: "Campus Location", value: callLog.campusLocation },
+			{ label: "USPs Explained", value: callLog.uspsExplained },
+			{ label: "Next Action", value: callLog.nextAction },
+		].filter(r => r.value);
+
+		return (
+			<Stack spacing={1.5}>
+				{callLog.leadStatusBefore !== undefined &&
+					callLog.leadStatusAfter !== undefined && (
+						<Box
+							sx={{
+								border: "1px solid",
+								borderColor: "divider",
+								borderRadius: 1,
+								overflow: "hidden",
+							}}
+						>
+							<Box
+								sx={{
+									px: 2,
+									py: 1,
+									bgcolor: "background.default",
+									borderBottom: "1px solid",
+									borderColor: "divider",
+								}}
+							>
+								<Typography
+									sx={{
+										fontSize: 10,
+										fontWeight: 700,
+										letterSpacing: 0.8,
+										textTransform: "uppercase",
+										color: "text.secondary",
+									}}
+								>
+									Status Changed
+								</Typography>
+							</Box>
+							<Box sx={{ px: 2 }}>
+								<FieldDiffRow
+									label="Lead Status"
+									from={
+										callingStatusNumToStr[
+											callLog.leadStatusBefore
+										] ?? String(callLog.leadStatusBefore)
+									}
+									to={
+										callingStatusNumToStr[
+											callLog.leadStatusAfter
+										] ?? String(callLog.leadStatusAfter)
+									}
+								/>
+							</Box>
+						</Box>
+					)}
+
+				{callLog.caller && (
+					<Stack spacing={0}>
+						<Box
+							sx={{
+								px: 1,
+								py: 0.75,
+								bgcolor: "background.default",
+								borderRadius: 1,
+								mb: 1,
+							}}
+						>
+							<Typography
+								sx={{
+									fontSize: 10,
+									fontWeight: 700,
+									letterSpacing: 0.8,
+									textTransform: "uppercase",
+									color: "text.secondary",
+								}}
+							>
+								Called By
+							</Typography>
+						</Box>
+						<Box
+							sx={{
+								display: "flex",
+								alignItems: "center",
+								gap: 1.5,
+								border: "1px solid",
+								borderColor: "divider",
+								borderRadius: 1,
+								px: 1.5,
+								py: 1.25,
+								bgcolor: "background.paper",
+							}}
+						>
+							<Avatar
+								src={fallbackImage({
+									firstName:
+										callLog.caller.name.split(" ")[0] ?? "",
+									lastName:
+										callLog.caller.name.split(" ")[1] ??
+										callLog.caller.name.split(" ")[0] ??
+										"",
+								})}
+								sx={{
+									width: 36,
+									height: 36,
+									flexShrink: 0,
+									fontSize: 13,
+								}}
+							/>
+							<Box sx={{ minWidth: 0 }}>
+								<Typography
+									sx={{
+										fontSize: 13,
+										fontWeight: 700,
+										color: "text.primary",
+										lineHeight: 1.3,
+										mb: 0.25,
+									}}
+								>
+									{callLog.caller.name}
+								</Typography>
+								{callLog.caller.email && (
+									<Typography
+										variant="caption"
+										component="div"
+										sx={{
+											color: "text.secondary",
+											display: "flex",
+											alignItems: "center",
+											gap: 0.5,
+										}}
+									>
+										<EmailOutlinedIcon
+											sx={{ fontSize: 12 }}
+										/>
+										{callLog.caller.email}
+									</Typography>
+								)}
+							</Box>
+						</Box>
+					</Stack>
+				)}
+
+				<Box
+					sx={{
+						border: "1px solid",
+						borderColor: "primary.light",
+						borderRadius: 1,
+						overflow: "hidden",
+					}}
+				>
+					<Box
+						sx={{
+							px: 2,
+							py: 1,
+							bgcolor: "background.default",
+							borderBottom: "1px solid",
+							borderColor: "divider",
+						}}
+					>
+						<Typography
+							sx={{
+								fontSize: 10,
+								fontWeight: 700,
+								letterSpacing: 0.8,
+								textTransform: "uppercase",
+								color: "text.secondary",
+							}}
+						>
+							Remark
+						</Typography>
+					</Box>
+					<Box sx={{ px: 2, py: 1.5 }}>
+						<Typography
+							sx={{
+								fontSize: 13,
+								color: "text.primary",
+								lineHeight: 1.6,
+								whiteSpace: "pre-wrap",
+								wordBreak: "break-word",
+							}}
+						>
+							{callLog.remarks}
+						</Typography>
+					</Box>
+				</Box>
+
+				{rows.length > 0 && (
+					<Box
+						sx={{
+							border: "1px solid",
+							borderColor: "divider",
+							borderRadius: 1,
+							overflow: "hidden",
+						}}
+					>
+						<Box
+							sx={{
+								px: 2,
+								py: 1,
+								bgcolor: "background.default",
+								borderBottom: "1px solid",
+								borderColor: "divider",
+							}}
+						>
+							<Typography
+								sx={{
+									fontSize: 10,
+									fontWeight: 700,
+									letterSpacing: 0.8,
+									textTransform: "uppercase",
+									color: "text.secondary",
+								}}
+							>
+								Call Details
+							</Typography>
+						</Box>
+						<Stack>
+							{rows.map((row, i) => (
+								<Box
+									key={i}
+									sx={{
+										px: 2,
+										py: 1.25,
+										borderBottom:
+											i < rows.length - 1
+												? "1px solid"
+												: "none",
+										borderColor: "divider",
+									}}
+								>
+									<Typography
+										sx={{
+											fontSize: 10,
+											fontWeight: 700,
+											color: "text.secondary",
+											letterSpacing: 0.5,
+											textTransform: "uppercase",
+											mb: 0.4,
+										}}
+									>
+										{row.label}
+									</Typography>
+									<Typography
+										sx={{
+											fontSize: 13,
+											color: "text.primary",
+											wordBreak: "break-word",
+										}}
+									>
+										{row.value}
+									</Typography>
+								</Box>
+							))}
+						</Stack>
+					</Box>
+				)}
+
+				{callLog.hasRecording && callLog.callRecordingUrl && (
+					<Box
+						sx={{
+							border: "1px solid",
+							borderColor: "success.light",
+							borderRadius: 1,
+							overflow: "hidden",
+						}}
+					>
+						<Box
+							sx={{
+								px: 2,
+								py: 1,
+								bgcolor: "background.default",
+								borderBottom: "1px solid",
+								borderColor: "divider",
+							}}
+						>
+							<Typography
+								sx={{
+									fontSize: 10,
+									fontWeight: 700,
+									letterSpacing: 0.8,
+									textTransform: "uppercase",
+									color: "text.secondary",
+								}}
+							>
+								Call Recording
+							</Typography>
+						</Box>
+						<Box sx={{ px: 2, py: 1.5 }}>
+							<audio
+								controls
+								src={callLog.callRecordingUrl}
+								style={{ width: "100%", height: 36 }}
+							/>
+						</Box>
+					</Box>
+				)}
+			</Stack>
+		);
+	},
 };
+
 const MonthSection = ({
 	campaignId,
 	year,

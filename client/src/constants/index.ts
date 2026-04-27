@@ -43,6 +43,7 @@ export const activityLogActions = {
 	LEAD_BULK_DELETED: 8,
 	LEAD_CALLER_ASSIGNED: 9,
 	LEAD_STAGE_CHANGED: 10,
+	CALL_LOG_ADDED: 11,
 } as const;
 
 export const callingStatusValues = {
@@ -115,3 +116,16 @@ export const FIELD_LABELS: Record<string, string> = {
 	campaignStatus: "Campaign Status",
 	dateOfCertification: "Certification Date",
 };
+
+export const STATUS_CONNECTED = [
+	"5",
+	"10",
+	"15",
+	"20",
+	"25",
+	"45",
+	"50",
+	"55",
+	"60",
+];
+export const STATUS_INTERESTED = ["5", "15", "20", "25", "55"];

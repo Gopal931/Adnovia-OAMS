@@ -13,33 +13,56 @@ import {
 	Avatar,
 	Divider,
 	Chip,
+	CircularProgress,
+	DialogTitle,
 } from "@mui/material";
 import { isAxiosError } from "axios";
 import CloseIcon from "@mui/icons-material/Close";
 import IconButton from "@mui/material/IconButton";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
 import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
 import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
 import HeadphonesOutlinedIcon from "@mui/icons-material/HeadphonesOutlined";
 import FileUploadOutlinedIcon from "@mui/icons-material/FileUploadOutlined";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
-import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
-import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
+import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import apiClient from "../../config/axios";
 import { useNotification } from "../../contexts/NotificationContext";
-import type { LeadRow, CampaignAssignedCaller } from "../../types/index";
+import type {
+	LeadRow,
+	CampaignAssignedCaller,
+	CallForm,
+	LeadInfoForm,
+} from "../../types/index";
 import { useAuth } from "../../contexts/AuthContext";
 import { getAccess } from "../../layout/accessRules";
-import { callingStatusNumToStr } from "../../constants/index";
-import type { LeadForm } from "../../types/index";
+import {
+	callingStatusNumToStr,
+	STATUS_CONNECTED,
+	STATUS_INTERESTED,
+} from "../../constants/index";
 import { leadStatusColor } from "../common/index";
 
-const defaultForm: LeadForm = {
+type EditLeadDialogMode = "edit" | "call-log";
+
+const defaultCallForm: CallForm = {
+	leadStatus: "5",
+	remarks: "",
+	callPickedBy: "",
+	feeDiscussion: "",
+	scopeOfDegree: "",
+	programDetails: "",
+	campusLocation: "",
+	uspsExplained: "",
+	nextAction: "",
+};
+
+const defaultLeadInfoForm: LeadInfoForm = {
 	firstName: "",
 	middleName: "",
 	lastName: "",
-	leadStatus: "5",
 	studentMobile: "",
 	parentMobile: "",
 	whatsappNumber: "",
@@ -54,26 +77,6 @@ const defaultForm: LeadForm = {
 	placeOfTest: "",
 	interestedInEngineering: "",
 	bootCampAttended: "",
-	remarks: "",
-};
-
-const TAB0_FIELDS = ["remarks"];
-const TAB1_FIELDS = [
-	"firstName",
-	"city",
-	"class",
-	"stream",
-	"schoolName",
-	"contactPerson",
-	"studentMobile",
-];
-
-type Props = {
-	open: boolean;
-	onClose: () => void;
-	onSuccess?: () => void | Promise<void>;
-	leadToEdit?: LeadRow | null;
-	availableCallers: CampaignAssignedCaller[];
 };
 
 const SectionLabel = ({
@@ -96,38 +99,67 @@ const SectionLabel = ({
 	</Stack>
 );
 
-const EditLeadModel = ({
+type Props = {
+	open: boolean;
+	mode: EditLeadDialogMode;
+	onClose: () => void;
+	onSuccess?: () => void | Promise<void>;
+	leadToEdit?: LeadRow | null;
+	availableCallers: CampaignAssignedCaller[];
+};
+
+const EditLeadDialog = ({
 	open,
+	mode,
 	onClose,
 	onSuccess,
 	leadToEdit,
 	availableCallers,
 }: Props) => {
 	const { showNotification } = useNotification();
-	const [form, setForm] = useState<LeadForm>(defaultForm);
-	const [errors, setErrors] = useState<Record<string, string>>({});
-	const [loading, setLoading] = useState(false);
-	const [selectedCaller, setSelectedCaller] =
-		useState<CampaignAssignedCaller | null>(null);
-	const [confirmOpen, setConfirmOpen] = useState(false);
-	const [recordingFile, setRecordingFile] = useState<File | null>(null);
-	const [activeTab, setActiveTab] = useState(0);
 	const { user } = useAuth();
 	const access = getAccess(user!);
 
+	const [callForm, setCallForm] = useState<CallForm>(defaultCallForm);
+	const [callErrors, setCallErrors] = useState<Record<string, string>>({});
+	const [callLoading, setCallLoading] = useState(false);
+	const [recordingFile, setRecordingFile] = useState<File | null>(null);
+
+	const [leadForm, setLeadForm] = useState<LeadInfoForm>(defaultLeadInfoForm);
+	const [leadErrors, setLeadErrors] = useState<Record<string, string>>({});
+	const [leadLoading, setLeadLoading] = useState(false);
+	const [selectedCaller, setSelectedCaller] =
+		useState<CampaignAssignedCaller | null>(null);
+	const [confirmCallLogOpen, setConfirmCallLogOpen] = useState(false);
+	const [confirmEditLeadOpen, setConfirmEditLeadOpen] = useState(false);
+
 	useEffect(() => {
 		if (!open) return;
-		setActiveTab(0);
+
 		setRecordingFile(null);
+		setCallErrors({});
+		setLeadErrors({});
+
 		if (leadToEdit) {
-			setForm({
-				firstName: leadToEdit.firstName ?? "",
-				middleName: leadToEdit.middleName ?? "",
-				lastName: leadToEdit.lastName ?? "",
+			setCallForm({
 				leadStatus:
 					leadToEdit.leadStatus !== undefined
 						? String(leadToEdit.leadStatus)
 						: "5",
+				remarks: "",
+				callPickedBy: "",
+				feeDiscussion: "",
+				scopeOfDegree: "",
+				programDetails: "",
+				campusLocation: "",
+				uspsExplained: "",
+				nextAction: "",
+			});
+
+			setLeadForm({
+				firstName: leadToEdit.firstName ?? "",
+				middleName: leadToEdit.middleName ?? "",
+				lastName: leadToEdit.lastName ?? "",
 				studentMobile: leadToEdit.studentMobile ?? "",
 				parentMobile: leadToEdit.parentMobile ?? "",
 				whatsappNumber: leadToEdit.whatsappNumber ?? "",
@@ -153,92 +185,67 @@ const EditLeadModel = ({
 					leadToEdit.bootCampAttended !== undefined
 						? String(leadToEdit.bootCampAttended)
 						: "",
-				remarks: (() => {
-					const remarks = leadToEdit?.remarks ?? [];
-					const lastRemark = remarks[remarks.length - 1];
-					return lastRemark?.message ?? "";
-				})(),
 			});
-			const alreadyAssigned =
+
+			setSelectedCaller(
 				availableCallers.find(
-					caller =>
-						caller._id ===
-						leadToEdit.assignedCaller?._id?.toString()
-				) ?? null;
-			setSelectedCaller(alreadyAssigned);
+					c => c._id === leadToEdit.assignedCaller?._id?.toString()
+				) ?? null
+			);
 		} else {
-			setForm(defaultForm);
+			setCallForm(defaultCallForm);
+			setLeadForm(defaultLeadInfoForm);
 			setSelectedCaller(null);
 		}
-		setErrors({});
 	}, [open, leadToEdit, availableCallers]);
 
-	const handleChange = (field: string, value: string) => {
-		setForm(prev => ({ ...prev, [field]: value }));
-		setErrors(prev => ({ ...prev, [field]: "" }));
-	};
+	const validateCallForm = () => {
+		const errs: Record<string, string> = {};
+		const status = callForm.leadStatus;
 
-	const validate = () => {
-		const newErrors: Record<string, string> = {};
-		if (!form.remarks.trim()) newErrors.remarks = "Remark is required";
-		if (!form.firstName.trim())
-			newErrors.firstName = "First name is required";
-		// if (access.isAdmin && !form.sourceOfLead.trim())
-		// 	newErrors.sourceOfLead = "Source of lead is required";
-		if (!form.city.trim()) newErrors.city = "City is required";
-		if (!form.class) newErrors.class = "Class is required";
-		if (!form.stream) newErrors.stream = "Stream is required";
-		if (!form.schoolName.trim())
-			newErrors.schoolName = "School name is required";
-		if (!form.contactPerson.trim())
-			newErrors.contactPerson = "Contact person is required";
-		if (
-			!form.studentMobile.trim() &&
-			!form.parentMobile.trim() &&
-			!form.whatsappNumber.trim()
-		)
-			newErrors.studentMobile = "At least one mobile number is required";
-		setErrors(newErrors);
-		return newErrors;
-	};
+		if (!callForm.remarks?.trim()) errs.remarks = "Remark is required";
 
-	const handleSubmit = async () => {
-		const newErrors = validate();
-		if (Object.keys(newErrors).length > 0) {
-			const hasTab1Error = TAB1_FIELDS.some(f => newErrors[f]);
-			const hasTab0Error = TAB0_FIELDS.some(f => newErrors[f]);
-			if (hasTab1Error) setActiveTab(1);
-			else if (hasTab0Error) setActiveTab(0);
-			return;
+		if (STATUS_CONNECTED.includes(status)) {
+			if (!callForm.callPickedBy?.trim()) errs.callPickedBy = "Required";
+			if (!callForm.nextAction?.trim())
+				errs.nextAction = "Next action required";
 		}
-		if (!leadToEdit?._id) return;
-		setConfirmOpen(true);
+
+		if (STATUS_INTERESTED.includes(status)) {
+			if (!callForm.feeDiscussion?.trim())
+				errs.feeDiscussion = "Fee details required";
+			if (!callForm.programDetails?.trim())
+				errs.programDetails = "Program details required";
+			if (!callForm.uspsExplained?.trim())
+				errs.uspsExplained = "Mention USPs discussed";
+		}
+
+		setCallErrors(errs);
+		return errs;
 	};
 
-	const handleConfirmUpdate = async () => {
-		setLoading(true);
+	const handleSaveCallLog = async () => {
+		if (!leadToEdit?._id) return;
+
+		setCallLoading(true);
 		try {
-			let callRecordingUrl: string | undefined = undefined;
+			let callRecordingUrl: string | undefined;
 
 			if (recordingFile) {
 				const { data } = await apiClient.get(
 					"/api/lead/recording-upload-url",
 					{
 						params: {
-							leadId: leadToEdit!._id,
+							leadId: leadToEdit._id,
 							filename: recordingFile.name,
 						},
 					}
 				);
-
 				const formData = new FormData();
-				Object.keys(data.presignedUrl.fields).forEach(key => {
-					const value = data.presignedUrl.fields[key];
-					formData.set(key, value);
-				});
-
+				Object.keys(data.presignedUrl.fields).forEach(key =>
+					formData.set(key, data.presignedUrl.fields[key])
+				);
 				formData.append("file", recordingFile);
-
 				await fetch(data.presignedUrl.url, {
 					method: "POST",
 					body: formData,
@@ -246,60 +253,128 @@ const EditLeadModel = ({
 				callRecordingUrl = data.fileUrl;
 			}
 
-			await apiClient.put(`/api/lead/update-lead/${leadToEdit!._id}`, {
-				...form,
-				marksObtained: form.marksObtained
-					? Number(form.marksObtained)
-					: undefined,
-				interestedInEngineering:
-					form.interestedInEngineering === "true"
-						? true
-						: form.interestedInEngineering === "false"
-							? false
-							: undefined,
-				bootCampAttended:
-					form.bootCampAttended === "true"
-						? true
-						: form.bootCampAttended === "false"
-							? false
-							: undefined,
-				remarks: form.remarks.trim(),
-				callerId: selectedCaller?._id ?? undefined,
+			await apiClient.post(`/api/lead/add-call/${leadToEdit._id}`, {
+				leadStatus: callForm.leadStatus,
+				remarks: callForm.remarks,
+				callPickedBy: callForm.callPickedBy || undefined,
+				feeDiscussion: callForm.feeDiscussion || undefined,
+				scopeOfDegree: callForm.scopeOfDegree || undefined,
+				programDetails: callForm.programDetails || undefined,
+				campusLocation: callForm.campusLocation || undefined,
+				uspsExplained: callForm.uspsExplained || undefined,
+				nextAction: callForm.nextAction || undefined,
 				...(callRecordingUrl ? { callRecordingUrl } : {}),
 			});
 
-			showNotification("Lead updated successfully", "success");
-			setConfirmOpen(false);
+			showNotification("Call log saved successfully", "success");
 			await onSuccess?.();
 			onClose();
 		} catch (error) {
-			if (isAxiosError(error)) {
-				showNotification(
-					error.response?.data?.message || "Failed to update lead",
-					"error"
-				);
-			} else {
-				showNotification("Something went wrong", "error");
-			}
+			showNotification(
+				isAxiosError(error)
+					? error.response?.data?.message || "Failed to save call log"
+					: "Something went wrong",
+				"error"
+			);
 		} finally {
-			setLoading(false);
+			setCallLoading(false);
 		}
 	};
 
+	const validateLeadForm = () => {
+		const errs: Record<string, string> = {};
+		if (!leadForm.firstName.trim())
+			errs.firstName = "First name is required";
+		if (!leadForm.city.trim()) errs.city = "City is required";
+		if (!leadForm.class) errs.class = "Class is required";
+		if (!leadForm.stream) errs.stream = "Stream is required";
+		if (!leadForm.schoolName.trim())
+			errs.schoolName = "School name is required";
+		if (!leadForm.contactPerson.trim())
+			errs.contactPerson = "Contact person is required";
+		if (
+			!leadForm.studentMobile.trim() &&
+			!leadForm.parentMobile.trim() &&
+			!leadForm.whatsappNumber.trim()
+		)
+			errs.studentMobile = "At least one mobile number is required";
+		setLeadErrors(errs);
+		return errs;
+	};
+
+	const handleSaveLeadInfo = async () => {
+		if (!leadToEdit?._id) return;
+
+		setLeadLoading(true);
+		try {
+			await apiClient.put(`/api/lead/update-lead/${leadToEdit._id}`, {
+				...leadForm,
+				marksObtained: leadForm.marksObtained
+					? Number(leadForm.marksObtained)
+					: undefined,
+				interestedInEngineering:
+					leadForm.interestedInEngineering === "true"
+						? true
+						: leadForm.interestedInEngineering === "false"
+							? false
+							: undefined,
+				bootCampAttended:
+					leadForm.bootCampAttended === "true"
+						? true
+						: leadForm.bootCampAttended === "false"
+							? false
+							: undefined,
+				callerId: selectedCaller?._id ?? null,
+			});
+
+			showNotification("Lead updated successfully", "success");
+			await onSuccess?.();
+			onClose();
+		} catch (error) {
+			showNotification(
+				isAxiosError(error)
+					? error.response?.data?.message || "Failed to update lead"
+					: "Something went wrong",
+				"error"
+			);
+		} finally {
+			setLeadLoading(false);
+		}
+	};
+	const handleCallChange = (field: string, value: string) => {
+		setCallForm(p => ({ ...p, [field]: value }));
+		setCallErrors(p => ({ ...p, [field]: "" }));
+	};
+
+	const handleLeadChange = (field: string, value: string) => {
+		setLeadForm(p => ({ ...p, [field]: value }));
+		setLeadErrors(p => ({ ...p, [field]: "" }));
+	};
+
+	const isCallLog = mode === "call-log";
+	const isLoading = callLoading || leadLoading;
 	const leadFullName = [leadToEdit?.firstName, leadToEdit?.lastName]
 		.filter(Boolean)
 		.join(" ");
+	const isConnected = STATUS_CONNECTED.includes(callForm.leadStatus);
+	const isInterested = STATUS_INTERESTED.includes(callForm.leadStatus);
+	const handleCallLogButtonClick = () => {
+		if (Object.keys(validateCallForm()).length > 0) return;
+		setConfirmCallLogOpen(true);
+	};
 
+	const handleEditLeadButtonClick = () => {
+		if (Object.keys(validateLeadForm()).length > 0) return;
+		setConfirmEditLeadOpen(true);
+	};
 	return (
 		<>
 			<Dialog
 				open={open}
-				onClose={onClose}
+				onClose={isLoading ? undefined : onClose}
 				fullWidth
 				maxWidth="sm"
-				slotProps={{
-					paper: { sx: { overflow: "hidden" } },
-				}}
+				slotProps={{ paper: { sx: { overflow: "hidden" } } }}
 			>
 				<Box
 					sx={{
@@ -318,9 +393,16 @@ const EditLeadModel = ({
 							sx={{
 								width: 42,
 								height: 42,
+								bgcolor: isCallLog
+									? "success.main"
+									: "primary.main",
 							}}
 						>
-							<EditOutlinedIcon fontSize="small" />
+							{isCallLog ? (
+								<PhoneCallbackIcon fontSize="small" />
+							) : (
+								<EditOutlinedIcon fontSize="small" />
+							)}
 						</Avatar>
 						<Box>
 							<Typography
@@ -328,7 +410,7 @@ const EditLeadModel = ({
 								fontWeight={700}
 								lineHeight={1.2}
 							>
-								Edit Lead
+								{isCallLog ? "Add Call Log" : "Edit Lead"}
 							</Typography>
 							{leadFullName && (
 								<Typography
@@ -340,104 +422,18 @@ const EditLeadModel = ({
 							)}
 						</Box>
 					</Stack>
-					<IconButton size="small" onClick={onClose}>
+					<IconButton
+						size="small"
+						onClick={onClose}
+						disabled={isLoading}
+					>
 						<CloseIcon fontSize="small" />
 					</IconButton>
 				</Box>
 
-				<Box
-					sx={{
-						px: 3,
-						py: 1.5,
-						borderBottom: "1px solid",
-						borderColor: "divider",
-					}}
-				>
-					<Box
-						sx={{
-							display: "flex",
-							bgcolor: "background.default",
-							borderRadius: 2,
-							p: 0.5,
-							gap: 0.5,
-						}}
-					>
-						{[
-							{
-								label: "Call Info",
-								icon: (
-									<PhoneCallbackIcon sx={{ fontSize: 16 }} />
-								),
-								fields: TAB0_FIELDS,
-							},
-							{
-								label: "Lead Info",
-								icon: (
-									<MenuBookOutlinedIcon
-										sx={{ fontSize: 16 }}
-									/>
-								),
-								fields: TAB1_FIELDS,
-							},
-						].map((tab, i) => {
-							const hasError = tab.fields.some(f => errors[f]);
-							return (
-								<Box
-									key={tab.label}
-									onClick={() => setActiveTab(i)}
-									sx={{
-										flex: 1,
-										display: "flex",
-										alignItems: "center",
-										justifyContent: "center",
-										gap: 0.75,
-										py: 0.75,
-										borderRadius: 1.5,
-										cursor: "pointer",
-										fontSize: 14,
-										fontWeight: activeTab === i ? 600 : 400,
-										color:
-											activeTab === i
-												? "primary.main"
-												: "text.secondary",
-										bgcolor:
-											activeTab === i
-												? "background.paper"
-												: "transparent",
-										boxShadow:
-											activeTab === i
-												? "0 1px 4px rgba(0,0,0,0.08)"
-												: "none",
-										transition: "all 0.15s ease",
-										userSelect: "none",
-										position: "relative",
-									}}
-								>
-									{tab.icon}
-									{tab.label}
-
-									{hasError && (
-										<Box
-											sx={{
-												width: 7,
-												height: 7,
-												borderRadius: "50%",
-												bgcolor: "error.main",
-												position: "absolute",
-												top: 6,
-												right: 10,
-											}}
-										/>
-									)}
-								</Box>
-							);
-						})}
-					</Box>
-				</Box>
-
 				<DialogContent sx={{ px: 3, py: 3 }}>
-					{activeTab === 0 && (
-						<Stack spacing={2}>
+					{isCallLog && (
+						<Stack spacing={2.5}>
 							<Box>
 								<Typography
 									variant="body2"
@@ -450,9 +446,9 @@ const EditLeadModel = ({
 									select
 									fullWidth
 									size="small"
-									value={form.leadStatus}
+									value={callForm.leadStatus}
 									onChange={e =>
-										handleChange(
+										handleCallChange(
 											"leadStatus",
 											e.target.value
 										)
@@ -490,30 +486,139 @@ const EditLeadModel = ({
 									{Object.entries(callingStatusNumToStr).map(
 										([num, label]) => (
 											<MenuItem key={num} value={num}>
-												<Stack
-													direction="row"
-													alignItems="center"
-													spacing={1}
-												>
-													<Chip
-														label={label}
-														size="small"
-														color={leadStatusColor(
-															Number(num)
-														)}
-														sx={{
-															fontWeight: 500,
-															height: 22,
-															pointerEvents:
-																"none",
-														}}
-													/>
-												</Stack>
+												<Chip
+													label={label}
+													size="small"
+													color={leadStatusColor(
+														Number(num)
+													)}
+													sx={{
+														fontWeight: 500,
+														height: 22,
+														pointerEvents: "none",
+													}}
+												/>
 											</MenuItem>
 										)
 									)}
 								</TextField>
 							</Box>
+
+							{isConnected && (
+								<TextField
+									label="Call Picked By"
+									fullWidth
+									size="small"
+									value={callForm.callPickedBy}
+									error={!!callErrors.callPickedBy}
+									helperText={callErrors.callPickedBy}
+									onChange={e =>
+										handleCallChange(
+											"callPickedBy",
+											e.target.value
+										)
+									}
+								/>
+							)}
+							{isInterested && (
+								<Stack
+									direction={{ xs: "column", sm: "row" }}
+									spacing={2}
+								>
+									<TextField
+										label="Fee Discussion"
+										fullWidth
+										size="small"
+										value={callForm.feeDiscussion}
+										error={!!callErrors.feeDiscussion}
+										helperText={callErrors.feeDiscussion}
+										onChange={e =>
+											handleCallChange(
+												"feeDiscussion",
+												e.target.value
+											)
+										}
+									/>
+									<TextField
+										label="Scope of the Degree"
+										fullWidth
+										size="small"
+										value={callForm.scopeOfDegree}
+										onChange={e =>
+											handleCallChange(
+												"scopeOfDegree",
+												e.target.value
+											)
+										}
+									/>
+								</Stack>
+							)}
+							{isInterested && (
+								<Stack
+									direction={{ xs: "column", sm: "row" }}
+									spacing={2}
+								>
+									<TextField
+										label="Program Details"
+										fullWidth
+										size="small"
+										value={callForm.programDetails}
+										error={!!callErrors.programDetails}
+										helperText={callErrors.programDetails}
+										onChange={e =>
+											handleCallChange(
+												"programDetails",
+												e.target.value
+											)
+										}
+									/>
+									<TextField
+										label="Campus Location"
+										fullWidth
+										size="small"
+										value={callForm.campusLocation}
+										onChange={e =>
+											handleCallChange(
+												"campusLocation",
+												e.target.value
+											)
+										}
+									/>
+								</Stack>
+							)}
+							{isInterested && (
+								<TextField
+									label="USPs Explained"
+									fullWidth
+									size="small"
+									value={callForm.uspsExplained}
+									error={!!callErrors.uspsExplained}
+									helperText={callErrors.uspsExplained}
+									onChange={e =>
+										handleCallChange(
+											"uspsExplained",
+											e.target.value
+										)
+									}
+								/>
+							)}
+
+							{isConnected && (
+								<TextField
+									label="Next Action"
+									fullWidth
+									size="small"
+									value={callForm.nextAction}
+									error={!!callErrors.nextAction}
+									helperText={callErrors.nextAction}
+									onChange={e =>
+										handleCallChange(
+											"nextAction",
+											e.target.value
+										)
+									}
+								/>
+							)}
 
 							<Box>
 								<Typography
@@ -521,24 +626,26 @@ const EditLeadModel = ({
 									fontWeight={600}
 									mb={0.75}
 								>
-									Add Remark
+									Remark{" "}
+									<Typography component="span" color="error">
+										*
+									</Typography>
 								</Typography>
 								<TextField
 									fullWidth
 									size="small"
-									required
 									multiline
-									rows={3}
+									rows={4}
 									placeholder="What happened on the call? Add notes here..."
-									value={form.remarks}
-									error={!!errors.remarks}
+									value={callForm.remarks}
+									error={!!callErrors.remarks}
 									helperText={
-										errors.remarks ||
-										`${form.remarks.length}/1000`
+										callErrors.remarks ||
+										`${callForm.remarks.length}/1000`
 									}
 									onChange={e => {
 										if (e.target.value.length <= 1000)
-											handleChange(
+											handleCallChange(
 												"remarks",
 												e.target.value
 											);
@@ -565,6 +672,12 @@ const EditLeadModel = ({
 									>
 										Call Recording
 									</Typography>
+									<Typography
+										variant="caption"
+										color="text.secondary"
+									>
+										(optional)
+									</Typography>
 								</Stack>
 								<Box
 									component="label"
@@ -582,8 +695,7 @@ const EditLeadModel = ({
 										p: 2.5,
 										cursor: "pointer",
 										bgcolor: "background.paper",
-										transition:
-											"border-color 0.15s ease, background-color 0.15s ease",
+										transition: "border-color 0.15s ease",
 										"&:hover": {
 											borderColor: "primary.main",
 										},
@@ -591,8 +703,8 @@ const EditLeadModel = ({
 								>
 									<input
 										type="file"
+										accept=".mp3,.wav,.m4a,.aac,.ogg,.webm,.opus,.3gp,.amr,.flac,.wma"
 										hidden
-										// accept="audio/mp3,audio/wav,audio/m4a,audio/MPEG,audio/*"
 										onChange={e => {
 											const file = e.target.files?.[0];
 											if (file) setRecordingFile(file);
@@ -665,7 +777,7 @@ const EditLeadModel = ({
 						</Stack>
 					)}
 
-					{activeTab === 1 && (
+					{!isCallLog && (
 						<Stack spacing={3}>
 							<Box>
 								<SectionLabel
@@ -685,11 +797,11 @@ const EditLeadModel = ({
 										fullWidth
 										required
 										size="small"
-										value={form.firstName}
-										error={!!errors.firstName}
-										helperText={errors.firstName}
+										value={leadForm.firstName}
+										error={!!leadErrors.firstName}
+										helperText={leadErrors.firstName}
 										onChange={e =>
-											handleChange(
+											handleLeadChange(
 												"firstName",
 												e.target.value
 											)
@@ -699,9 +811,9 @@ const EditLeadModel = ({
 										label="Middle Name"
 										fullWidth
 										size="small"
-										value={form.middleName}
+										value={leadForm.middleName}
 										onChange={e =>
-											handleChange(
+											handleLeadChange(
 												"middleName",
 												e.target.value
 											)
@@ -711,9 +823,9 @@ const EditLeadModel = ({
 										label="Last Name"
 										fullWidth
 										size="small"
-										value={form.lastName}
+										value={leadForm.lastName}
 										onChange={e =>
-											handleChange(
+											handleLeadChange(
 												"lastName",
 												e.target.value
 											)
@@ -741,9 +853,9 @@ const EditLeadModel = ({
 										label="Student Mobile"
 										fullWidth
 										size="small"
-										value={form.studentMobile}
-										error={!!errors.studentMobile}
-										helperText={errors.studentMobile}
+										value={leadForm.studentMobile}
+										error={!!leadErrors.studentMobile}
+										helperText={leadErrors.studentMobile}
 										slotProps={{
 											htmlInput: {
 												inputMode: "numeric",
@@ -751,7 +863,7 @@ const EditLeadModel = ({
 											},
 										}}
 										onChange={e =>
-											handleChange(
+											handleLeadChange(
 												"studentMobile",
 												e.target.value.replace(
 													/\D/g,
@@ -764,7 +876,7 @@ const EditLeadModel = ({
 										label="Parent Mobile"
 										fullWidth
 										size="small"
-										value={form.parentMobile}
+										value={leadForm.parentMobile}
 										slotProps={{
 											htmlInput: {
 												inputMode: "numeric",
@@ -772,7 +884,7 @@ const EditLeadModel = ({
 											},
 										}}
 										onChange={e =>
-											handleChange(
+											handleLeadChange(
 												"parentMobile",
 												e.target.value.replace(
 													/\D/g,
@@ -785,7 +897,7 @@ const EditLeadModel = ({
 										label="WhatsApp"
 										fullWidth
 										size="small"
-										value={form.whatsappNumber}
+										value={leadForm.whatsappNumber}
 										slotProps={{
 											htmlInput: {
 												inputMode: "numeric",
@@ -793,7 +905,7 @@ const EditLeadModel = ({
 											},
 										}}
 										onChange={e =>
-											handleChange(
+											handleLeadChange(
 												"whatsappNumber",
 												e.target.value.replace(
 													/\D/g,
@@ -825,11 +937,11 @@ const EditLeadModel = ({
 											label="City"
 											fullWidth
 											size="small"
-											value={form.city}
-											error={!!errors.city}
-											helperText={errors.city}
+											value={leadForm.city}
+											error={!!leadErrors.city}
+											helperText={leadErrors.city}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"city",
 													e.target.value
 												)
@@ -839,11 +951,13 @@ const EditLeadModel = ({
 											label="Contact Person"
 											fullWidth
 											size="small"
-											value={form.contactPerson}
-											error={!!errors.contactPerson}
-											helperText={errors.contactPerson}
+											value={leadForm.contactPerson}
+											error={!!leadErrors.contactPerson}
+											helperText={
+												leadErrors.contactPerson
+											}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"contactPerson",
 													e.target.value
 												)
@@ -859,11 +973,11 @@ const EditLeadModel = ({
 											label="Class"
 											fullWidth
 											size="small"
-											value={form.class}
-											error={!!errors.class}
-											helperText={errors.class}
+											value={leadForm.class}
+											error={!!leadErrors.class}
+											helperText={leadErrors.class}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"class",
 													e.target.value
 												)
@@ -880,11 +994,11 @@ const EditLeadModel = ({
 											label="Stream"
 											fullWidth
 											size="small"
-											value={form.stream}
-											error={!!errors.stream}
-											helperText={errors.stream}
+											value={leadForm.stream}
+											error={!!leadErrors.stream}
+											helperText={leadErrors.stream}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"stream",
 													e.target.value
 												)
@@ -905,11 +1019,11 @@ const EditLeadModel = ({
 										label="School Name"
 										fullWidth
 										size="small"
-										value={form.schoolName}
-										error={!!errors.schoolName}
-										helperText={errors.schoolName}
+										value={leadForm.schoolName}
+										error={!!leadErrors.schoolName}
+										helperText={leadErrors.schoolName}
 										onChange={e =>
-											handleChange(
+											handleLeadChange(
 												"schoolName",
 												e.target.value
 											)
@@ -924,9 +1038,9 @@ const EditLeadModel = ({
 											fullWidth
 											size="small"
 											type="number"
-											value={form.marksObtained}
+											value={leadForm.marksObtained}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"marksObtained",
 													e.target.value
 												)
@@ -937,9 +1051,9 @@ const EditLeadModel = ({
 											fullWidth
 											size="small"
 											type="date"
-											value={form.dateOfTest}
+											value={leadForm.dateOfTest}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"dateOfTest",
 													e.target.value
 												)
@@ -957,9 +1071,9 @@ const EditLeadModel = ({
 											label="Place of Test"
 											fullWidth
 											size="small"
-											value={form.placeOfTest}
+											value={leadForm.placeOfTest}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"placeOfTest",
 													e.target.value
 												)
@@ -971,9 +1085,9 @@ const EditLeadModel = ({
 												label="Source of Lead"
 												fullWidth
 												size="small"
-												value={form.sourceOfLead}
+												value={leadForm.sourceOfLead}
 												onChange={e =>
-													handleChange(
+													handleLeadChange(
 														"sourceOfLead",
 														e.target.value
 													)
@@ -1001,9 +1115,11 @@ const EditLeadModel = ({
 											label="Interested in Engineering"
 											fullWidth
 											size="small"
-											value={form.interestedInEngineering}
+											value={
+												leadForm.interestedInEngineering
+											}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"interestedInEngineering",
 													e.target.value
 												)
@@ -1024,9 +1140,9 @@ const EditLeadModel = ({
 											label="Bootcamp Attended"
 											fullWidth
 											size="small"
-											value={form.bootCampAttended}
+											value={leadForm.bootCampAttended}
 											onChange={e =>
-												handleChange(
+												handleLeadChange(
 													"bootCampAttended",
 													e.target.value
 												)
@@ -1050,13 +1166,12 @@ const EditLeadModel = ({
 											onChange={(_e, value) =>
 												setSelectedCaller(value)
 											}
-											getOptionLabel={caller =>
-												`${caller.firstName ?? ""} ${caller.lastName ?? ""}`.trim()
+											getOptionLabel={c =>
+												`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim()
 											}
-											isOptionEqualToValue={(
-												option,
-												value
-											) => option._id === value._id}
+											isOptionEqualToValue={(o, v) =>
+												o._id === v._id
+											}
 											noOptionsText="No callers available"
 											clearOnEscape
 											renderInput={params => (
@@ -1089,70 +1204,137 @@ const EditLeadModel = ({
 						bgcolor: "background.paper",
 					}}
 				>
-					<Button onClick={onClose} disabled={loading}>
+					<Button onClick={onClose} disabled={isLoading}>
 						Cancel
 					</Button>
-					<Button
-						variant="contained"
-						disableElevation
-						disabled={loading}
-						onClick={handleSubmit}
-					>
-						{loading ? "Updating..." : "Update Lead"}
-					</Button>
+
+					{isCallLog ? (
+						<Button
+							variant="contained"
+							disableElevation
+							disabled={callLoading}
+							onClick={handleCallLogButtonClick}
+							startIcon={
+								callLoading ? (
+									<CircularProgress
+										size={16}
+										color="inherit"
+									/>
+								) : (
+									<SaveOutlinedIcon fontSize="small" />
+								)
+							}
+						>
+							{callLoading ? "Saving..." : "Save Call Log"}
+						</Button>
+					) : (
+						<Button
+							variant="contained"
+							disableElevation
+							disabled={leadLoading}
+							onClick={handleEditLeadButtonClick}
+							startIcon={
+								leadLoading ? (
+									<CircularProgress
+										size={16}
+										color="inherit"
+									/>
+								) : (
+									<SaveOutlinedIcon fontSize="small" />
+								)
+							}
+						>
+							{leadLoading ? "Saving..." : "Update Lead"}
+						</Button>
+					)}
 				</DialogActions>
 			</Dialog>
 
 			<Dialog
-				open={confirmOpen}
-				onClose={() => {
-					if (loading) return;
-					setConfirmOpen(false);
-				}}
+				open={confirmCallLogOpen}
+				onClose={() => setConfirmCallLogOpen(false)}
 				maxWidth="xs"
 				fullWidth
 			>
-				<Box sx={{ px: 3, pt: 2.5, pb: 1 }}>
-					<Typography variant="h6" fontWeight={600}>
-						Confirm Update
-					</Typography>
-				</Box>
-				<DialogContent sx={{ pt: 1 }}>
+				<DialogTitle sx={{ fontWeight: 600, fontSize: 18, pb: 1 }}>
+					Save Call Log
+				</DialogTitle>
+				<DialogContent>
 					<Typography variant="body2" color="text.secondary">
-						Are you sure you want to update{" "}
+						Are you sure you want to save the call log for{" "}
 						<Typography
 							component="span"
 							variant="body2"
 							fontWeight={600}
 							color="text.primary"
 						>
-							{leadToEdit
-								? `${form.firstName} ${form.lastName}`.trim()
-								: "this lead"}
+							{leadFullName || "this lead"}
 						</Typography>
 						?
 					</Typography>
 				</DialogContent>
 				<DialogActions sx={{ px: 3, pb: 2.5, pt: 0 }}>
 					<Button
-						onClick={() => setConfirmOpen(false)}
-						disabled={loading}
+						onClick={() => setConfirmCallLogOpen(false)}
+						disabled={callLoading}
 					>
 						Cancel
 					</Button>
 					<Button
 						variant="contained"
 						disableElevation
-						disabled={loading}
-						onClick={handleConfirmUpdate}
-						sx={{
-							"&.Mui-disabled": {
-								backgroundColor: "primary.main",
-								color: "white",
-							},
+						disabled={callLoading}
+						onClick={() => {
+							setConfirmCallLogOpen(false);
+							handleSaveCallLog();
 						}}
 					>
-						{loading ? "Updating..." : "Confirm"}
+						{callLoading ? "Saving..." : "Yes, Save"}
+					</Button>
+				</DialogActions>
+			</Dialog>
+
+			{/* Confirm: Update Lead */}
+			<Dialog
+				open={confirmEditLeadOpen}
+				onClose={() => setConfirmEditLeadOpen(false)}
+				maxWidth="xs"
+				fullWidth
+			>
+				<DialogTitle sx={{ fontWeight: 600, fontSize: 18, pb: 1 }}>
+					Update Lead
+				</DialogTitle>
+				<DialogContent>
+					<Typography variant="body2" color="text.secondary">
+						Are you sure you want to update the details for{" "}
+						<Typography
+							component="span"
+							variant="body2"
+							fontWeight={600}
+							color="text.primary"
+						>
+							{leadFullName}
+						</Typography>
+						?
+					</Typography>
+				</DialogContent>
+				<DialogActions sx={{ px: 3, pb: 2.5, pt: 0 }}>
+					<Button
+						onClick={() => setConfirmEditLeadOpen(false)}
+						disabled={leadLoading}
+					>
+						Cancel
+					</Button>
+					<Button
+						variant="contained"
+						disableElevation
+						disabled={leadLoading}
+						onClick={() => {
+							setConfirmEditLeadOpen(false);
+							handleSaveLeadInfo();
+						}}
+					>
+						{leadLoading ? "Saving..." : "Yes, Update"}
 					</Button>
 				</DialogActions>
 			</Dialog>
@@ -1160,4 +1342,4 @@ const EditLeadModel = ({
 	);
 };
 
-export default EditLeadModel;
+export default EditLeadDialog;

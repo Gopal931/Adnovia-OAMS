@@ -6,12 +6,12 @@ import { FailedLead } from "../models/FailedLead.js";
 import { leadValidationSchema } from "../validations/lead.validation.js";
 import { activityLogActions, rolesValues } from "../constants/index.js";
 import { logActivity } from "../utils/activityLog.js";
+import { getSignedRecordingUrl } from "../utils/getSignedRecordingUrl.js";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
-import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { spacesClient } from "../config/spaces.js";
 import { APP_CONFIG } from "../config/env.js";
 import { CallLogs } from "../models/CallLogs.js";
+import path from "path";
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const detectLeadChanges = (
@@ -25,7 +25,6 @@ const detectLeadChanges = (
 		firstName,
 		middleName,
 		lastName,
-		leadStatus,
 		studentMobile,
 		parentMobile,
 		whatsappNumber,
@@ -37,7 +36,6 @@ const detectLeadChanges = (
 		contactPerson,
 		marksObtained,
 		dateOfTest,
-		remarks,
 		placeOfTest,
 		interestedInEngineering,
 		bootCampAttended,
@@ -123,12 +121,6 @@ const detectLeadChanges = (
 			to: whatsappNumber?.trim() ?? "",
 		};
 
-	if (leadStatus !== undefined && oldLead.leadStatus !== Number(leadStatus))
-		changedFields.leadStatus = {
-			from: oldLead.leadStatus,
-			to: Number(leadStatus),
-		};
-
 	if ((oldLead.marksObtained ?? "") !== (marksObtained ?? ""))
 		changedFields.marksObtained = {
 			from: oldLead.marksObtained,
@@ -150,17 +142,6 @@ const detectLeadChanges = (
 		: null;
 	if (oldDate !== newDate)
 		changedFields.dateOfTest = { from: oldDate, to: newDate };
-
-	if (remarks?.trim()) {
-		const lastRemark = oldLead.remarks?.length
-			? oldLead.remarks[oldLead.remarks.length - 1].message
-			: null;
-
-		changedFields.remarks = {
-			from: lastRemark,
-			to: remarks.trim(),
-		};
-	}
 
 	if (callerChanged)
 		changedFields.assignedCaller = { from: oldCallerId, to: newCallerId };
@@ -798,35 +779,16 @@ export const getLeadById = async (req, res) => {
 		const callLogsWithSignedUrls = await Promise.all(
 			callLogs.map(async log => {
 				const plainLog = log.toObject();
-
 				if (!plainLog.callRecordingUrl) return plainLog;
-
-				try {
-					const baseUrl = `https://${APP_CONFIG.S3_SPACES_BUCKET}.${APP_CONFIG.S3_SPACES_REGION}.digitaloceanspaces.com/`;
-					const key = plainLog.callRecordingUrl.replace(baseUrl, "");
-
-					const command = new GetObjectCommand({
-						Bucket: APP_CONFIG.S3_SPACES_BUCKET,
-						Key: key,
-					});
-
-					const signedUrl = await getSignedUrl(
-						spacesClient,
-						command,
-						{
-							expiresIn: 3600,
-						}
-					);
-					console.log(signedUrl);
-
-					return { ...plainLog, callRecordingUrl: signedUrl };
-				} catch (err) {
-					console.error("Failed to sign URL:", err);
-					return plainLog;
-				}
+				const signedUrl = await getSignedRecordingUrl(
+					plainLog.callRecordingUrl
+				);
+				return {
+					...plainLog,
+					callRecordingUrl: signedUrl ?? plainLog.callRecordingUrl,
+				};
 			})
 		);
-
 		return res.status(200).json({
 			success: true,
 			data: { ...lead.toObject(), callLogs: callLogsWithSignedUrls },
@@ -1206,7 +1168,6 @@ export const updateLead = async (req, res) => {
 			firstName,
 			middleName,
 			lastName,
-			leadStatus,
 			studentMobile,
 			parentMobile,
 			whatsappNumber,
@@ -1222,8 +1183,6 @@ export const updateLead = async (req, res) => {
 			placeOfTest,
 			interestedInEngineering,
 			bootCampAttended,
-			remarks,
-			callRecordingUrl,
 		} = req.body;
 
 		if (!firstName?.trim()) {
@@ -1243,8 +1202,6 @@ export const updateLead = async (req, res) => {
 			return res
 				.status(400)
 				.json({ message: "Contact person is required." });
-		if (!remarks?.trim())
-			return res.status(400).json({ message: "Remark is required." });
 
 		if (
 			!studentMobile?.trim() &&
@@ -1304,8 +1261,6 @@ export const updateLead = async (req, res) => {
 			firstName,
 			middleName,
 			lastName,
-			leadStatus:
-				leadStatus !== undefined ? Number(leadStatus) : undefined,
 			studentMobile,
 			parentMobile,
 			whatsappNumber,
@@ -1318,10 +1273,6 @@ export const updateLead = async (req, res) => {
 					? sourceOfLead
 					: oldLead.sourceOfLead,
 			marksObtained,
-			lastCallDate:
-				oldLead.leadStatus !== Number(leadStatus)
-					? new Date()
-					: oldLead.lastCallDate,
 			dateOfTest: dateOfTest || null,
 			placeOfTest,
 			interestedInEngineering,
@@ -1334,15 +1285,6 @@ export const updateLead = async (req, res) => {
 		const updateQuery = { $set: updateData };
 
 		const pushObj = {};
-
-		if (remarks && remarks.trim()) {
-			pushObj.remarks = {
-				message: remarks.trim(),
-				stage: oldLead.stage,
-				updatedBy: req.user._id,
-				timestamp: new Date(),
-			};
-		}
 
 		if (callerHistoryEntry) {
 			pushObj.callerHistory = callerHistoryEntry;
@@ -1362,20 +1304,6 @@ export const updateLead = async (req, res) => {
 
 		if (!updatedLead) {
 			return res.status(404).json({ message: "Lead not found." });
-		}
-		const statusChanged =
-			oldLead.leadStatus !== Number(leadStatus ?? oldLead.leadStatus);
-
-		if (callRecordingUrl || statusChanged || remarks?.trim()) {
-			await CallLogs.create({
-				campaignId: updatedLead.campaignId,
-				leadId: updatedLead._id,
-				callerId: req.user._id,
-				leadStatusAfterCall: Number(leadStatus ?? 0),
-				callRecordingUrl,
-				remarks: remarks?.trim() ?? null,
-				callDate: new Date(),
-			});
 		}
 
 		const changedFields = detectLeadChanges(
@@ -1409,6 +1337,127 @@ export const updateLead = async (req, res) => {
 		console.error("updateLead error:", err);
 		res.status(500).json({
 			message: "Failed to update lead. Please try again.",
+		});
+	}
+};
+
+export const addCall = async (req, res) => {
+	try {
+		const { id: leadId } = req.params;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId))
+			return res.status(400).json({ message: "Invalid lead ID." });
+
+		const {
+			leadStatus,
+			remarks,
+			callPickedBy,
+			feeDiscussion,
+			scopeOfDegree,
+			programDetails,
+			campusLocation,
+			uspsExplained,
+			nextAction,
+			callRecordingUrl,
+		} = req.body;
+		console.log(req.body);
+
+		if (!remarks?.trim())
+			return res.status(400).json({ message: "Remark is required." });
+
+		const lead = await Lead.findOne({
+			_id: leadId,
+			isDeleted: { $ne: true },
+		});
+
+		if (!lead) return res.status(404).json({ message: "Lead not found." });
+
+		const updateQuery = {
+			$push: {
+				remarks: {
+					message: remarks.trim(),
+					stage: lead.stage,
+					updatedBy: req.user._id,
+					timestamp: new Date(),
+				},
+			},
+		};
+
+		if (leadStatus !== undefined) {
+			updateQuery.$set = {
+				leadStatus: Number(leadStatus),
+				lastCallDate: new Date(),
+			};
+		}
+
+		if (callRecordingUrl) {
+			const allowedExtensions = [
+				".mp3",
+				".wav",
+				".m4a",
+				".aac",
+				".ogg",
+				".webm",
+				".opus",
+				".3gp",
+				".amr",
+				".flac",
+				".wma",
+			];
+
+			const ext = path.extname(callRecordingUrl).toLowerCase();
+			const isValid = allowedExtensions.includes(ext);
+
+			if (!isValid) {
+				return res.status(400).json({
+					message: "Only audio files are allowed.",
+				});
+			}
+		}
+
+		await Lead.findByIdAndUpdate(leadId, updateQuery);
+
+		const callLog = await CallLogs.create({
+			campaignId: lead.campaignId,
+			leadId: lead._id,
+			callerId: req.user._id,
+			leadStatusAfterCall: Number(leadStatus ?? lead.leadStatus),
+			remarks: remarks.trim(),
+			callRecordingUrl: callRecordingUrl ?? null,
+			callDate: new Date(),
+			callPickedBy: callPickedBy || null,
+			feeDiscussion: feeDiscussion || null,
+			scopeOfDegree: scopeOfDegree || null,
+			programDetails: programDetails || null,
+			campusLocation: campusLocation || null,
+			uspsExplained: uspsExplained || null,
+			nextAction: nextAction || null,
+		});
+		console.log(callLog);
+
+		await logActivity({
+			createdBy: req.user,
+			action: activityLogActions.CALL_LOG_ADDED,
+			summary:
+				`Call logged for ${lead.firstName} ${lead.lastName ?? ""}`.trim(),
+			campaignId: lead.campaignId,
+			leadIds: [lead._id],
+			metadata: {
+				callLogId: callLog._id,
+				leadStatusBefore: lead.leadStatus,
+				leadStatusAfter: Number(leadStatus ?? lead.leadStatus),
+				hasRecording: !!callRecordingUrl,
+			},
+		});
+
+		return res.status(200).json({
+			success: true,
+			message: "Call log saved successfully.",
+		});
+	} catch (err) {
+		console.error("addCall error:", err);
+		res.status(500).json({
+			message: "Failed to save call log. Please try again.",
 		});
 	}
 };

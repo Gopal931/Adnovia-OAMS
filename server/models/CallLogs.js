@@ -32,6 +32,13 @@ const callLogsSchema = new mongoose.Schema(
 		remarks: {
 			type: String,
 		},
+		callPickedBy: { type: String, default: null },
+		feeDiscussion: { type: String, default: null },
+		scopeOfDegree: { type: String, default: null },
+		programDetails: { type: String, default: null },
+		campusLocation: { type: String, default: null },
+		uspsExplained: { type: String, default: null },
+		nextAction: { type: String, default: null },
 	},
 	{ timestamps: true }
 );

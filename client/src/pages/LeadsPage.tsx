@@ -212,6 +212,9 @@ function LeadsPage() {
 	);
 	const [activeMenuRow, setActiveMenuRow] = useState<LeadRow | null>(null);
 	const [editLeadOpen, setEditLeadOpen] = useState(false);
+	const [editLeadMode, setEditLeadMode] = useState<"edit" | "call-log">(
+		"edit"
+	);
 	const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 	const [deleteLoading, setDeleteLoading] = useState(false);
 	const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
@@ -1564,6 +1567,21 @@ function LeadsPage() {
 			>
 				<MenuItem
 					onClick={() => {
+						setEditLeadMode("call-log");
+						setEditLeadOpen(true);
+						setRowMenuAnchor(null);
+					}}
+				>
+					<CallIcon
+						fontSize="small"
+						sx={{ mr: 1.5, color: "text.secondary" }}
+					/>
+					<Typography fontSize={14}>Add Call Log</Typography>
+				</MenuItem>
+
+				<MenuItem
+					onClick={() => {
+						setEditLeadMode("edit");
 						setEditLeadOpen(true);
 						setRowMenuAnchor(null);
 					}}
@@ -1622,6 +1640,7 @@ function LeadsPage() {
 
 			<EditLeadDialog
 				open={editLeadOpen}
+				mode={editLeadMode}
 				onClose={() => {
 					setEditLeadOpen(false);
 					setActiveMenuRow(null);

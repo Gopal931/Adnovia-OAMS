@@ -282,3 +282,35 @@ export type ActivityMonth = {
 	month: number;
 	count: number;
 };
+
+export type CallForm = {
+	leadStatus: string;
+	remarks: string;
+	callPickedBy: string;
+	feeDiscussion: string;
+	scopeOfDegree: string;
+	programDetails: string;
+	campusLocation: string;
+	uspsExplained: string;
+	nextAction: string;
+};
+
+export type LeadInfoForm = {
+	firstName: string;
+	middleName: string;
+	lastName: string;
+	studentMobile: string;
+	parentMobile: string;
+	whatsappNumber: string;
+	city: string;
+	class: string;
+	stream: string;
+	schoolName: string;
+	sourceOfLead: string;
+	contactPerson: string;
+	marksObtained: string;
+	dateOfTest: string;
+	placeOfTest: string;
+	interestedInEngineering: string;
+	bootCampAttended: string;
+};
