@@ -691,7 +691,7 @@ export const getLeadsByCampaign = async (req, res) => {
 
 		const [leads, total] = await Promise.all([
 			Lead.find(query)
-				.populate("assignedCaller", "firstName lastName")
+				.populate("assignedCaller", "firstName lastName email")
 				.populate("remarks.updatedBy", "firstName lastName")
 				.sort({ createdAt: -1, _id: -1 })
 				.skip((numericPage - 1) * numericLimit)
@@ -1226,6 +1226,23 @@ export const updateLead = async (req, res) => {
 		if (!firstName?.trim()) {
 			return res.status(400).json({ message: "First name is required." });
 		}
+		if (firstName && firstName.length > 50) {
+			return res.status(400).json({
+				message: "First name cannot exceed 50 characters.",
+			});
+		}
+
+		if (middleName && middleName.length > 50) {
+			return res.status(400).json({
+				message: "Middle name cannot exceed 50 characters.",
+			});
+		}
+
+		if (lastName && lastName.length > 50) {
+			return res.status(400).json({
+				message: "Last name cannot exceed 50 characters.",
+			});
+		}
 		if (!city?.trim())
 			return res.status(400).json({ message: "City is required." });
 		if (!classVal)
@@ -1248,6 +1265,12 @@ export const updateLead = async (req, res) => {
 		) {
 			return res.status(400).json({
 				message: "At least one mobile number is required.",
+			});
+		}
+
+		if (marksObtained < 0) {
+			return res.status(400).json({
+				message: "Marks cannot be negative.",
 			});
 		}
 
@@ -1312,6 +1335,7 @@ export const updateLead = async (req, res) => {
 				req.user.role === rolesValues.Admin
 					? sourceOfLead
 					: oldLead.sourceOfLead,
+			contactPerson,
 			marksObtained,
 			dateOfTest: dateOfTest || null,
 			placeOfTest,

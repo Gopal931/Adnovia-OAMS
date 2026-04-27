@@ -2,9 +2,20 @@ import { z } from "zod";
 
 export const leadValidationSchema = z
 	.object({
-		firstName: z.string().min(1, "First name is required"),
-		middleName: z.string().optional().or(z.literal("")),
-		lastName: z.string().optional().or(z.literal("")),
+		firstName: z
+			.string()
+			.min(1, "First name is required")
+			.max(50, "First name cannot exceed 50 characters"),
+		middleName: z
+			.string()
+			.max(50, "Middle name cannot exceed 50 characters")
+			.optional()
+			.or(z.literal("")),
+		lastName: z
+			.string()
+			.max(50, "Last name cannot exceed 50 characters")
+			.optional()
+			.or(z.literal("")),
 		sourceOfLead: z.enum(["School", "TTN", "Data Handover", "BTL"]),
 		city: z.string().min(1, "City is required"),
 		class: z.preprocess(val => String(val), z.enum(["11", "12"])),
