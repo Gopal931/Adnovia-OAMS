@@ -776,6 +776,8 @@ export const getLeadById = async (req, res) => {
 			return res.status(404).json({ message: "Lead not found." });
 		}
 
+		const isAdmin = req.user.role !== rolesValues.Caller;
+
 		const callLogsWithSignedUrls = await Promise.all(
 			callLogs.map(async log => {
 				const plainLog = log.toObject();
@@ -789,9 +791,45 @@ export const getLeadById = async (req, res) => {
 				};
 			})
 		);
+
 		return res.status(200).json({
 			success: true,
-			data: { ...lead.toObject(), callLogs: callLogsWithSignedUrls },
+			data: {
+				_id: lead._id,
+				firstName: lead.firstName,
+				middleName: lead.middleName,
+				lastName: lead.lastName,
+				stage: lead.stage,
+				leadStatus: lead.leadStatus,
+				studentMobile: lead.studentMobile,
+				parentMobile: lead.parentMobile,
+				whatsappNumber: lead.whatsappNumber,
+				city: lead.city,
+				class: lead.class,
+				stream: lead.stream,
+				schoolName: lead.schoolName,
+				contactPerson: lead.contactPerson,
+				marksObtained: lead.marksObtained,
+				dateOfTest: lead.dateOfTest,
+				placeOfTest: lead.placeOfTest,
+				interestedInEngineering: lead.interestedInEngineering,
+				bootCampAttended: lead.bootCampAttended,
+				lastCallDate: lead.lastCallDate,
+				remarks: lead.remarks,
+				createdAt: lead.createdAt,
+				...(isAdmin && {
+					sourceOfLead: lead.sourceOfLead,
+					assignedCaller: lead.assignedCaller,
+					callerHistory: lead.callerHistory,
+				}),
+				callLogs: isAdmin
+					? callLogsWithSignedUrls
+					: callLogsWithSignedUrls.filter(
+							log =>
+								log.callerId?._id?.toString() ===
+								req.user._id.toString()
+						),
+			},
 		});
 	} catch (err) {
 		console.error("getLeadById error:", err);
@@ -1224,11 +1262,13 @@ export const updateLead = async (req, res) => {
 
 		const oldCallerId = oldLead.assignedCaller?.toString() ?? null;
 		const newCallerId =
-			callerId !== undefined
-				? callerId && mongoose.Types.ObjectId.isValid(callerId)
-					? callerId.toString()
-					: null
-				: oldCallerId;
+			req.user.role === rolesValues.Caller
+				? oldCallerId
+				: callerId !== undefined
+					? callerId && mongoose.Types.ObjectId.isValid(callerId)
+						? callerId.toString()
+						: null
+					: oldCallerId;
 		const callerChanged = oldCallerId !== newCallerId;
 
 		let callerHistoryEntry = null;
@@ -1328,9 +1368,39 @@ export const updateLead = async (req, res) => {
 			});
 		}
 
+		const isAdmin = req.user.role !== rolesValues.Caller;
+
 		return res.status(200).json({
 			success: true,
-			data: updatedLead,
+			data: {
+				_id: updatedLead._id,
+				firstName: updatedLead.firstName,
+				middleName: updatedLead.middleName,
+				lastName: updatedLead.lastName,
+				stage: updatedLead.stage,
+				leadStatus: updatedLead.leadStatus,
+				studentMobile: updatedLead.studentMobile,
+				parentMobile: updatedLead.parentMobile,
+				whatsappNumber: updatedLead.whatsappNumber,
+				city: updatedLead.city,
+				class: updatedLead.class,
+				stream: updatedLead.stream,
+				schoolName: updatedLead.schoolName,
+				contactPerson: updatedLead.contactPerson,
+				marksObtained: updatedLead.marksObtained,
+				dateOfTest: updatedLead.dateOfTest,
+				placeOfTest: updatedLead.placeOfTest,
+				interestedInEngineering: updatedLead.interestedInEngineering,
+				bootCampAttended: updatedLead.bootCampAttended,
+				lastCallDate: updatedLead.lastCallDate,
+				remarks: updatedLead.remarks,
+				createdAt: updatedLead.createdAt,
+				...(isAdmin && {
+					sourceOfLead: updatedLead.sourceOfLead,
+					assignedCaller: updatedLead.assignedCaller,
+					callerHistory: updatedLead.callerHistory,
+				}),
+			},
 			message: "Lead updated successfully.",
 		});
 	} catch (err) {
@@ -1360,7 +1430,6 @@ export const addCall = async (req, res) => {
 			nextAction,
 			callRecordingUrl,
 		} = req.body;
-		console.log(req.body);
 
 		if (!remarks?.trim())
 			return res.status(400).json({ message: "Remark is required." });
@@ -1433,7 +1502,6 @@ export const addCall = async (req, res) => {
 			uspsExplained: uspsExplained || null,
 			nextAction: nextAction || null,
 		});
-		console.log(callLog);
 
 		await logActivity({
 			createdBy: req.user,

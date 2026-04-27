@@ -40,6 +40,6 @@ router.delete("/delete-lead/:id", checkLogin, checkIsAdmin, deleteLead);
 router.delete("/delete-leads", checkLogin, checkIsAdmin, deleteLeads);
 router.get("/recording-upload-url", checkLogin, getRecordingUploadUrl);
 router.post("/add-call/:id", checkLogin, addCall);
-router.get("/:id", checkLogin, checkIsAdmin, getLeadById);
+router.get("/:id", checkLogin, getLeadById);
 
 export default router;
