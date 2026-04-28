@@ -1,77 +1,90 @@
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
 	Avatar,
 	Box,
 	Chip,
 	CircularProgress,
+	Collapse,
 	Dialog,
-	DialogContent,
 	Divider,
 	IconButton,
 	Stack,
+	Tab,
+	Tabs,
 	Typography,
-	Button,
 } from "@mui/material";
-import { useState, useEffect } from "react";
+import type { SxProps, Theme } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
 import PhoneAndroidIcon from "@mui/icons-material/PhoneAndroid";
 import WhatsAppIcon from "@mui/icons-material/WhatsApp";
 import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
-import LocationOnOutlinedIcon from "@mui/icons-material/LocationOnOutlined";
+import HeadphonesOutlinedIcon from "@mui/icons-material/HeadphonesOutlined";
 import SchoolOutlinedIcon from "@mui/icons-material/SchoolOutlined";
-import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
-import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
-import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
-import CampingOutlinedIcon from "@mui/icons-material/CabinOutlined";
-import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
-import CommentOutlinedIcon from "@mui/icons-material/CommentOutlined";
-import SourceOutlinedIcon from "@mui/icons-material/SourceOutlined";
-import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
-import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
+import AutoStoriesOutlinedIcon from "@mui/icons-material/AutoStoriesOutlined";
 import EmojiEventsOutlinedIcon from "@mui/icons-material/EmojiEventsOutlined";
-import HistoryIcon from "@mui/icons-material/History";
-import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import type {
-	LeadRow,
-	CallerHistoryEntry,
-	CallerUser,
-} from "../../types/index";
+import LocationCityOutlinedIcon from "@mui/icons-material/LocationCityOutlined";
+import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
+import CabinOutlinedIcon from "@mui/icons-material/CabinOutlined";
+import PersonOutlinedIcon from "@mui/icons-material/PersonOutlined";
+import SourceOutlinedIcon from "@mui/icons-material/SourceOutlined";
+import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
+import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
+import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
+import ChatOutlinedIcon from "@mui/icons-material/ChatOutlined";
 import { callingStatusNumToStr } from "../../constants/index";
 import apiClient from "../../config/axios";
-import { leadStatusColor, stageLabel, formatDate } from "../common/index";
+import {
+	leadStatusColor,
+	stageLabel,
+	formatDate,
+	getErrorMessage,
+	formatDateTime,
+} from "../common/index";
+import Skeleton from "@mui/material/Skeleton";
 import { fallbackImage } from "../../utils";
-import HeadphonesOutlinedIcon from "@mui/icons-material/HeadphonesOutlined";
+import { useNotification } from "../../contexts/NotificationContext";
+import type { CallLog, CallerHistoryEntry, LeadDetail } from "../../types";
 
 type Props = {
 	open: boolean;
 	onClose: () => void;
-	lead: LeadRow | null;
+	leadId: string | null;
 	showHistory?: boolean;
 };
 
-const boolLabel = (value?: boolean) => {
-	if (value === undefined || value === null) return "N/A";
-	return value ? "Yes" : "No";
+const boolDisplay = (val?: boolean) => {
+	if (val === undefined || val === null)
+		return { text: "N/A", color: "text.secondary" as const };
+	return val
+		? { text: "Yes", color: "success.main" as const }
+		: { text: "No", color: "error.main" as const };
 };
 
-const getUserName = (user?: CallerUser | null) => {
-	if (!user) return "None";
-	return [user.firstName, user.lastName].filter(Boolean).join(" ");
-};
+const CALL_LOGS_PER_PAGE = 5;
+const CALLER_HISTORY_PER_PAGE = 5;
 
-const actionChip = (
-	action: CallerHistoryEntry["action"]
-): { label: string; color: "success" | "warning" | "error" | "default" } => {
-	switch (action) {
-		case "assigned":
-			return { label: "Assigned", color: "success" };
-		case "reassigned":
-			return { label: "Reassigned", color: "warning" };
-		case "removed":
-			return { label: "Removed", color: "error" };
-		case "stage-moved":
-			return { label: "Stage Move", color: "default" };
-	}
-};
+const SectionLabel = ({
+	children,
+	sx,
+}: {
+	children: string;
+	sx?: SxProps<Theme>;
+}) => (
+	<Typography
+		variant="overline"
+		fontWeight={600}
+		sx={{
+			fontSize: "0.68rem",
+			display: "block",
+			mb: 1,
+			...sx,
+		}}
+	>
+		{children}
+	</Typography>
+);
 
 const ContactCard = ({
 	icon,
@@ -79,14 +92,12 @@ const ContactCard = ({
 	value,
 	iconBg,
 	iconColor,
-	hoverBg,
 }: {
 	icon: React.ReactNode;
 	label: string;
 	value?: string;
 	iconBg: string;
 	iconColor: string;
-	hoverBg: string;
 }) => (
 	<Box
 		sx={{
@@ -94,12 +105,12 @@ const ContactCard = ({
 			alignItems: "center",
 			gap: 1.5,
 			p: 1.5,
-			borderRadius: 2,
-			bgcolor: "background.paper",
-			flex: 1,
-			minWidth: 0,
-			transition: "background-color 0.15s ease",
-			"&:hover": { bgcolor: hoverBg },
+			borderRadius: 1,
+			bgcolor: "background.default",
+			border: "1px solid",
+			borderColor: "divider",
+			transition: "border-color 0.15s",
+			"&:hover": { borderColor: "primary.light" },
 		}}
 	>
 		<Box
@@ -118,107 +129,1311 @@ const ContactCard = ({
 			{icon}
 		</Box>
 		<Box sx={{ minWidth: 0 }}>
-			<Typography variant="caption" color="text.secondary">
+			<Typography
+				variant="caption"
+				color="text.secondary"
+				sx={{ display: "block", lineHeight: 1.2 }}
+			>
 				{label}
 			</Typography>
-			<Typography variant="body2" fontWeight={500} noWrap>
+			<Typography variant="body2" fontWeight={600} noWrap>
 				{value || "N/A"}
 			</Typography>
 		</Box>
 	</Box>
 );
 
-const InfoRow = ({
+const InfoField = ({
 	icon,
 	label,
 	value,
+	valueColor,
+	fullWidth = false,
 }: {
 	icon: React.ReactNode;
 	label: string;
 	value?: React.ReactNode;
-}) => (
-	<Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-		<Box sx={{ color: "text.secondary", mt: 0.1, flexShrink: 0 }}>
-			{icon}
+	valueColor?: string;
+	fullWidth?: boolean;
+}) => {
+	const hasDisplayValue =
+		value !== undefined &&
+		value !== null &&
+		!(typeof value === "string" && value.trim() === "");
+	const displayValue = hasDisplayValue ? value : "N/A";
+
+	return (
+		<Box
+			sx={{
+				display: "flex",
+				alignItems: "flex-start",
+				gap: 1.25,
+				p: 1.5,
+				borderRadius: 1,
+				bgcolor: "background.default",
+				border: "1px solid",
+				borderColor: "divider",
+				...(fullWidth && { gridColumn: "1 / -1" }),
+			}}
+		>
+			<Box
+				sx={{
+					color: "text.disabled",
+					flexShrink: 0,
+					mt: 0.15,
+					display: "flex",
+				}}
+			>
+				{icon}
+			</Box>
+			<Box sx={{ minWidth: 0 }}>
+				<Typography
+					variant="caption"
+					color="text.secondary"
+					sx={{ display: "block", lineHeight: 1.3, mb: 0.3 }}
+				>
+					{label}
+				</Typography>
+				<Typography
+					variant="body2"
+					fontWeight={600}
+					color={valueColor ?? "text.primary"}
+					title={
+						typeof displayValue === "string"
+							? displayValue
+							: undefined
+					}
+					sx={{
+						display: "-webkit-box",
+						WebkitLineClamp: 3,
+						WebkitBoxOrient: "vertical",
+						overflow: "hidden",
+						wordBreak: "break-all",
+					}}
+				>
+					{displayValue}
+				</Typography>
+			</Box>
 		</Box>
-		<Box>
-			<Typography variant="caption" color="text.secondary">
+	);
+};
+
+const CallDetailTag = ({ label, value }: { label: string; value?: string }) => {
+	if (!value) return null;
+	return (
+		<Box
+			sx={{
+				p: 1.25,
+				borderRadius: 1,
+				bgcolor: "background.default",
+				border: "1px solid",
+				borderColor: "divider",
+			}}
+		>
+			<Typography
+				variant="caption"
+				color="text.secondary"
+				sx={{
+					display: "block",
+					fontSize: "0.70rem",
+					mb: 0.25,
+				}}
+			>
 				{label}
 			</Typography>
-			<Typography variant="body2" fontWeight={500} color="text.primary">
-				{value || "N/A"}
+			<Typography
+				variant="body2"
+				fontWeight={600}
+				fontSize={13}
+				sx={{
+					display: "-webkit-box",
+					WebkitBoxOrient: "vertical",
+					overflow: "hidden",
+					wordBreak: "break-word",
+				}}
+			>
+				{value}
 			</Typography>
 		</Box>
+	);
+};
+const LeadInfoSkeleton = () => (
+	<Box sx={{ px: 3, py: 2.5 }}>
+		<Stack spacing={3}>
+			<Box>
+				<Skeleton width={80} height={14} sx={{ mb: 1.5 }} />
+				<Stack spacing={1}>
+					{[0, 1, 2].map(i => (
+						<Box
+							key={i}
+							sx={{
+								display: "flex",
+								alignItems: "center",
+								gap: 1.5,
+								p: 1.5,
+								borderRadius: 2,
+								border: "1px solid",
+								borderColor: "divider",
+							}}
+						>
+							<Skeleton
+								variant="circular"
+								width={36}
+								height={36}
+								sx={{ flexShrink: 0 }}
+							/>
+							<Box sx={{ flex: 1 }}>
+								<Skeleton width="40%" height={12} />
+								<Skeleton
+									width="60%"
+									height={16}
+									sx={{ mt: 0.5 }}
+								/>
+							</Box>
+						</Box>
+					))}
+				</Stack>
+			</Box>
+
+			<Divider />
+
+			<Box>
+				<Skeleton width={80} height={14} sx={{ mb: 1.5 }} />
+				<Box
+					sx={{
+						display: "grid",
+						gridTemplateColumns: {
+							xs: "1fr",
+							sm: "1fr 1fr",
+						},
+						gap: 1,
+					}}
+				>
+					{[0, 1, 2, 3, 4, 5, 6].map(i => (
+						<Box
+							key={i}
+							sx={{
+								p: 1.5,
+								borderRadius: 2,
+								border: "1px solid",
+								borderColor: "divider",
+								...(i === 2 ? { gridColumn: "1 / -1" } : {}),
+							}}
+						>
+							<Skeleton width="50%" height={12} />
+							<Skeleton
+								width="70%"
+								height={16}
+								sx={{ mt: 0.5 }}
+							/>
+						</Box>
+					))}
+				</Box>
+			</Box>
+
+			<Divider />
+
+			<Box>
+				<Skeleton width={60} height={14} sx={{ mb: 1.5 }} />
+				<Box
+					sx={{
+						display: "grid",
+						gridTemplateColumns: {
+							xs: "1fr",
+							sm: "1fr 1fr",
+						},
+						gap: 1,
+					}}
+				>
+					{[0, 1, 2, 3, 4].map(i => (
+						<Box
+							key={i}
+							sx={{
+								p: 1.5,
+								borderRadius: 2,
+								border: "1px solid",
+								borderColor: "divider",
+								...(i === 4 ? { gridColumn: "1 / -1" } : {}),
+							}}
+						>
+							<Skeleton width="50%" height={12} />
+							<Skeleton
+								width="70%"
+								height={16}
+								sx={{ mt: 0.5 }}
+							/>
+						</Box>
+					))}
+				</Box>
+			</Box>
+		</Stack>
 	</Box>
 );
 
-const LeadPreviewDialog = ({
-	open,
-	onClose,
+const CallLogsSkeleton = () => (
+	<Box sx={{ px: 3, py: 2.5 }}>
+		<Skeleton width={100} height={14} sx={{ mb: 2 }} />
+		<Stack spacing={2}>
+			{[0, 1, 2].map(i => (
+				<Box
+					key={i}
+					sx={{
+						borderRadius: 2.5,
+						border: "1px solid",
+						borderColor: "divider",
+						overflow: "hidden",
+						bgcolor: "background.paper",
+					}}
+				>
+					<Box sx={{ px: 2, pt: 2, pb: 2 }}>
+						<Stack
+							direction="row"
+							alignItems="center"
+							justifyContent="space-between"
+							mb={1.25}
+						>
+							<Stack
+								direction="row"
+								alignItems="center"
+								spacing={1}
+							>
+								<Skeleton
+									variant="circular"
+									width={32}
+									height={32}
+								/>
+								<Skeleton width={100} height={16} />
+							</Stack>
+							<Stack
+								direction="row"
+								alignItems="center"
+								spacing={1}
+							>
+								<Skeleton
+									width={120}
+									height={22}
+									sx={{ borderRadius: "100px" }}
+								/>
+								<Skeleton width={80} height={14} />
+							</Stack>
+						</Stack>
+						<Box
+							sx={{
+								p: 1.5,
+								bgcolor: "background.default",
+								borderRadius: 1.5,
+								border: "1px solid",
+								borderColor: "divider",
+							}}
+						>
+							<Skeleton width="100%" height={14} />
+							<Skeleton
+								width="80%"
+								height={14}
+								sx={{ mt: 0.5 }}
+							/>
+							<Skeleton
+								width="60%"
+								height={14}
+								sx={{ mt: 0.5 }}
+							/>
+						</Box>
+					</Box>
+				</Box>
+			))}
+		</Stack>
+	</Box>
+);
+
+const LeadInfoTab = ({
 	lead,
-	showHistory = true,
-}: Props) => {
-	const [showAllRemarks, setShowAllRemarks] = useState(false);
-	const [showCallerHistory, setShowCallerHistory] = useState(false);
+	leadId,
+	showHistory,
+}: {
+	lead: LeadDetail;
+	leadId: string;
+	showHistory: boolean;
+}) => {
+	const [callerHistoryExpanded, setCallerHistoryExpanded] = useState(false);
 	const [callerHistory, setCallerHistory] = useState<CallerHistoryEntry[]>(
 		[]
 	);
-	const [historyLoading, setHistoryLoading] = useState(false);
-	const [callLogs, setCallLogs] = useState<any[]>([]);
-
-	useEffect(() => {
-		if (!open) {
-			setShowCallerHistory(false);
-			setCallerHistory([]);
-			setShowAllRemarks(false);
-			setCallLogs([]);
-			return;
-		}
-		if (lead?._id) {
-			apiClient
-				.get(`/api/lead/${lead._id}`)
-				.then(res => setCallLogs(res.data.data.callLogs ?? []))
-				.catch(() => {});
-		}
-	}, [open, lead?._id]);
-
-	const handleToggleCallerHistory = async () => {
-		if (showCallerHistory) {
-			setShowCallerHistory(false);
-			return;
-		}
-		if (callerHistory.length > 0) {
-			setShowCallerHistory(true);
-			return;
-		}
-		setHistoryLoading(true);
-		try {
-			const res = await apiClient.get(`/api/lead/${lead!._id}`);
-			setCallerHistory(res.data.data.callerHistory ?? []);
-			setShowCallerHistory(true);
-		} catch {
-			//
-		} finally {
-			setHistoryLoading(false);
-		}
-	};
-
-	if (!lead) return null;
-
-	const fullName = [lead.firstName, lead.middleName, lead.lastName]
-		.filter(Boolean)
-		.join(" ");
+	const [callerHistoryLoading, setCallerHistoryLoading] = useState(false);
+	const [callerHistoryFetched, setCallerHistoryFetched] = useState(false);
+	const [callerHistoryPage, setCallerHistoryPage] = useState(1);
+	const [callerHistoryHasMore, setCallerHistoryHasMore] = useState(true);
+	const callerHistorySentinelRef = useRef<HTMLDivElement>(null);
+	const { showNotification } = useNotification();
+	const engineering = boolDisplay(lead.interestedInEngineering);
+	const bootcamp = boolDisplay(lead.bootCampAttended);
 
 	const callerName = lead.assignedCaller?.firstName
 		? [lead.assignedCaller.firstName, lead.assignedCaller.lastName]
 				.filter(Boolean)
 				.join(" ")
-		: "N/A";
+		: "Unassigned";
 
-	const currentStageRemarks = (lead.remarks ?? []).filter(
-		r => r.stage === lead.stage
+	const iconSx = { fontSize: 16 };
+
+	const fetchCallerHistory = useCallback(
+		async (page: number) => {
+			setCallerHistoryLoading(true);
+			try {
+				const res = await apiClient.get(
+					`/api/lead/${leadId}/caller-history`,
+					{
+						params: {
+							page,
+							limit: CALLER_HISTORY_PER_PAGE,
+						},
+					}
+				);
+
+				const newEntries = res.data.data ?? [];
+				const pagination = res.data.pagination;
+
+				if (page === 1) {
+					setCallerHistory(newEntries);
+				} else {
+					setCallerHistory(prev => [...prev, ...newEntries]);
+				}
+
+				setCallerHistoryFetched(true);
+				setCallerHistoryPage(page);
+				setCallerHistoryHasMore(page < pagination.pages);
+			} catch (error) {
+				console.error("Failed to load caller history:", error);
+				showNotification(getErrorMessage(error), "error");
+			} finally {
+				setCallerHistoryLoading(false);
+			}
+		},
+		[leadId, showNotification]
 	);
-	const latestRemark = currentStageRemarks[currentStageRemarks.length - 1];
+
+	useEffect(() => {
+		setCallerHistoryExpanded(false);
+		setCallerHistory([]);
+		setCallerHistoryLoading(false);
+		setCallerHistoryFetched(false);
+		setCallerHistoryPage(1);
+		setCallerHistoryHasMore(true);
+	}, [leadId]);
+
+	useEffect(() => {
+		if (
+			!callerHistoryExpanded ||
+			!callerHistorySentinelRef.current ||
+			callerHistoryLoading ||
+			!callerHistoryHasMore
+		) {
+			return;
+		}
+
+		const observer = new IntersectionObserver(
+			entries => {
+				const [entry] = entries;
+				if (!entry?.isIntersecting || callerHistoryLoading) {
+					return;
+				}
+
+				fetchCallerHistory(callerHistoryPage + 1);
+			},
+			{
+				root: null,
+				rootMargin: "120px 0px",
+				threshold: 0.1,
+			}
+		);
+
+		observer.observe(callerHistorySentinelRef.current);
+
+		return () => observer.disconnect();
+	}, [
+		callerHistoryExpanded,
+		callerHistoryHasMore,
+		callerHistoryLoading,
+		callerHistoryPage,
+		fetchCallerHistory,
+	]);
+
+	const handleCallerHistoryToggle = () => {
+		const nextExpanded = !callerHistoryExpanded;
+		setCallerHistoryExpanded(nextExpanded);
+
+		if (nextExpanded && !callerHistoryFetched && !callerHistoryLoading) {
+			fetchCallerHistory(1);
+		}
+	};
+
+	return (
+		<Box sx={{ px: 3, py: 2.5 }}>
+			<Stack spacing={3}>
+				<Box>
+					<SectionLabel>Contact</SectionLabel>
+					<Stack spacing={1}>
+						<ContactCard
+							icon={<PhoneAndroidIcon sx={{ fontSize: 18 }} />}
+							label="Student Mobile"
+							value={lead.studentMobile}
+							iconBg="rgba(25,118,210,0.1)"
+							iconColor="#1976d2"
+						/>
+						<ContactCard
+							icon={<PhoneOutlinedIcon sx={{ fontSize: 18 }} />}
+							label="Parent Mobile"
+							value={lead.parentMobile}
+							iconBg="rgba(25,118,210,0.1)"
+							iconColor="#1976d2"
+						/>
+						<ContactCard
+							icon={<WhatsAppIcon sx={{ fontSize: 18 }} />}
+							label="WhatsApp"
+							value={lead.whatsappNumber}
+							iconBg="rgba(37,211,102,0.12)"
+							iconColor="#25d366"
+						/>
+					</Stack>
+				</Box>
+
+				<Divider />
+
+				<Box>
+					<SectionLabel>Academic</SectionLabel>
+					<Box
+						sx={{
+							display: "grid",
+							gridTemplateColumns: {
+								xs: "1fr",
+								sm: "1fr 1fr",
+							},
+							gap: 1,
+						}}
+					>
+						<InfoField
+							icon={<AutoStoriesOutlinedIcon sx={iconSx} />}
+							label="Class"
+							value={
+								lead.class ? `Class ${lead.class}` : undefined
+							}
+						/>
+						<InfoField
+							icon={<ScienceOutlinedIcon sx={iconSx} />}
+							label="Stream"
+							value={lead.stream}
+						/>
+						<InfoField
+							icon={<SchoolOutlinedIcon sx={iconSx} />}
+							label="School"
+							value={lead.schoolName}
+							fullWidth
+						/>
+						<InfoField
+							icon={<EmojiEventsOutlinedIcon sx={iconSx} />}
+							label="Marks"
+							value={
+								lead.marksObtained !== undefined
+									? `${lead.marksObtained}%`
+									: undefined
+							}
+						/>
+						<InfoField
+							icon={<LocationCityOutlinedIcon sx={iconSx} />}
+							label="City"
+							value={lead.city}
+						/>
+						<InfoField
+							icon={<ScienceOutlinedIcon sx={iconSx} />}
+							label="Engg. Interest"
+							value={engineering.text}
+							valueColor={engineering.color}
+						/>
+						<InfoField
+							icon={<CabinOutlinedIcon sx={iconSx} />}
+							label="Bootcamp"
+							value={bootcamp.text}
+							valueColor={bootcamp.color}
+						/>
+					</Box>
+				</Box>
+				<Divider />
+				<Box>
+					<SectionLabel>Other</SectionLabel>
+					<Box
+						sx={{
+							display: "grid",
+							gridTemplateColumns: {
+								xs: "1fr",
+								sm: "1fr 1fr",
+							},
+							gap: 1,
+						}}
+					>
+						<InfoField
+							icon={<PersonOutlinedIcon sx={iconSx} />}
+							label="Contact Person"
+							value={lead.contactPerson}
+						/>
+						{showHistory && (
+							<InfoField
+								icon={<SourceOutlinedIcon sx={iconSx} />}
+								label="Source"
+								value={lead.sourceOfLead}
+							/>
+						)}
+						<InfoField
+							icon={<CalendarTodayOutlinedIcon sx={iconSx} />}
+							label="Date of Test"
+							value={formatDate(lead.dateOfTest)}
+						/>
+						<InfoField
+							icon={<PlaceOutlinedIcon sx={iconSx} />}
+							label="Place of Test"
+							value={lead.placeOfTest}
+						/>
+						{showHistory && (
+							<InfoField
+								icon={
+									<ManageAccountsOutlinedIcon sx={iconSx} />
+								}
+								label="Assigned Caller"
+								value={callerName}
+								fullWidth
+							/>
+						)}
+					</Box>
+				</Box>
+
+				{showHistory && (
+					<>
+						<Divider />
+						<Box>
+							<Box
+								sx={{
+									display: "flex",
+									alignItems: "center",
+									justifyContent: "space-between",
+									cursor: "pointer",
+									py: 1,
+									px: 0.5,
+									borderRadius: 1,
+									"&:hover": { bgcolor: "action.hover" },
+								}}
+								onClick={handleCallerHistoryToggle}
+							>
+								<Stack
+									direction="row"
+									alignItems="center"
+									spacing={0.75}
+								>
+									<HistoryOutlinedIcon
+										sx={{
+											fontSize: 16,
+											color: "text.secondary",
+										}}
+									/>
+									<SectionLabel sx={{ mb: 0 }}>
+										Caller History
+									</SectionLabel>
+								</Stack>
+								<IconButton size="small">
+									<ExpandMoreIcon
+										sx={{
+											transform: callerHistoryExpanded
+												? "rotate(180deg)"
+												: "rotate(0deg)",
+											transition: "transform 0.2s",
+										}}
+									/>
+								</IconButton>
+							</Box>
+							<Collapse in={callerHistoryExpanded}>
+								<Box
+									sx={{
+										mt: 1.5,
+									}}
+								>
+									<Stack spacing={1.5}>
+										{callerHistory.map((entry, index) => {
+											const fromName = entry.callerFrom
+												? [
+														entry.callerFrom
+															.firstName,
+														entry.callerFrom
+															.lastName,
+													]
+														.filter(Boolean)
+														.join(" ")
+												: "None";
+											const toName = entry.callerTo
+												? [
+														entry.callerTo
+															.firstName,
+														entry.callerTo.lastName,
+													]
+														.filter(Boolean)
+														.join(" ")
+												: "None";
+											const assignedByName =
+												entry.assignedBy
+													? [
+															entry.assignedBy
+																.firstName,
+															entry.assignedBy
+																.lastName,
+														]
+															.filter(Boolean)
+															.join(" ")
+													: "System";
+											const historyTitle =
+												entry.action === "assigned"
+													? "Assigned to caller"
+													: entry.action ===
+														  "reassigned"
+														? "Reassigned to another caller"
+														: entry.action ===
+															  "removed"
+															? "Caller unassigned"
+															: entry.stageFrom &&
+																  entry.stageTo
+																? `Lead moved from ${stageLabel(entry.stageFrom)} to ${stageLabel(entry.stageTo)}`
+																: "Lead moved to another stage";
+											const actorLabel =
+												entry.action === "stage-moved"
+													? "Moved By:"
+													: "Assigned By:";
+
+											return (
+												<Box
+													key={entry._id || index}
+													sx={{
+														p: 1.5,
+														borderRadius: 1,
+														border: "1px solid",
+														borderColor: "divider",
+														bgcolor:
+															"background.default",
+													}}
+												>
+													<Stack spacing={1}>
+														<Box
+															sx={{
+																display: "flex",
+																justifyContent:
+																	"space-between",
+																alignItems:
+																	"center",
+															}}
+														>
+															<Typography
+																variant="body2"
+																fontWeight={600}
+															>
+																{historyTitle}
+															</Typography>
+															<Typography
+																variant="caption"
+																color="text.secondary"
+															>
+																{formatDateTime(
+																	entry.timestamp
+																)}
+															</Typography>
+														</Box>
+														{entry.action !==
+															"stage-moved" && (
+															<Box
+																sx={{
+																	display:
+																		"flex",
+																	gap: 2,
+																	flexWrap:
+																		"wrap",
+																}}
+															>
+																{entry.callerFrom && (
+																	<Typography variant="body2">
+																		<strong>
+																			From:
+																		</strong>{" "}
+																		{
+																			fromName
+																		}
+																	</Typography>
+																)}
+																{entry.callerTo && (
+																	<Typography variant="body2">
+																		<strong>
+																			To:
+																		</strong>{" "}
+																		{toName}
+																	</Typography>
+																)}
+															</Box>
+														)}
+														{entry.action ===
+															"stage-moved" && (
+															<Typography variant="body2">
+																<strong>
+																	Update:
+																</strong>{" "}
+																Caller
+																unassigned after
+																stage change
+															</Typography>
+														)}
+														{entry.action ===
+															"stage-moved" &&
+															!entry.stageFrom &&
+															entry.stage && (
+																<Typography variant="body2">
+																	<strong>
+																		Previous
+																		Stage:
+																	</strong>{" "}
+																	{stageLabel(
+																		entry.stage
+																	)}
+																</Typography>
+															)}
+														{entry.stage &&
+															entry.action !==
+																"stage-moved" && (
+																<Typography variant="body2">
+																	<strong>
+																		Stage:
+																	</strong>{" "}
+																	{stageLabel(
+																		entry.stage
+																	)}
+																</Typography>
+															)}
+														<Typography variant="body2">
+															<strong>
+																{actorLabel}
+															</strong>{" "}
+															{assignedByName}
+														</Typography>
+													</Stack>
+												</Box>
+											);
+										})}
+										{callerHistoryLoading && (
+											<Box
+												sx={{
+													display: "flex",
+													justifyContent: "center",
+													py: 2,
+												}}
+											>
+												<CircularProgress size={24} />
+											</Box>
+										)}
+										{callerHistoryFetched &&
+											!callerHistoryLoading &&
+											callerHistory.length === 0 && (
+												<Box
+													sx={{
+														py: 3,
+														textAlign: "center",
+													}}
+												>
+													<Typography
+														variant="body2"
+														color="text.secondary"
+													>
+														No caller history found.
+													</Typography>
+												</Box>
+											)}
+										{callerHistoryHasMore && (
+											<Box
+												ref={callerHistorySentinelRef}
+												sx={{ height: 1 }}
+											/>
+										)}
+									</Stack>
+								</Box>
+							</Collapse>
+						</Box>
+					</>
+				)}
+			</Stack>
+		</Box>
+	);
+};
+
+const CallLogsTab = ({
+	callLogs,
+	loading,
+	hasMore,
+	onLoadMore,
+}: {
+	callLogs: CallLog[];
+	loading: boolean;
+	hasMore: boolean;
+	onLoadMore: () => void;
+}) => {
+	const scrollRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		const handleScroll = () => {
+			if (!scrollRef.current || loading || !hasMore) return;
+			const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
+			if (scrollTop + clientHeight >= scrollHeight - 100) {
+				onLoadMore();
+			}
+		};
+
+		const ref = scrollRef.current;
+		if (ref) {
+			ref.addEventListener("scroll", handleScroll);
+			return () => ref.removeEventListener("scroll", handleScroll);
+		}
+	}, [loading, hasMore, onLoadMore]);
+
+	if (callLogs.length === 0 && !loading) {
+		return (
+			<Box
+				sx={{
+					py: 10,
+					display: "flex",
+					flexDirection: "column",
+					alignItems: "center",
+					gap: 1,
+				}}
+			>
+				<Box
+					sx={{
+						width: 52,
+						height: 52,
+						borderRadius: "50%",
+						bgcolor: "action.hover",
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+						mb: 0.5,
+					}}
+				>
+					<HeadphonesOutlinedIcon
+						sx={{ color: "text.disabled", fontSize: 24 }}
+					/>
+				</Box>
+				<Typography
+					variant="body2"
+					color="text.secondary"
+					fontWeight={600}
+				>
+					No call logs yet
+				</Typography>
+				<Typography variant="caption" color="text.disabled">
+					Call logs will appear here once a call is made
+				</Typography>
+			</Box>
+		);
+	}
+
+	return (
+		<Box sx={{ px: 3, py: 2.5 }}>
+			<Box
+				ref={scrollRef}
+				sx={{
+					maxHeight: 400,
+					overflowY: "auto",
+					pr: 1, // for scrollbar
+				}}
+			>
+				<Stack spacing={2}>
+					{callLogs.map((log, i) => {
+						const callerFirst = log.callerId?.firstName;
+						const callerLast = log.callerId?.lastName;
+						const callerName = log.callerId
+							? [callerFirst, callerLast]
+									.filter(Boolean)
+									.join(" ")
+							: "Unknown";
+						const statusLabel =
+							callingStatusNumToStr[log.leadStatusAfterCall] ??
+							"-";
+						const statusColor = leadStatusColor(
+							log.leadStatusAfterCall
+						);
+						const isLimitedView = Boolean(log.isLimitedView);
+
+						const detailFields = [
+							{
+								label: "Call Picked By",
+								value: log.callPickedBy,
+							},
+							{
+								label: "Fee Discussion",
+								value: log.feeDiscussion,
+							},
+							{
+								label: "Program Details",
+								value: log.programDetails,
+							},
+							{ label: "Next Action", value: log.nextAction },
+							{
+								label: "Scope of Degree",
+								value: log.scopeOfDegree,
+							},
+							{
+								label: "Campus Location",
+								value: log.campusLocation,
+							},
+							{
+								label: "USPs Explained",
+								value: log.uspsExplained,
+							},
+						].filter(f => Boolean(f.value));
+
+						return (
+							<Box
+								key={log._id ?? i}
+								sx={{
+									borderRadius: 1,
+									border: "1px solid",
+									borderColor: "divider",
+									overflow: "hidden",
+									bgcolor: "background.paper",
+								}}
+							>
+								<Box sx={{ px: 2, pt: 2, pb: 2 }}>
+									<Stack
+										direction="row"
+										alignItems="flex-start"
+										justifyContent="space-between"
+										mb={1.25}
+										flexWrap="wrap"
+										gap={0.75}
+									>
+										{isLimitedView ? (
+											<Stack
+												direction="row"
+												alignItems="center"
+												spacing={1}
+											>
+												<Box
+													sx={{
+														width: 32,
+														height: 32,
+														borderRadius: "50%",
+														bgcolor:
+															"warning.light",
+														color: "warning.dark",
+														display: "flex",
+														alignItems: "center",
+														justifyContent:
+															"center",
+														flexShrink: 0,
+													}}
+												>
+													<ChatOutlinedIcon
+														sx={{ fontSize: 18 }}
+													/>
+												</Box>
+												<Box>
+													<Typography
+														variant="body2"
+														fontWeight={700}
+													>
+														Previous Conversation
+													</Typography>
+												</Box>
+											</Stack>
+										) : (
+											<Stack
+												direction="row"
+												alignItems="center"
+												spacing={1}
+											>
+												<Avatar
+													src={fallbackImage({
+														firstName:
+															callerFirst ?? "",
+														lastName:
+															callerLast ??
+															callerFirst ??
+															"",
+													})}
+													sx={{
+														width: 32,
+														height: 32,
+													}}
+												/>
+												<Box>
+													<Typography
+														variant="body2"
+														fontWeight={700}
+													>
+														{callerName}
+													</Typography>
+												</Box>
+											</Stack>
+										)}
+
+										<Stack
+											direction="row"
+											alignItems="center"
+											spacing={1}
+											flexWrap="wrap"
+										>
+											{log.stage ? (
+												<Chip
+													label={stageLabel(
+														log.stage
+													)}
+													size="small"
+													variant="outlined"
+													sx={{
+														height: 22,
+														color: "text.secondary",
+														"& .MuiChip-label": {
+															px: 0.8,
+															fontSize: 11,
+														},
+													}}
+												/>
+											) : null}
+											<Chip
+												label={statusLabel}
+												color={statusColor}
+												size="small"
+												sx={{
+													fontSize: 11,
+													height: 22,
+												}}
+											/>
+											<Typography
+												variant="caption"
+												color="text.secondary"
+												noWrap
+											>
+												{formatDateTime(log.callDate)}
+											</Typography>
+										</Stack>
+									</Stack>
+									<Box
+										sx={{
+											p: 1.5,
+											bgcolor: "background.default",
+											borderRadius: 1,
+											border: "1px solid",
+											borderColor: "divider",
+											mb:
+												detailFields.length > 0
+													? 1.5
+													: 0,
+										}}
+									>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+											sx={{
+												display: "block",
+												mb: 0.5,
+												fontWeight: 600,
+											}}
+										>
+											{isLimitedView
+												? "Remarks"
+												: "Remarks"}
+										</Typography>
+
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											color="text.primary"
+											sx={{
+												lineHeight: 1.7,
+												wordBreak: "break-word",
+											}}
+										>
+											{log.remarks || "N/A"}
+										</Typography>
+									</Box>
+									{detailFields.length > 0 && (
+										<Box
+											sx={{
+												display: "grid",
+												gridTemplateColumns: {
+													xs: "1fr",
+													sm: "1fr 1fr",
+												},
+												gap: 1,
+											}}
+										>
+											{detailFields.map(f => (
+												<CallDetailTag
+													key={f.label}
+													label={f.label}
+													value={f.value}
+												/>
+											))}
+										</Box>
+									)}
+								</Box>
+
+								{!isLimitedView && log.callRecordingUrl && (
+									<Box
+										sx={{
+											mx: 2,
+											mb: 2,
+											p: 1.5,
+											borderRadius: 1,
+											bgcolor: "rgba(25,118,210,0.04)",
+											border: "1px solid",
+											borderColor: "rgba(25,118,210,0.2)",
+										}}
+									>
+										<Stack
+											direction="row"
+											alignItems="center"
+											gap={0.75}
+											mb={1}
+										>
+											<HeadphonesOutlinedIcon
+												sx={{
+													fontSize: 14,
+													color: "primary.main",
+												}}
+											/>
+											<Typography
+												variant="caption"
+												fontWeight={700}
+												color="primary.main"
+												sx={{
+													textTransform: "uppercase",
+													fontSize: "0.62rem",
+													letterSpacing: 0.8,
+												}}
+											>
+												Call Recording
+											</Typography>
+										</Stack>
+										<audio
+											controls
+											src={log.callRecordingUrl}
+											style={{
+												width: "100%",
+												height: 36,
+											}}
+										/>
+									</Box>
+								)}
+							</Box>
+						);
+					})}
+					{loading && (
+						<Box
+							sx={{
+								display: "flex",
+								justifyContent: "center",
+								py: 2,
+							}}
+						>
+							<CircularProgress size={24} />
+						</Box>
+					)}
+				</Stack>
+			</Box>
+		</Box>
+	);
+};
+
+const LeadPreviewDialog = ({
+	open,
+	onClose,
+	leadId,
+	showHistory = true,
+}: Props) => {
+	const [activeTab, setActiveTab] = useState(0);
+
+	const [lead, setLead] = useState<LeadDetail | null>(null);
+	const [leadLoading, setLeadLoading] = useState(false);
+
+	const [callLogs, setCallLogs] = useState<CallLog[]>([]);
+	const [callLogsLoading, setCallLogsLoading] = useState(false);
+	const [callLogsFetched, setCallLogsFetched] = useState(false);
+	const [currentPage, setCurrentPage] = useState(1);
+	const [hasMore, setHasMore] = useState(true);
+	const { showNotification } = useNotification();
+
+	const fetchLeadData = useCallback(async () => {
+		if (!leadId) return;
+		setLeadLoading(true);
+		try {
+			const res = await apiClient.get(`/api/lead/${leadId}`);
+			setLead(res.data.data);
+		} catch (error) {
+			console.error("Failed to load lead details:", error);
+			showNotification(getErrorMessage(error), "error");
+		} finally {
+			setLeadLoading(false);
+		}
+	}, [leadId]);
+
+	const fetchCallLogs = useCallback(
+		async (page: number) => {
+			if (!leadId) return;
+			setCallLogsLoading(true);
+			try {
+				const res = await apiClient.get(
+					`/api/lead/${leadId}/call-logs`,
+					{ params: { page, limit: CALL_LOGS_PER_PAGE } }
+				);
+				const newLogs = res.data.data;
+				const pagination = res.data.pagination;
+				if (page === 1) {
+					setCallLogs(newLogs);
+				} else {
+					setCallLogs(prev => [...prev, ...newLogs]);
+				}
+				setCallLogsFetched(true);
+				setCurrentPage(page);
+				setHasMore(page < pagination.pages);
+			} catch (error) {
+				console.error("Failed to load call logs:", error);
+				showNotification(getErrorMessage(error), "error");
+			} finally {
+				setCallLogsLoading(false);
+			}
+		},
+		[leadId]
+	);
+
+	useEffect(() => {
+		if (!open || !leadId) {
+			setLead(null);
+			setCallLogs([]);
+			setCallLogsFetched(false);
+			setCurrentPage(1);
+			setHasMore(true);
+			setActiveTab(0);
+			return;
+		}
+		fetchLeadData();
+	}, [open, leadId]);
+
+	const handleTabChange = (_: React.SyntheticEvent, val: number) => {
+		setActiveTab(val);
+		if (val === 1 && !callLogsFetched) fetchCallLogs(1);
+	};
+
+	const loadMoreCallLogs = () => {
+		if (hasMore && !callLogsLoading) {
+			fetchCallLogs(currentPage + 1);
+		}
+	};
+
+	const fullName = lead
+		? [lead.firstName, lead.middleName, lead.lastName]
+				.filter(Boolean)
+				.join(" ")
+		: "";
+
+	const callCount = lead?.callLogsCount ?? 0;
 
 	return (
 		<Dialog
@@ -228,635 +1443,231 @@ const LeadPreviewDialog = ({
 			maxWidth="sm"
 			sx={{
 				"& .MuiDialog-paper": {
-					maxWidth: 500,
+					maxWidth: 520,
+					borderRadius: 1,
+					overflow: "hidden",
 				},
 			}}
 		>
 			<Box
 				sx={{
 					px: 3,
-					pt: 3,
-					pb: 2,
-					display: "flex",
-					alignItems: "flex-start",
-					justifyContent: "space-between",
-					gap: 1,
+					pt: 2.5,
+					pb: 0,
+					borderBottom: "1px solid",
+					borderColor: "divider",
+					bgcolor: "background.paper",
 				}}
 			>
-				<Stack direction="row" alignItems="center" spacing={2}>
-					<Avatar
-						src={fallbackImage({
-							firstName: lead.firstName ?? "",
-							lastName:
-								lead.lastName?.[0] ??
-								lead.firstName?.[1] ??
-								lead.firstName?.[0] ??
-								"",
-						})}
-						sx={{ width: 42, height: 42 }}
-					/>
-					<Box>
-						<Typography
-							variant="h6"
-							fontWeight={700}
-							lineHeight={1.2}
-							sx={{
-								maxWidth: 260,
-								overflow: "hidden",
-								textOverflow: "ellipsis",
-								whiteSpace: "nowrap",
-							}}
-							title={fullName}
-						>
-							{fullName}
-						</Typography>
+				<Stack
+					direction="row"
+					alignItems="flex-start"
+					justifyContent="space-between"
+					mb={2}
+					minHeight={52}
+				>
+					{leadLoading ? (
 						<Stack
 							direction="row"
-							spacing={0.75}
-							mt={0.6}
-							flexWrap="wrap"
+							alignItems="center"
+							spacing={2}
+							sx={{ flex: 1, minWidth: 0 }}
 						>
-							{lead.leadStatus !== undefined && (
-								<Chip
-									label={
-										callingStatusNumToStr[lead.leadStatus]
-									}
-									color={leadStatusColor(lead.leadStatus)}
-									size="small"
-								/>
-							)}
-							{lead.stage && (
-								<Chip
-									label={stageLabel(lead.stage)}
-									size="small"
-									variant="outlined"
-									sx={{ color: "text.secondary" }}
-								/>
-							)}
-						</Stack>
-					</Box>
-				</Stack>
-				<IconButton
-					size="small"
-					onClick={onClose}
-					sx={{ flexShrink: 0 }}
-				>
-					<CloseIcon fontSize="small" />
-				</IconButton>
-			</Box>
-
-			<Divider />
-
-			<DialogContent sx={{ px: 3, py: 2.5 }}>
-				<Stack spacing={2.5}>
-					<Stack spacing={1}>
-						<ContactCard
-							icon={<PhoneAndroidIcon sx={{ fontSize: 18 }} />}
-							label="Student Mobile"
-							value={lead.studentMobile}
-							iconBg="rgba(25, 118, 210, 0.1)"
-							iconColor="#1976d2"
-							hoverBg="rgba(25, 118, 210, 0.07)"
-						/>
-						<ContactCard
-							icon={<PhoneOutlinedIcon sx={{ fontSize: 18 }} />}
-							label="Parent Mobile"
-							value={lead.parentMobile}
-							iconBg="rgba(25, 118, 210, 0.1)"
-							iconColor="#1976d2"
-							hoverBg="rgba(25, 118, 210, 0.07)"
-						/>
-						<ContactCard
-							icon={<WhatsAppIcon sx={{ fontSize: 18 }} />}
-							label="WhatsApp"
-							value={lead.whatsappNumber}
-							iconBg="rgba(37, 211, 102, 0.12)"
-							iconColor="#25d366"
-							hoverBg="rgba(37, 211, 102, 0.08)"
-						/>
-					</Stack>
-
-					<Divider />
-
-					<Box
-						sx={{
-							display: "grid",
-							gridTemplateColumns: "1fr 1fr",
-							gap: 2,
-						}}
-					>
-						<InfoRow
-							icon={<PersonOutlineIcon sx={{ fontSize: 16 }} />}
-							label="Contact Person"
-							value={lead.contactPerson}
-						/>
-						<InfoRow
-							icon={
-								<LocationOnOutlinedIcon sx={{ fontSize: 16 }} />
-							}
-							label="City"
-							value={lead.city}
-						/>
-						<InfoRow
-							icon={<SchoolOutlinedIcon sx={{ fontSize: 16 }} />}
-							label="Class"
-							value={lead.class}
-						/>
-						<InfoRow
-							icon={
-								<MenuBookOutlinedIcon sx={{ fontSize: 16 }} />
-							}
-							label="Stream"
-							value={lead.stream}
-						/>
-						<InfoRow
-							icon={<SchoolOutlinedIcon sx={{ fontSize: 16 }} />}
-							label="School"
-							value={lead.schoolName}
-						/>
-						<InfoRow
-							icon={
-								<EmojiEventsOutlinedIcon
-									sx={{ fontSize: 16 }}
-								/>
-							}
-							label="Marks"
-							value={
-								lead.marksObtained !== undefined
-									? String(lead.marksObtained)
-									: "N/A"
-							}
-						/>
-
-						{showHistory && (
-							<>
-								<InfoRow
-									icon={
-										<SourceOutlinedIcon
-											sx={{ fontSize: 16 }}
-										/>
-									}
-									label="Source of Lead"
-									value={lead.sourceOfLead}
-								/>
-								<InfoRow
-									icon={
-										<ManageAccountsOutlinedIcon
-											sx={{ fontSize: 16 }}
-										/>
-									}
-									label="Assigned Caller"
-									value={callerName}
-								/>
-							</>
-						)}
-
-						<InfoRow
-							icon={<ScienceOutlinedIcon sx={{ fontSize: 16 }} />}
-							label="Engineering Interest"
-							value={boolLabel(lead.interestedInEngineering)}
-						/>
-						<InfoRow
-							icon={<CampingOutlinedIcon sx={{ fontSize: 16 }} />}
-							label="Bootcamp"
-							value={boolLabel(lead.bootCampAttended)}
-						/>
-						<InfoRow
-							icon={
-								<CalendarTodayOutlinedIcon
-									sx={{ fontSize: 16 }}
-								/>
-							}
-							label="Last Call"
-							value={formatDate(lead.lastCallDate)}
-						/>
-						<InfoRow
-							icon={<PlaceOutlinedIcon sx={{ fontSize: 16 }} />}
-							label="Date of Test"
-							value={formatDate(lead.dateOfTest)}
-						/>
-						{lead.placeOfTest && (
-							<InfoRow
-								icon={
-									<PlaceOutlinedIcon sx={{ fontSize: 16 }} />
-								}
-								label="Place of Test"
-								value={lead.placeOfTest}
+							<Skeleton
+								variant="circular"
+								width={46}
+								height={46}
+								sx={{ flexShrink: 0 }}
 							/>
-						)}
-					</Box>
+							<Box sx={{ minWidth: 0, flex: 1 }}>
+								<Skeleton width="50%" height={22} />
+								<Skeleton
+									width="35%"
+									height={20}
+									sx={{ mt: 0.5 }}
+								/>
+							</Box>
+						</Stack>
+					) : lead ? (
+						<Stack
+							direction="row"
+							alignItems="center"
+							spacing={2}
+							sx={{ flex: 1, minWidth: 0 }}
+						>
+							<Avatar
+								src={fallbackImage({
+									firstName: lead.firstName ?? "",
+									lastName:
+										lead.lastName ?? lead.firstName ?? "",
+								})}
+								sx={{ width: 42, height: 42, flexShrink: 0 }}
+							/>
+							<Box sx={{ minWidth: 0 }}>
+								<Typography
+									variant="h6"
+									fontWeight={700}
+									lineHeight={1.2}
+									noWrap
+									title={fullName}
+									sx={{
+										maxWidth: "100%",
+										overflow: "hidden",
+										textOverflow: "ellipsis",
+										whiteSpace: "nowrap",
+									}}
+								>
+									{fullName}
+								</Typography>
 
-					{lead.remarks && lead.remarks.length > 0 && (
-						<>
-							<Divider />
-							<Box>
 								<Stack
 									direction="row"
+									spacing={0.5}
+									mt={0.6}
 									alignItems="center"
-									justifyContent="space-between"
-									mb={1}
+									sx={{
+										flexWrap: "wrap",
+										rowGap: 0.5,
+									}}
 								>
-									<Stack
-										direction="row"
-										alignItems="center"
-										gap={0.5}
-									>
-										<CommentOutlinedIcon
-											fontSize="small"
-											color="primary"
-										/>
-										<Typography
-											variant="body2"
-											fontWeight={600}
-											color="text.secondary"
-										>
-											Remarks
-										</Typography>
-									</Stack>
-									{showHistory && (
-										<Button
-											size="small"
-											variant="text"
-											onClick={() =>
-												setShowAllRemarks(prev => !prev)
+									{lead.leadStatus !== undefined && (
+										<Chip
+											label={
+												callingStatusNumToStr[
+													lead.leadStatus
+												]
 											}
+											color={leadStatusColor(
+												lead.leadStatus
+											)}
+											size="small"
 											sx={{
-												fontSize: 12,
-												p: 0,
-												minWidth: 0,
+												maxWidth: "100%",
+												height: 22,
+												"& .MuiChip-label": {
+													px: 0.8,
+													fontSize: 11,
+													overflow: "hidden",
+													textOverflow: "ellipsis",
+												},
 											}}
-										>
-											{showAllRemarks
-												? "Close"
-												: "Remarks History"}
-										</Button>
+										/>
+									)}
+
+									{lead.stage && (
+										<Chip
+											label={stageLabel(lead.stage)}
+											size="small"
+											variant="outlined"
+											sx={{
+												height: 22,
+												color: "text.secondary",
+												"& .MuiChip-label": {
+													px: 0.8,
+													fontSize: 11,
+												},
+											}}
+										/>
 									)}
 								</Stack>
-
-								{latestRemark ? (
-									<Typography
-										variant="body2"
-										color="text.primary"
-										sx={{
-											mb: showAllRemarks ? 2 : 0,
-											wordBreak: "break-word",
-										}}
-										title={latestRemark.message}
-									>
-										{latestRemark.message}
-									</Typography>
-								) : (
-									<Typography
-										variant="body2"
-										color="text.disabled"
-										fontStyle="italic"
-										sx={{ mb: showAllRemarks ? 2 : 0 }}
-									>
-										No remark for this stage yet
-									</Typography>
-								)}
-
-								{showHistory && showAllRemarks && (
-									<Stack spacing={1.5}>
-										<Divider />
-										{[...lead.remarks]
-											.reverse()
-											.map((remark, index) => (
-												<Box key={remark._id ?? index}>
-													<Typography
-														variant="body2"
-														color="text.primary"
-														sx={{
-															mb: showAllRemarks
-																? 2
-																: 0,
-															wordBreak:
-																"break-word",
-														}}
-													>
-														{remark.message}
-													</Typography>
-													<Stack
-														direction="row"
-														spacing={1}
-														mt={0.25}
-														alignItems="center"
-													>
-														<Typography
-															variant="caption"
-															color="text.secondary"
-														>
-															By{" "}
-															{remark.updatedBy
-																? `${remark.updatedBy.firstName ?? ""} ${remark.updatedBy.lastName ?? ""}`.trim()
-																: "Unknown"}
-														</Typography>
-														<Typography
-															variant="caption"
-															color="divider"
-														>
-															•
-														</Typography>
-														<Typography
-															variant="caption"
-															color="text.secondary"
-														>
-															{formatDate(
-																remark.timestamp
-															)}
-														</Typography>
-														<Typography
-															variant="caption"
-															color="divider"
-														>
-															•
-														</Typography>
-														<Typography
-															variant="caption"
-															color="text.secondary"
-														>
-															{remark.stage
-																? `Stage ${remark.stage}`
-																: ""}
-														</Typography>
-													</Stack>
-												</Box>
-											))}
-									</Stack>
-								)}
 							</Box>
-						</>
-					)}
-					{callLogs.filter(log => log.callRecordingUrl).length >
-						0 && (
-						<>
-							<Divider />
-							<Box>
-								<Stack
-									direction="row"
-									alignItems="center"
-									gap={0.5}
-									mb={1.5}
-								>
-									<HeadphonesOutlinedIcon
-										fontSize="small"
-										color="primary"
-									/>
-									<Typography
-										variant="body2"
-										fontWeight={600}
-										color="text.secondary"
-									>
-										Call Recordings
-									</Typography>
-								</Stack>
-								<Stack spacing={1.5}>
-									{callLogs
-										.filter(log => log.callRecordingUrl)
-										.map((log, i) => (
-											<Box
-												key={log._id ?? i}
-												sx={{
-													p: 1.5,
-													border: "1px solid",
-													borderColor: "divider",
-													borderRadius: 2,
-													bgcolor:
-														"background.default",
-												}}
-											>
-												<Stack
-													direction="row"
-													justifyContent="space-between"
-													mb={0.75}
-												>
-													<Typography
-														variant="caption"
-														color="text.secondary"
-													>
-														{
-															log.callerId
-																?.firstName
-														}{" "}
-														{log.callerId?.lastName}
-													</Typography>
-													<Typography
-														variant="caption"
-														color="text.secondary"
-													>
-														{formatDate(
-															log.callDate
-														)}
-													</Typography>
-												</Stack>
-												<audio
-													controls
-													src={log.callRecordingUrl}
-													style={{
-														width: "100%",
-														height: 36,
-													}}
-												/>
-											</Box>
-										))}
-								</Stack>
-							</Box>
-						</>
-					)}
+						</Stack>
+					) : null}
 
-					{showHistory && (
-						<>
-							<Divider />
-							<Box>
-								<Stack
-									direction="row"
-									alignItems="center"
-									justifyContent="space-between"
-									mb={1}
-								>
-									<Stack
-										direction="row"
-										alignItems="center"
-										gap={0.5}
-									>
-										<HistoryIcon
-											fontSize="small"
-											color="primary"
-										/>
-										<Typography
-											variant="body2"
-											fontWeight={600}
-											color="text.secondary"
-										>
-											Caller History
-										</Typography>
-									</Stack>
-									<Button
-										size="small"
-										variant="text"
-										disabled={historyLoading}
-										onClick={handleToggleCallerHistory}
-										sx={{ fontSize: 12, p: 0, minWidth: 0 }}
-									>
-										{historyLoading ? (
-											<CircularProgress size={12} />
-										) : showCallerHistory ? (
-											"Close"
-										) : (
-											"View History"
-										)}
-									</Button>
-								</Stack>
-
-								{showCallerHistory && (
-									<Stack spacing={1}>
-										{callerHistory.length === 0 ? (
-											<Typography
-												variant="body2"
-												color="text.disabled"
-												fontStyle="italic"
-											>
-												No caller history yet
-											</Typography>
-										) : (
-											[...callerHistory]
-												.reverse()
-												.map((entry, index) => {
-													const { label, color } =
-														actionChip(
-															entry.action
-														);
-													return (
-														<Box
-															key={
-																entry._id ??
-																index
-															}
-															sx={{
-																px: 1.5,
-																py: 1.25,
-																borderRadius: 2,
-																border: "1px solid",
-																borderColor:
-																	"divider",
-																bgcolor:
-																	"background.default",
-															}}
-														>
-															<Stack
-																direction="row"
-																alignItems="center"
-																justifyContent="space-between"
-																mb={0.75}
-															>
-																<Chip
-																	label={
-																		label
-																	}
-																	color={
-																		color
-																	}
-																	size="small"
-																	sx={{
-																		fontSize: 11,
-																		height: 20,
-																	}}
-																/>
-																<Typography
-																	variant="caption"
-																	color="text.secondary"
-																>
-																	Stage{" "}
-																	{entry.stage ??
-																		"-"}
-																</Typography>
-															</Stack>
-
-															<Stack
-																direction="row"
-																alignItems="center"
-																spacing={0.75}
-																mb={0.4}
-															>
-																<Typography
-																	variant="body2"
-																	fontWeight={
-																		500
-																	}
-																	color={
-																		entry.callerFrom
-																			? "text.primary"
-																			: "text.disabled"
-																	}
-																>
-																	{getUserName(
-																		entry.callerFrom
-																	)}
-																</Typography>
-																<ArrowForwardIcon
-																	sx={{
-																		fontSize: 14,
-																		color: "text.secondary",
-																		flexShrink: 0,
-																	}}
-																/>
-																<Typography
-																	variant="body2"
-																	fontWeight={
-																		500
-																	}
-																	color={
-																		entry.callerTo
-																			? "text.primary"
-																			: "text.disabled"
-																	}
-																>
-																	{getUserName(
-																		entry.callerTo
-																	)}
-																</Typography>
-															</Stack>
-
-															<Stack
-																direction="row"
-																spacing={1}
-																alignItems="center"
-															>
-																<Typography
-																	variant="caption"
-																	color="text.secondary"
-																>
-																	By{" "}
-																	{getUserName(
-																		entry.assignedBy
-																	)}
-																</Typography>
-																<Typography
-																	variant="caption"
-																	color="divider"
-																>
-																	•
-																</Typography>
-																<Typography
-																	variant="caption"
-																	color="text.secondary"
-																>
-																	{formatDate(
-																		entry.timestamp
-																	)}
-																</Typography>
-															</Stack>
-														</Box>
-													);
-												})
-										)}
-									</Stack>
-								)}
-							</Box>
-						</>
-					)}
+					<IconButton
+						size="small"
+						onClick={onClose}
+						sx={{ flexShrink: 0, ml: 1, mt: 0.25 }}
+					>
+						<CloseIcon fontSize="small" />
+					</IconButton>
 				</Stack>
-			</DialogContent>
+				<Tabs
+					value={activeTab}
+					onChange={handleTabChange}
+					variant="fullWidth"
+					sx={{
+						"& .MuiTab-root": {
+							textTransform: "none",
+							fontWeight: 600,
+							fontSize: 14,
+							minWidth: 0,
+							px: 2,
+						},
+						"& .MuiTabs-indicator": {
+							height: 3,
+							borderRadius: "2px 2px 0 0",
+						},
+					}}
+				>
+					<Tab label="Lead Info" />
+					<Tab
+						label={
+							<Stack
+								direction="row"
+								alignItems="center"
+								spacing={0.75}
+							>
+								<span>Call Logs</span>
+								{callCount > 0 && (
+									<Box
+										sx={{
+											bgcolor:
+												activeTab === 1
+													? "primary.main"
+													: "action.selected",
+											color:
+												activeTab === 1
+													? "white"
+													: "text.secondary",
+											borderRadius: "50px",
+											px: 0.8,
+											fontSize: "0.68rem",
+											fontWeight: 700,
+											lineHeight: 1.7,
+											minWidth: 20,
+											textAlign: "center",
+											transition: "all 0.2s",
+										}}
+									>
+										{callCount}
+									</Box>
+								)}
+							</Stack>
+						}
+					/>
+				</Tabs>
+			</Box>
+
+			<Box sx={{ overflowY: "auto", height: "65vh" }}>
+				{activeTab === 0 &&
+					(leadLoading ? (
+						<LeadInfoSkeleton />
+					) : lead ? (
+						<LeadInfoTab
+							lead={lead}
+							leadId={leadId ?? lead._id}
+							showHistory={showHistory}
+						/>
+					) : (
+						<Box sx={{ py: 10, textAlign: "center" }}>
+							<Typography color="text.secondary" variant="body2">
+								Failed to load lead data.
+							</Typography>
+						</Box>
+					))}
+				{activeTab === 1 &&
+					(callLogsLoading && callLogs.length === 0 ? (
+						<CallLogsSkeleton />
+					) : (
+						<CallLogsTab
+							callLogs={callLogs}
+							loading={callLogsLoading}
+							hasMore={hasMore}
+							onLoadMore={loadMoreCallLogs}
+						/>
+					))}
+			</Box>
 		</Dialog>
 	);
 };

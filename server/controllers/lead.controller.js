@@ -759,17 +759,25 @@ export const getLeadById = async (req, res) => {
 			return res.status(400).json({ message: "Invalid lead ID." });
 		}
 
-		const [lead, callLogs] = await Promise.all([
-			Lead.findOne({ _id: leadId, isDeleted: { $ne: true } })
-				.populate("assignedCaller", "firstName lastName")
-				.populate("remarks.updatedBy", "firstName lastName")
-				.populate("callerHistory.callerFrom", "firstName lastName")
-				.populate("callerHistory.callerTo", "firstName lastName")
-				.populate("callerHistory.assignedBy", "firstName lastName"),
+		const leadObjectId = new mongoose.Types.ObjectId(leadId);
 
-			CallLogs.find({ leadId })
-				.populate("callerId", "firstName lastName")
-				.sort({ callDate: -1 }),
+		const leadQuery = {
+			_id: leadId,
+			isDeleted: { $ne: true },
+		};
+
+		if (req.user.role === rolesValues.Caller) {
+			leadQuery.assignedCaller = new mongoose.Types.ObjectId(
+				req.user._id
+			);
+		}
+
+		const [lead, callLogsCount] = await Promise.all([
+			Lead.findOne(leadQuery)
+				.populate("assignedCaller", "firstName lastName")
+				.populate("remarks.updatedBy", "firstName lastName"),
+
+			CallLogs.countDocuments({ leadId: leadObjectId }),
 		]);
 
 		if (!lead) {
@@ -777,20 +785,6 @@ export const getLeadById = async (req, res) => {
 		}
 
 		const isAdmin = req.user.role !== rolesValues.Caller;
-
-		const callLogsWithSignedUrls = await Promise.all(
-			callLogs.map(async log => {
-				const plainLog = log.toObject();
-				if (!plainLog.callRecordingUrl) return plainLog;
-				const signedUrl = await getSignedRecordingUrl(
-					plainLog.callRecordingUrl
-				);
-				return {
-					...plainLog,
-					callRecordingUrl: signedUrl ?? plainLog.callRecordingUrl,
-				};
-			})
-		);
 
 		return res.status(200).json({
 			success: true,
@@ -815,20 +809,13 @@ export const getLeadById = async (req, res) => {
 				interestedInEngineering: lead.interestedInEngineering,
 				bootCampAttended: lead.bootCampAttended,
 				lastCallDate: lead.lastCallDate,
-				remarks: lead.remarks,
+				// remarks: lead.remarks,
 				createdAt: lead.createdAt,
+				callLogsCount,
 				...(isAdmin && {
 					sourceOfLead: lead.sourceOfLead,
 					assignedCaller: lead.assignedCaller,
-					callerHistory: lead.callerHistory,
 				}),
-				callLogs: isAdmin
-					? callLogsWithSignedUrls
-					: callLogsWithSignedUrls.filter(
-							log =>
-								log.callerId?._id?.toString() ===
-								req.user._id.toString()
-						),
 			},
 		});
 	} catch (err) {
@@ -836,6 +823,186 @@ export const getLeadById = async (req, res) => {
 		res.status(500).json({ message: "Failed to fetch lead." });
 	}
 };
+
+export const getLeadCallerHistory = async (req, res) => {
+	try {
+		const { id: leadId } = req.params;
+		const { page = 1, limit = 5 } = req.query;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+			return res.status(400).json({ message: "Invalid lead ID." });
+		}
+
+		const numericPage = Math.max(1, Number(page) || 1);
+		const numericLimit = Math.max(1, Number(limit) || 5);
+
+		const [leadMeta, leadWithHistory] = await Promise.all([
+			Lead.aggregate([
+				{
+					$match: {
+						_id: new mongoose.Types.ObjectId(leadId),
+						isDeleted: { $ne: true },
+					},
+				},
+				{
+					$project: {
+						_id: 1,
+						total: {
+							$size: { $ifNull: ["$callerHistory", []] },
+						},
+					},
+				},
+			]),
+			Lead.findOne({ _id: leadId, isDeleted: { $ne: true } })
+				.populate("callerHistory.callerFrom", "firstName lastName")
+				.populate("callerHistory.callerTo", "firstName lastName")
+				.populate("callerHistory.assignedBy", "firstName lastName"),
+		]);
+
+		if (!leadMeta.length || !leadWithHistory) {
+			return res.status(404).json({ message: "Lead not found." });
+		}
+
+		const total = leadMeta[0].total ?? 0;
+		const fullHistory = leadWithHistory.callerHistory ?? [];
+		const latestFirstHistory = [...fullHistory].reverse();
+		const startIndex = (numericPage - 1) * numericLimit;
+		const paginatedHistory = latestFirstHistory.slice(
+			startIndex,
+			startIndex + numericLimit
+		);
+
+		return res.status(200).json({
+			success: true,
+			data: paginatedHistory,
+			pagination: {
+				total,
+				page: numericPage,
+				pages: Math.ceil(total / numericLimit),
+				limit: numericLimit,
+			},
+		});
+	} catch (err) {
+		console.error("getLeadCallerHistory error:", err);
+		res.status(500).json({
+			message: "Failed to fetch caller history.",
+		});
+	}
+};
+
+const mapCallLogForResponse = async ({ log, currentUserId, isAdmin }) => {
+	const plainLog = log.toObject();
+	const currentUserIdStr = currentUserId?.toString();
+	const logCallerId =
+		plainLog.callerId && typeof plainLog.callerId === "object"
+			? plainLog.callerId._id?.toString()
+			: plainLog.callerId?.toString();
+	const isOwnLog = !!currentUserIdStr && logCallerId === currentUserIdStr;
+
+	const baseLog = {
+		_id: plainLog._id,
+		stage: plainLog.stage ?? null,
+		leadStatusAfterCall: plainLog.leadStatusAfterCall,
+		remarks: plainLog.remarks,
+		callDate: plainLog.callDate,
+		callPickedBy: plainLog.callPickedBy,
+		feeDiscussion: plainLog.feeDiscussion,
+		scopeOfDegree: plainLog.scopeOfDegree,
+		programDetails: plainLog.programDetails,
+		campusLocation: plainLog.campusLocation,
+		uspsExplained: plainLog.uspsExplained,
+		nextAction: plainLog.nextAction,
+		isOwnLog,
+		isLimitedView: !isAdmin && !isOwnLog,
+	};
+
+	if (!isAdmin && !isOwnLog) {
+		return baseLog;
+	}
+
+	let signedRecordingUrl = plainLog.callRecordingUrl ?? null;
+
+	if (plainLog.callRecordingUrl) {
+		signedRecordingUrl =
+			(await getSignedRecordingUrl(plainLog.callRecordingUrl)) ??
+			plainLog.callRecordingUrl;
+	}
+
+	return {
+		...baseLog,
+		callerId: plainLog.callerId ?? null,
+		callRecordingUrl: signedRecordingUrl,
+	};
+};
+
+export const getLeadCallLogs = async (req, res) => {
+	try {
+		const { id: leadId } = req.params;
+		const { page = 1, limit = 5 } = req.query;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+			return res.status(400).json({ message: "Invalid lead ID." });
+		}
+
+		const numericPage = Math.max(1, Number(page) || 1);
+		const numericLimit = Math.max(1, Number(limit) || 5);
+		const leadObjectId = new mongoose.Types.ObjectId(leadId);
+		const isAdmin = req.user.role !== rolesValues.Caller;
+
+		const leadAccessQuery = {
+			_id: leadObjectId,
+			isDeleted: { $ne: true },
+		};
+
+		if (!isAdmin) {
+			leadAccessQuery.assignedCaller = new mongoose.Types.ObjectId(
+				req.user._id
+			);
+		}
+
+		const accessibleLead = await Lead.findOne(leadAccessQuery, { _id: 1 });
+
+		if (!accessibleLead) {
+			return res.status(404).json({ message: "Lead not found." });
+		}
+
+		const query = { leadId: leadObjectId };
+
+		const [total, callLogs] = await Promise.all([
+			CallLogs.countDocuments(query),
+			CallLogs.find(query)
+				.populate("callerId", "firstName lastName")
+				.sort({ callDate: -1 })
+				.skip((numericPage - 1) * numericLimit)
+				.limit(numericLimit),
+		]);
+
+		const callLogsForResponse = await Promise.all(
+			callLogs.map(log =>
+				mapCallLogForResponse({
+					log,
+					currentUserId: req.user._id,
+					isAdmin,
+				})
+			)
+		);
+
+		return res.status(200).json({
+			success: true,
+			data: callLogsForResponse,
+			pagination: {
+				total,
+				page: numericPage,
+				pages: Math.ceil(total / numericLimit),
+				limit: numericLimit,
+			},
+		});
+	} catch (err) {
+		console.error("getLeadCallLogs error:", err);
+		res.status(500).json({ message: "Failed to fetch call logs." });
+	}
+};
+
 export const getLeadStageCounts = async (req, res) => {
 	try {
 		const { id: campaignId } = req.params;
@@ -924,30 +1091,34 @@ export const assignCallerToLeads = async (req, res) => {
 
 		const bulkOps = existingLeads.map(lead => {
 			const callerFrom = lead.assignedCaller ?? null;
+			const callerChanged =
+				!callerFrom ||
+				callerFrom.toString() !== callerObjectId.toString();
+
 			const action =
-				callerFrom &&
-				callerFrom.toString() !== callerObjectId.toString()
-					? "reassigned"
-					: !callerFrom
-						? "assigned"
-						: "assigned"; // same caller re-assigned
+				callerFrom && callerChanged ? "reassigned" : "assigned";
+
+			const update = {
+				$set: { assignedCaller: callerObjectId },
+			};
+
+			if (callerChanged) {
+				update.$push = {
+					callerHistory: {
+						action,
+						callerFrom,
+						callerTo: callerObjectId,
+						stage: stage ?? lead.stage,
+						assignedBy: req.user._id,
+						timestamp: now,
+					},
+				};
+			}
 
 			return {
 				updateOne: {
 					filter: { _id: lead._id },
-					update: {
-						$set: { assignedCaller: callerObjectId },
-						$push: {
-							callerHistory: {
-								action,
-								callerFrom,
-								callerTo: callerObjectId,
-								stage: stage ?? lead.stage,
-								assignedBy: req.user._id,
-								timestamp: now,
-							},
-						},
-					},
+					update,
 				},
 			};
 		});
@@ -1042,6 +1213,8 @@ export const moveLeadsToNextStage = async (req, res) => {
 						action: "stage-moved",
 						callerFrom,
 						callerTo: null,
+						stageFrom: currentStage,
+						stageTo: nextStage,
 						stage: currentStage,
 						assignedBy: req.user._id,
 						timestamp: now,
@@ -1149,6 +1322,8 @@ export const moveLeadsToPreviousStage = async (req, res) => {
 						action: "stage-moved",
 						callerFrom,
 						callerTo: null,
+						stageFrom: Number(currentStage),
+						stageTo: prevStage,
 						stage: Number(currentStage),
 						assignedBy: req.user._id,
 						timestamp: now,
@@ -1515,6 +1690,7 @@ export const addCall = async (req, res) => {
 			leadId: lead._id,
 			callerId: req.user._id,
 			leadStatusAfterCall: Number(leadStatus ?? lead.leadStatus),
+			stage: lead.stage,
 			remarks: remarks.trim(),
 			callRecordingUrl: callRecordingUrl ?? null,
 			callDate: new Date(),
