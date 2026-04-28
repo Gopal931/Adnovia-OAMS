@@ -68,4 +68,18 @@ export const formatDate = (value?: string) => {
 	}).format(date);
 };
 
+export const formatDateTime = (date?: string | Date): string => {
+	if (!date) return "-";
+	const d = new Date(date);
+	if (isNaN(d.getTime())) return "-";
+	const dateStr = d.toISOString().split("T")[0];
+	const datePart = formatDate(dateStr);
+	const timePart = d.toLocaleTimeString("en-IN", {
+		hour: "2-digit",
+		minute: "2-digit",
+		hour12: false,
+	});
+	return `${datePart}, ${timePart}`;
+};
+
 export const getTodayDate = new Date().toISOString().split("T")[0];

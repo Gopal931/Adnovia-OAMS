@@ -126,6 +126,12 @@ const leadSchema = new mongoose.Schema(
 					ref: "User",
 					default: null,
 				},
+				stageFrom: {
+					type: Number,
+				},
+				stageTo: {
+					type: Number,
+				},
 				stage: {
 					type: Number,
 				},

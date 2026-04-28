@@ -228,7 +228,7 @@ function LeadsPage() {
 		setRowMenuAnchor(anchor);
 		setActiveMenuRow(row);
 	};
-	const [previewLead, setPreviewLead] = useState<LeadRow | null>(null);
+	const [previewLead, setPreviewLead] = useState<string | null>(null);
 
 	const hasActiveFilters =
 		searchTerm !== "" ||
@@ -272,7 +272,7 @@ function LeadsPage() {
 							noWrap
 							onClick={e => {
 								e.stopPropagation();
-								setPreviewLead(params.row);
+								setPreviewLead(params.row._id);
 							}}
 							sx={{
 								minWidth: 0,
@@ -1617,7 +1617,7 @@ function LeadsPage() {
 				</MenuItem>
 				<MenuItem
 					onClick={() => {
-						setPreviewLead(activeMenuRow);
+						setPreviewLead(activeMenuRow?._id ?? null);
 						setRowMenuAnchor(null);
 						setActiveMenuRow(null);
 					}}
@@ -1795,7 +1795,7 @@ function LeadsPage() {
 			<LeadPreviewDialog
 				open={Boolean(previewLead)}
 				onClose={() => setPreviewLead(null)}
-				lead={previewLead}
+				leadId={previewLead}
 				showHistory={access.isAdmin}
 			/>
 		</Stack>

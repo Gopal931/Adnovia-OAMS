@@ -144,9 +144,10 @@ export type LeadRow = {
 };
 
 export type CallerUser = {
-	_id: string;
-	firstName: string;
+	_id?: string;
+	firstName?: string;
 	lastName?: string;
+	email?: string;
 };
 
 export type CallerHistoryEntry = {
@@ -154,6 +155,8 @@ export type CallerHistoryEntry = {
 	action: "assigned" | "reassigned" | "removed" | "stage-moved";
 	callerFrom?: CallerUser | null;
 	callerTo?: CallerUser | null;
+	stageFrom?: number;
+	stageTo?: number;
 	stage?: number;
 	assignedBy?: CallerUser | null;
 	timestamp?: string;
@@ -313,4 +316,49 @@ export type LeadInfoForm = {
 	placeOfTest: string;
 	interestedInEngineering: string;
 	bootCampAttended: string;
+};
+
+export type CallLog = {
+	_id: string;
+	callerId?: CallerUser | null;
+	stage?: number | null;
+	leadStatusAfterCall: number;
+	remarks: string;
+	callRecordingUrl?: string | null;
+	callDate: string;
+	callPickedBy?: string;
+	feeDiscussion?: string;
+	scopeOfDegree?: string;
+	programDetails?: string;
+	campusLocation?: string;
+	uspsExplained?: string;
+	nextAction?: string;
+	isOwnLog?: boolean;
+	isLimitedView?: boolean;
+};
+
+export type LeadDetail = {
+	_id: string;
+	firstName?: string;
+	middleName?: string;
+	lastName?: string;
+	leadStatus?: number;
+	stage?: number;
+	studentMobile?: string;
+	parentMobile?: string;
+	whatsappNumber?: string;
+	city?: string;
+	class?: string;
+	stream?: string;
+	schoolName?: string;
+	marksObtained?: number;
+	interestedInEngineering?: boolean;
+	bootCampAttended?: boolean;
+	contactPerson?: string;
+	sourceOfLead?: string;
+	dateOfTest?: string;
+	placeOfTest?: string;
+	lastCallDate?: string;
+	assignedCaller?: CallerUser | null;
+	callLogsCount?: number;
 };
