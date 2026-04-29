@@ -36,6 +36,11 @@ import CreateUserModal from "../component/Modals/userCreateModal";
 import apiClient from "../config/axios";
 import type { User } from "../types";
 import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
+import { usePageFilters } from "../hooks/usePageFilters";
+
+const defaultUserFilters = {
+	searchTerm: "",
+};
 
 function Users() {
 	const { showNotification } = useNotification();
@@ -43,8 +48,11 @@ function Users() {
 	const [users, setUsers] = useState<User[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [totalUsers, setTotalUsers] = useState(0);
-	const [searchTerm, setSearchTerm] = useState("");
-	const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
+	const { filters, setFilters } = usePageFilters("users", defaultUserFilters);
+	const searchTerm = filters.searchTerm ?? "";
+	const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+
+	const setSearchTerm = (v: string) => setFilters({ searchTerm: v });
 
 	const [paginationModel, setPaginationModel] = useState<GridPaginationModel>(
 		{

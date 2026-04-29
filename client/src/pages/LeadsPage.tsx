@@ -59,6 +59,8 @@ import LeadPreviewDialog from "../component/Modals/LeadPreviewDialog";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import { leadStatusColor, getErrorMessage } from "../component/common/index";
 import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
+import { usePageFilters } from "../hooks/usePageFilters";
+import { useFilterStore } from "../store/index";
 
 const getCallerLabel = (caller: CampaignAssignedCaller) => {
 	const fullName =
@@ -164,6 +166,14 @@ const CallerFilterSelect = memo(function CallerFilterSelect({
 	);
 });
 
+const defaultLeadFilters = {
+	searchTerm: "",
+	streamFilter: "All",
+	classFilter: "All",
+	statusFilter: "All",
+	callerFilter: [] as string[],
+};
+
 function LeadsPage() {
 	const { id } = useParams<{ id: string }>();
 	const { showNotification } = useNotification();
@@ -177,14 +187,13 @@ function LeadsPage() {
 	const [campaign, setCampaign] = useState<Campaign | null>(null);
 	const [campaignLoading, setCampaignLoading] = useState(true);
 
-	const [stageCounts, setStageCounts] = useState([0, 0, 0]);
-	const [activeStage, setActiveStage] = useState(0);
+	const { activeStages, setActiveStage: setStoredActiveStage } =
+		useFilterStore();
 
-	const [streamFilter, setStreamFilter] = useState("All");
-	const [classFilter, setClassFilter] = useState("All");
-	const [searchTerm, setSearchTerm] = useState("");
-	const [debouncedSearch, setDebouncedSearch] = useState("");
-	const [statusFilter, setStatusFilter] = useState("All");
+	const [stageCounts, setStageCounts] = useState([0, 0, 0]);
+	const [activeStage, setActiveStage] = useState(
+		() => activeStages[id!] ?? 0
+	);
 
 	const [leads, setLeads] = useState<LeadRow[]>([]);
 	const [leadsLoading, setLeadsLoading] = useState(false);
@@ -205,7 +214,6 @@ function LeadsPage() {
 	const [actionsMenuAnchor, setActionsMenuAnchor] =
 		useState<null | HTMLElement>(null);
 	const [actionLoading, setActionLoading] = useState(false);
-	const [callerFilter, setCallerFilter] = useState<string[]>([]);
 	const [leadsRefreshKey, setLeadsRefreshKey] = useState(0);
 	const [rowMenuAnchor, setRowMenuAnchor] = useState<null | HTMLElement>(
 		null
@@ -229,6 +237,41 @@ function LeadsPage() {
 		setActiveMenuRow(row);
 	};
 	const [previewLead, setPreviewLead] = useState<string | null>(null);
+
+	const { filters, setFilters, resetFilters } = usePageFilters(
+		`leads-${id}-${activeStage}`,
+		defaultLeadFilters
+	);
+
+	useEffect(() => {
+		if (
+			id &&
+			activeStages[id] !== undefined &&
+			activeStages[id] !== activeStage
+		) {
+			setActiveStage(activeStages[id]);
+		}
+	}, [activeStages, id, activeStage]);
+
+	const searchTerm = filters.searchTerm ?? "";
+	const streamFilter = filters.streamFilter ?? "All";
+	const classFilter = filters.classFilter ?? "All";
+	const statusFilter = filters.statusFilter ?? "All";
+	const stableEmptyArray = useRef<string[]>([]);
+
+	const callerFilter = useMemo(() => {
+		const cf = filters.callerFilter as string[] | undefined;
+		if (!cf || cf.length === 0) return stableEmptyArray.current;
+		return cf;
+	}, [filters.callerFilter]);
+
+	const [debouncedSearch, setDebouncedSearch] = useState("");
+
+	const setSearchTerm = (v: string) => setFilters({ searchTerm: v });
+	const setStreamFilter = (v: string) => setFilters({ streamFilter: v });
+	const setClassFilter = (v: string) => setFilters({ classFilter: v });
+	const setStatusFilter = (v: string) => setFilters({ statusFilter: v });
+	const setCallerFilter = (v: string[]) => setFilters({ callerFilter: v });
 
 	const hasActiveFilters =
 		searchTerm !== "" ||
@@ -495,11 +538,7 @@ function LeadsPage() {
 	};
 
 	const handleClearFilters = () => {
-		setSearchTerm("");
-		setStreamFilter("All");
-		setClassFilter("All");
-		setStatusFilter("All");
-		setCallerFilter([]);
+		resetFilters();
 	};
 
 	const handleRemoveLead = (leadId: string) => {
@@ -664,7 +703,10 @@ function LeadsPage() {
 	);
 
 	useEffect(() => {
-		setPaginationModel(prev => ({ ...prev, page: 0 }));
+		setPaginationModel(prev => {
+			if (prev.page === 0) return prev;
+			return { ...prev, page: 0 };
+		});
 	}, [
 		debouncedSearch,
 		streamFilter,
@@ -674,13 +716,15 @@ function LeadsPage() {
 		leadsRefreshKey,
 	]);
 
+	const isFirstRender = useRef(true);
+
 	useEffect(() => {
+		if (isFirstRender.current) {
+			isFirstRender.current = false;
+			return;
+		}
 		setPaginationModel(prev => ({ ...prev, page: 0 }));
-		setStreamFilter("All");
-		setClassFilter("All");
-		setStatusFilter("All");
-		setCallerFilter([]);
-		setSearchTerm("");
+		setDebouncedSearch("");
 		clearLeadSelection();
 		setLeadCache({});
 	}, [activeStage]);
@@ -1094,7 +1138,10 @@ function LeadsPage() {
 			{access.isAdmin && (
 				<Tabs
 					value={activeStage}
-					onChange={(_e, val) => setActiveStage(val)}
+					onChange={(_e, val) => {
+						setActiveStage(val);
+						setStoredActiveStage(id!, val);
+					}}
 					variant={isTablet ? "scrollable" : "standard"}
 					scrollButtons={isTablet ? "auto" : false}
 					allowScrollButtonsMobile

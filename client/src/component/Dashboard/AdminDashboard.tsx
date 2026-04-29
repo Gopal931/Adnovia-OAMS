@@ -644,7 +644,7 @@ const AdminDashboard = () => {
 								onChange={e => setCustomFrom(e.target.value)}
 								slotProps={{
 									inputLabel: { shrink: true },
-									htmlInput: { max: todayDate },
+									htmlInput: { max: customTo || todayDate },
 								}}
 								sx={{ width: { xs: "100%", sm: 145 } }}
 							/>
@@ -658,7 +658,10 @@ const AdminDashboard = () => {
 								onChange={e => setCustomTo(e.target.value)}
 								slotProps={{
 									inputLabel: { shrink: true },
-									htmlInput: { max: todayDate },
+									htmlInput: {
+										min: customFrom,
+										max: todayDate,
+									},
 								}}
 								sx={{ width: { xs: "100%", sm: 145 } }}
 							/>
