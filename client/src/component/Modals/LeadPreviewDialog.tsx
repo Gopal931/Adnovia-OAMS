@@ -12,6 +12,7 @@ import {
 	Tab,
 	Tabs,
 	Typography,
+	Tooltip,
 } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
@@ -161,6 +162,17 @@ const InfoField = ({
 		value !== null &&
 		!(typeof value === "string" && value.trim() === "");
 	const displayValue = hasDisplayValue ? value : "N/A";
+	const [expanded, setExpanded] = useState(false);
+	const textRef = useRef<HTMLDivElement>(null);
+	const [isOverflowing, setIsOverflowing] = useState(false);
+
+	useEffect(() => {
+		if (textRef.current) {
+			setIsOverflowing(
+				textRef.current.scrollHeight > textRef.current.clientHeight
+			);
+		}
+	}, [displayValue]);
 
 	return (
 		<Box
@@ -195,30 +207,50 @@ const InfoField = ({
 					{label}
 				</Typography>
 				<Typography
+					ref={textRef}
 					variant="body2"
 					fontWeight={600}
 					color={valueColor ?? "text.primary"}
-					title={
-						typeof displayValue === "string"
-							? displayValue
-							: undefined
-					}
 					sx={{
 						display: "-webkit-box",
-						WebkitLineClamp: 3,
+						WebkitLineClamp: expanded ? "unset" : 3,
 						WebkitBoxOrient: "vertical",
 						overflow: "hidden",
-						wordBreak: "break-all",
+						wordBreak: "break-word",
 					}}
 				>
 					{displayValue}
 				</Typography>
+				{isOverflowing && (
+					<Typography
+						onClick={() => setExpanded(prev => !prev)}
+						sx={{
+							fontSize: 12,
+							color: "primary.main",
+							cursor: "pointer",
+							mt: 0.4,
+							fontWeight: 600,
+						}}
+					>
+						{expanded ? "Show less" : "Show more"}
+					</Typography>
+				)}
 			</Box>
 		</Box>
 	);
 };
 
 const CallDetailTag = ({ label, value }: { label: string; value?: string }) => {
+	const [expanded, setExpanded] = useState(false);
+	const textRef = useRef<HTMLDivElement>(null);
+	const [isOverflowing, setIsOverflowing] = useState(false);
+	useEffect(() => {
+		if (textRef.current) {
+			setIsOverflowing(
+				textRef.current.scrollHeight > textRef.current.clientHeight
+			);
+		}
+	}, [value]);
 	if (!value) return null;
 	return (
 		<Box
@@ -245,8 +277,10 @@ const CallDetailTag = ({ label, value }: { label: string; value?: string }) => {
 				variant="body2"
 				fontWeight={600}
 				fontSize={13}
+				ref={textRef}
 				sx={{
 					display: "-webkit-box",
+					WebkitLineClamp: expanded ? "unset" : 3,
 					WebkitBoxOrient: "vertical",
 					overflow: "hidden",
 					wordBreak: "break-word",
@@ -254,6 +288,20 @@ const CallDetailTag = ({ label, value }: { label: string; value?: string }) => {
 			>
 				{value}
 			</Typography>
+			{isOverflowing && (
+				<Typography
+					onClick={() => setExpanded(prev => !prev)}
+					sx={{
+						fontSize: 12,
+						color: "primary.main",
+						cursor: "pointer",
+						mt: 0.4,
+						fontWeight: 600,
+					}}
+				>
+					{expanded ? "Show less" : "Show more"}
+				</Typography>
+			)}
 		</Box>
 	);
 };
@@ -600,6 +648,7 @@ const LeadInfoTab = ({
 
 				<Box>
 					<SectionLabel>Academic</SectionLabel>
+
 					<Box
 						sx={{
 							display: "grid",
@@ -607,7 +656,7 @@ const LeadInfoTab = ({
 								xs: "1fr",
 								sm: "1fr 1fr",
 							},
-							gap: 1,
+							gap: 1.5,
 						}}
 					>
 						<InfoField
@@ -622,12 +671,14 @@ const LeadInfoTab = ({
 							label="Stream"
 							value={lead.stream}
 						/>
+
 						<InfoField
 							icon={<SchoolOutlinedIcon sx={iconSx} />}
 							label="School"
 							value={lead.schoolName}
 							fullWidth
 						/>
+
 						<InfoField
 							icon={<EmojiEventsOutlinedIcon sx={iconSx} />}
 							label="Marks"
@@ -636,12 +687,16 @@ const LeadInfoTab = ({
 									? `${lead.marksObtained}%`
 									: undefined
 							}
+							fullWidth
 						/>
+
 						<InfoField
 							icon={<LocationCityOutlinedIcon sx={iconSx} />}
 							label="City"
 							value={lead.city}
+							fullWidth
 						/>
+
 						<InfoField
 							icon={<ScienceOutlinedIcon sx={iconSx} />}
 							label="Engg. Interest"
@@ -659,6 +714,7 @@ const LeadInfoTab = ({
 				<Divider />
 				<Box>
 					<SectionLabel>Other</SectionLabel>
+
 					<Box
 						sx={{
 							display: "grid",
@@ -666,14 +722,9 @@ const LeadInfoTab = ({
 								xs: "1fr",
 								sm: "1fr 1fr",
 							},
-							gap: 1,
+							gap: 1.5,
 						}}
 					>
-						<InfoField
-							icon={<PersonOutlinedIcon sx={iconSx} />}
-							label="Contact Person"
-							value={lead.contactPerson}
-						/>
 						{showHistory && (
 							<InfoField
 								icon={<SourceOutlinedIcon sx={iconSx} />}
@@ -681,16 +732,27 @@ const LeadInfoTab = ({
 								value={lead.sourceOfLead}
 							/>
 						)}
+
 						<InfoField
 							icon={<CalendarTodayOutlinedIcon sx={iconSx} />}
 							label="Date of Test"
 							value={formatDate(lead.dateOfTest)}
+							fullWidth={!showHistory}
 						/>
+						<InfoField
+							icon={<PersonOutlinedIcon sx={iconSx} />}
+							label="Contact Person"
+							value={lead.contactPerson}
+							fullWidth
+						/>
+
 						<InfoField
 							icon={<PlaceOutlinedIcon sx={iconSx} />}
 							label="Place of Test"
 							value={lead.placeOfTest}
+							fullWidth
 						/>
+
 						{showHistory && (
 							<InfoField
 								icon={
@@ -975,6 +1037,7 @@ const CallLogsTab = ({
 	onLoadMore: () => void;
 }) => {
 	const scrollRef = useRef<HTMLDivElement>(null);
+	const currentAudioRef = useRef<HTMLAudioElement | null>(null);
 
 	useEffect(() => {
 		const handleScroll = () => {
@@ -1039,6 +1102,7 @@ const CallLogsTab = ({
 				ref={scrollRef}
 				sx={{
 					overflowY: "auto",
+					height: { xs: "60vh", sm: "auto" },
 					pr: { xs: 0, sm: 1 },
 				}}
 			>
@@ -1215,51 +1279,22 @@ const CallLogsTab = ({
 									</Stack>
 									<Box
 										sx={{
-											p: 1.5,
-											bgcolor: "background.default",
-											borderRadius: 1,
-											border: "1px solid",
-											borderColor: "divider",
 											mb:
 												detailFields.length > 0
 													? 1.5
 													: 0,
 										}}
 									>
-										<Typography
-											variant="caption"
-											color="text.secondary"
-											sx={{
-												display: "block",
-												mb: 0.5,
-												fontWeight: 600,
-											}}
-										>
-											{isLimitedView
-												? "Remarks"
-												: "Remarks"}
-										</Typography>
-
-										<Typography
-											variant="body2"
-											fontWeight={600}
-											color="text.primary"
-											sx={{
-												lineHeight: 1.7,
-												wordBreak: "break-word",
-											}}
-										>
-											{log.remarks || "N/A"}
-										</Typography>
+										<CallDetailTag
+											label="Remarks"
+											value={log.remarks || "N/A"}
+										/>
 									</Box>
 									{detailFields.length > 0 && (
 										<Box
 											sx={{
 												display: "grid",
-												gridTemplateColumns: {
-													xs: "1fr",
-													sm: "1fr 1fr",
-												},
+												gridTemplateColumns: "1fr",
 												gap: 1,
 											}}
 										>
@@ -1317,6 +1352,19 @@ const CallLogsTab = ({
 											style={{
 												width: "100%",
 												height: 36,
+											}}
+											onPlay={e => {
+												const currentAudio =
+													e.currentTarget;
+												if (
+													currentAudioRef.current &&
+													currentAudioRef.current !==
+														currentAudio
+												) {
+													currentAudioRef.current.pause();
+												}
+												currentAudioRef.current =
+													currentAudio;
 											}}
 										/>
 									</Box>
@@ -1503,21 +1551,23 @@ const LeadPreviewDialog = ({
 								sx={{ width: 42, height: 42, flexShrink: 0 }}
 							/>
 							<Box sx={{ minWidth: 0 }}>
-								<Typography
-									variant="h6"
-									fontWeight={700}
-									lineHeight={1.2}
-									noWrap
-									title={fullName}
-									sx={{
-										maxWidth: "100%",
-										overflow: "hidden",
-										textOverflow: "ellipsis",
-										whiteSpace: "nowrap",
-									}}
-								>
-									{fullName}
-								</Typography>
+								<Tooltip title={fullName} arrow>
+									<Typography
+										variant="h6"
+										fontWeight={700}
+										lineHeight={1.2}
+										noWrap
+										sx={{
+											maxWidth: "100%",
+											overflow: "hidden",
+											textOverflow: "ellipsis",
+											whiteSpace: "nowrap",
+											cursor: "pointer",
+										}}
+									>
+										{fullName}
+									</Typography>
+								</Tooltip>
 
 								<Stack
 									direction="row"
