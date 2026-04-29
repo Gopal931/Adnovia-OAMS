@@ -567,7 +567,7 @@ const LeadInfoTab = ({
 	};
 
 	return (
-		<Box sx={{ px: 3, py: 2.5 }}>
+		<Box sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 1, sm: 2.5 } }}>
 			<Stack spacing={3}>
 				<Box>
 					<SectionLabel>Contact</SectionLabel>
@@ -1038,9 +1038,8 @@ const CallLogsTab = ({
 			<Box
 				ref={scrollRef}
 				sx={{
-					maxHeight: 400,
 					overflowY: "auto",
-					pr: 1, // for scrollbar
+					pr: { xs: 0, sm: 1 },
 				}}
 			>
 				<Stack spacing={2}>
@@ -1639,7 +1638,7 @@ const LeadPreviewDialog = ({
 				</Tabs>
 			</Box>
 
-			<Box sx={{ overflowY: "auto", height: "65vh" }}>
+			<Box sx={{ overflowY: "auto", height: { xs: "72vh", sm: "65vh" } }}>
 				{activeTab === 0 &&
 					(leadLoading ? (
 						<LeadInfoSkeleton />

@@ -332,7 +332,6 @@ function AdminCampaigns({
 						</MenuItem>
 					</Select>
 
-					{/* Desktop only — dates + clear in same row */}
 					<TextField
 						size="small"
 						type="date"
@@ -341,7 +340,7 @@ function AdminCampaigns({
 						onChange={e => setStartDate(e.target.value)}
 						slotProps={{
 							inputLabel: { shrink: true },
-							htmlInput: { max: getTodayDate },
+							htmlInput: { max: endDate || getTodayDate },
 						}}
 						sx={{
 							flex: 1,
@@ -357,7 +356,7 @@ function AdminCampaigns({
 						onChange={e => setEndDate(e.target.value)}
 						slotProps={{
 							inputLabel: { shrink: true },
-							htmlInput: { max: getTodayDate },
+							htmlInput: { min: startDate, max: getTodayDate },
 						}}
 						sx={{
 							flex: 1,
@@ -399,7 +398,7 @@ function AdminCampaigns({
 						onChange={e => setStartDate(e.target.value)}
 						slotProps={{
 							inputLabel: { shrink: true },
-							htmlInput: { max: getTodayDate },
+							htmlInput: { max: endDate || getTodayDate },
 						}}
 						sx={{ flex: 1 }}
 					/>
@@ -411,7 +410,7 @@ function AdminCampaigns({
 						onChange={e => setEndDate(e.target.value)}
 						slotProps={{
 							inputLabel: { shrink: true },
-							htmlInput: { max: getTodayDate },
+							htmlInput: { min: startDate, max: getTodayDate },
 						}}
 						sx={{ flex: 1 }}
 					/>

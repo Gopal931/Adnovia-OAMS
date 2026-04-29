@@ -220,7 +220,7 @@ function CallerCampaigns({
 					onChange={e => setStartDate(e.target.value)}
 					slotProps={{
 						inputLabel: { shrink: true },
-						htmlInput: { max: getTodayDate },
+						htmlInput: { max: endDate || getTodayDate },
 					}}
 					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
 				/>
@@ -232,7 +232,7 @@ function CallerCampaigns({
 					onChange={e => setEndDate(e.target.value)}
 					slotProps={{
 						inputLabel: { shrink: true },
-						htmlInput: { max: getTodayDate },
+						htmlInput: { min: startDate, max: getTodayDate },
 					}}
 					sx={{ flex: 1, minWidth: { xs: "100%", sm: 150 } }}
 				/>
