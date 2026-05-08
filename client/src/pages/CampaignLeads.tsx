@@ -57,10 +57,15 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import { useAuth } from "../contexts/AuthContext";
 import LeadPreviewDialog from "../component/Modals/LeadPreviewDialog";
 import VisibilityIcon from "@mui/icons-material/Visibility";
-import { leadStatusColor, getErrorMessage } from "../component/common/index";
+import {
+	leadStatusColor,
+	getErrorMessage,
+	formatName,
+} from "../component/common/index";
 import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
 import { usePageFilters } from "../hooks/usePageFilters";
 import { useFilterStore } from "../store/index";
+import AddIcCallOutlinedIcon from "@mui/icons-material/AddIcCallOutlined";
 
 const getCallerLabel = (caller: CampaignAssignedCaller) => {
 	const fullName =
@@ -69,7 +74,13 @@ const getCallerLabel = (caller: CampaignAssignedCaller) => {
 };
 
 const getLeadName = (lead: LeadRow) =>
-	[lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(" ");
+	[
+		formatName(lead.firstName),
+		formatName(lead.middleName),
+		formatName(lead.lastName),
+	]
+		.filter(Boolean)
+		.join(" ");
 
 const menuHandlerRef = {
 	current: null as ((anchor: HTMLElement, row: LeadRow) => void) | null,
@@ -174,7 +185,7 @@ const defaultLeadFilters = {
 	callerFilter: [] as string[],
 };
 
-function LeadsPage() {
+function CampaignLeads() {
 	const { id } = useParams<{ id: string }>();
 	const { showNotification } = useNotification();
 	const { user } = useAuth();
@@ -289,9 +300,15 @@ function LeadsPage() {
 			renderCell: params => {
 				const name =
 					[
-						params.row.firstName,
-						params.row.middleName,
-						params.row.lastName,
+						params.row.firstName
+							? formatName(params.row.firstName)
+							: "",
+						params.row.middleName
+							? formatName(params.row.middleName)
+							: "",
+						params.row.lastName
+							? formatName(params.row.lastName)
+							: "",
 					]
 						.filter(Boolean)
 						.join(" ") || "";
@@ -315,7 +332,7 @@ function LeadsPage() {
 							noWrap
 							onClick={e => {
 								e.stopPropagation();
-								setPreviewLead(params.row._id);
+								setPreviewLead(params.row.leadId);
 							}}
 							sx={{
 								minWidth: 0,
@@ -462,6 +479,45 @@ function LeadsPage() {
 				]
 			: []),
 		{
+			field: "callLogs",
+			headerName: "Add Call Logs",
+			width: 110,
+			sortable: false,
+			filterable: false,
+			disableColumnMenu: true,
+			align: "center",
+			headerAlign: "center",
+			renderCell: params => (
+				<Box
+					sx={{
+						width: "100%",
+						height: "100%",
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+					}}
+				>
+					<Tooltip title="Add Call Log">
+						<IconButton
+							size="small"
+							color="primary"
+							onClick={e => {
+								e.stopPropagation();
+
+								setActiveMenuRow(params.row);
+
+								setEditLeadMode("call-log");
+
+								setEditLeadOpen(true);
+							}}
+						>
+							<AddIcCallOutlinedIcon fontSize="small" />
+						</IconButton>
+					</Tooltip>
+				</Box>
+			),
+		},
+		{
 			field: "actions",
 			headerName: "Actions",
 			width: 80,
@@ -563,7 +619,10 @@ function LeadsPage() {
 				stage: activeStage + 1,
 			});
 
-			showNotification(res.data.message, "success");
+			showNotification(
+				res.data.message,
+				res.data.success ? "success" : "warning"
+			);
 
 			handleAssignCallerDialogClose();
 			clearLeadSelection();
@@ -805,6 +864,7 @@ function LeadsPage() {
 		activeStage,
 		statusFilter,
 		callerFilter,
+		leadsRefreshKey,
 	]);
 
 	const handleDeleteLead = async () => {
@@ -1664,7 +1724,7 @@ function LeadsPage() {
 				</MenuItem>
 				<MenuItem
 					onClick={() => {
-						setPreviewLead(activeMenuRow?._id ?? null);
+						setPreviewLead(activeMenuRow?.leadId ?? null);
 						setRowMenuAnchor(null);
 						setActiveMenuRow(null);
 					}}
@@ -1716,7 +1776,8 @@ function LeadsPage() {
 					setActiveMenuRow(null);
 				}}
 				availableCallers={availableCallers}
-				leadToEdit={activeMenuRow}
+				leadId={activeMenuRow?.leadId}
+				campaignId={id}
 				onSuccess={() => {
 					setLeadCache({});
 					setLeadsRefreshKey(prev => prev + 1);
@@ -1843,10 +1904,11 @@ function LeadsPage() {
 				open={Boolean(previewLead)}
 				onClose={() => setPreviewLead(null)}
 				leadId={previewLead}
+				campaignId={id}
 				showHistory={access.isAdmin}
 			/>
 		</Stack>
 	);
 }
 
-export default LeadsPage;
+export default CampaignLeads;

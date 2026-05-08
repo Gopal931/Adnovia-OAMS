@@ -44,6 +44,8 @@ export const activityLogActions = {
 	LEAD_CALLER_ASSIGNED: 9,
 	LEAD_STAGE_CHANGED: 10,
 	CALL_LOG_ADDED: 11,
+	LEAD_MOVED: 12,
+	LEAD_REMOVED_FROM_CAMPAIGN: 13,
 } as const;
 
 export const callingStatusValues = {

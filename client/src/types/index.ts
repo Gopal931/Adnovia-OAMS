@@ -3,6 +3,7 @@ export interface Session {
 	email: string;
 	firstName: string;
 	secondName: string;
+	lastName: string;
 	mobile: string;
 	role: number;
 	createdAt: string;
@@ -100,10 +101,14 @@ export interface Lead {
 	lastCallDate?: string;
 	stage: number;
 	remarks?: string[];
+	createdAt?: string;
+	campaignCount?: number;
 }
 
 export type LeadRow = {
 	_id: string;
+	leadId?: string;
+	campaignId?: string;
 	firstName?: string;
 	middleName?: string;
 	lastName?: string;
@@ -333,8 +338,6 @@ export type CallLog = {
 	campusLocation?: string;
 	uspsExplained?: string;
 	nextAction?: string;
-	isOwnLog?: boolean;
-	isLimitedView?: boolean;
 };
 
 export type LeadDetail = {
@@ -361,4 +364,20 @@ export type LeadDetail = {
 	lastCallDate?: string;
 	assignedCaller?: CallerUser | null;
 	callLogsCount?: number;
+};
+
+export type LeadCampaign = {
+	campaignId: string;
+	campaignName: string;
+	campaignStatus: string;
+	leadStage: number;
+	addedAt: string;
+	sourceType: "new" | "reused" | "moved";
+	leadStatus: number;
+	assignedCaller: {
+		id: string;
+		firstName: string;
+		lastName: string;
+		email: string;
+	};
 };

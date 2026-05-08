@@ -12,10 +12,12 @@ import Users from "../pages/Users";
 import CampaignPage from "../pages/Campaigns";
 import ForgotPassword from "../pages/ForgotPassword";
 import ResetPassword from "../pages/ResetPassword";
-import CampaignDetailsPage from "../pages/CampaignDetailsPage";
-import LeadsPage from "../pages/LeadsPage";
+import CampaignDetails from "../pages/CampaignDetails";
+import CampaignLeads from "../pages/CampaignLeads";
 import CampaignActivity from "../pages/CampaignActivity";
 import CampaignReports from "../pages/CampaignReports";
+import AllLeadsPage from "../pages/AllLeads";
+import LeadActivity from "../pages/LeadActivity";
 function AppLayout() {
 	const { user, loading } = useAuth();
 
@@ -86,17 +88,25 @@ function AppLayout() {
 
 								<Route
 									path="/campaign/:id"
-									element={<CampaignDetailsPage />}
+									element={<CampaignDetails />}
 								/>
 
 								<Route
 									path="/campaign/:id/leads"
-									element={<LeadsPage />}
+									element={<CampaignLeads />}
 								/>
 
 								<Route
-									path="/campaign/:id/activity"
+									path="/campaign/:id/campaign-activity"
 									element={<CampaignActivity />}
+								/>
+								<Route
+									path="/all-leads"
+									element={<AllLeadsPage />}
+								/>
+								<Route
+									path="/lead-activity"
+									element={<LeadActivity />}
 								/>
 							</>
 						)}
@@ -112,11 +122,11 @@ function AppLayout() {
 								/>
 								<Route
 									path="/campaign/:id"
-									element={<CampaignDetailsPage />}
+									element={<CampaignDetails />}
 								/>
 								<Route
 									path="/campaign/:id/leads"
-									element={<LeadsPage />}
+									element={<CampaignLeads />}
 								/>
 							</>
 						)}

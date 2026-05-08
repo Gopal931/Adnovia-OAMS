@@ -38,7 +38,7 @@ import HistoryIcon from "@mui/icons-material/History";
 import { getAccess } from "../layout/accessRules";
 import { getErrorMessage } from "../component/common/index";
 
-function CampaignDetailsPage() {
+function CampaignDetails() {
 	const { id } = useParams<{ id: string }>();
 	const navigate = useNavigate();
 	const { showNotification } = useNotification();
@@ -97,13 +97,7 @@ function CampaignDetailsPage() {
 				if (access.isAdmin) {
 					setTotalLeads(res.data.data?.leadCount ?? 0);
 				} else {
-					const leadsRes = await apiClient.get(
-						`/api/lead/campaign/${id}`,
-						{
-							params: { page: 1, limit: 1 },
-						}
-					);
-					setTotalLeads(leadsRes.data.pagination?.total ?? 0);
+					setTotalLeads(res.data.data?.assignedLeadCount ?? 0);
 				}
 			} catch (error) {
 				showNotification(getErrorMessage(error), "error");
@@ -518,7 +512,9 @@ function CampaignDetailsPage() {
 									size="small"
 									startIcon={<HistoryIcon fontSize="small" />}
 									onClick={() =>
-										navigate(`/campaign/${id}/activity`)
+										navigate(
+											`/campaign/${id}/campaign-activity`
+										)
 									}
 									sx={{
 										borderRadius: 2,
@@ -597,7 +593,7 @@ function CampaignDetailsPage() {
 				<LeadUploadModal
 					open={uploadModalOpen}
 					onClose={() => setUploadModalOpen(false)}
-					campaignId={id || ""}
+					campaignId={id}
 					onSuccess={handleUploadSuccess}
 				/>
 			)}
@@ -718,4 +714,4 @@ function CampaignDetailsPage() {
 	);
 }
 
-export default CampaignDetailsPage;
+export default CampaignDetails;

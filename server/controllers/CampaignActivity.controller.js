@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { ActivityLog } from "../models/ActivityLog.js";
+import { CampaignActivity } from "../models/CampaignActivity.js";
 import {
 	activityLogActionsNumToStr,
 	activityLogActions,
@@ -9,6 +9,7 @@ import { Lead } from "../models/Lead.js";
 import { FailedLead } from "../models/FailedLead.js";
 import { Operation } from "../models/Operation.js";
 import { CallLogs } from "../models/CallLogs.js";
+import { CampaignLead } from "../models/CampaignLead.js";
 import { getSignedRecordingUrl } from "../utils/getSignedRecordingUrl.js";
 
 const getUserName = async id => {
@@ -46,6 +47,22 @@ const getUsersByIds = async ids => {
 			mobile,
 		};
 	});
+};
+
+const attachStages = async (leads, campaignId) => {
+	if (!leads.length || !campaignId) return leads;
+	const leadIds = leads.map(l => l._id);
+	const campaignLeads = await CampaignLead.find(
+		{ leadId: { $in: leadIds }, campaignId },
+		{ leadId: 1, stage: 1 }
+	).lean();
+	const stageMap = new Map(
+		campaignLeads.map(cl => [cl.leadId.toString(), cl.stage ?? null])
+	);
+	return leads.map(l => ({
+		...l,
+		stage: stageMap.get(l._id.toString()) ?? null,
+	}));
 };
 
 const enrichCampaignCreated = async meta => {
@@ -188,10 +205,11 @@ const enrichLeadDeleted = async (meta, leadIds) => {
 	if (!leadId || !mongoose.Types.ObjectId.isValid(String(leadId)))
 		return meta ?? {};
 	const lead = await Lead.findById(leadId)
-		.select(
-			"firstName lastName studentMobile parentMobile whatsappNumber stage"
-		)
+		.select("firstName lastName studentMobile parentMobile whatsappNumber")
 		.lean();
+	const campaignLead = lead
+		? await CampaignLead.findOne({ leadId: lead._id }, { stage: 1 }).lean()
+		: null;
 	return {
 		...meta,
 		lead: lead
@@ -200,7 +218,7 @@ const enrichLeadDeleted = async (meta, leadIds) => {
 					studentMobile: lead.studentMobile ?? null,
 					parentMobile: lead.parentMobile ?? null,
 					whatsappNumber: lead.whatsappNumber ?? null,
-					stage: lead.stage ?? null,
+					stage: campaignLead?.stage ?? null,
 				}
 			: null,
 	};
@@ -210,15 +228,18 @@ const enrichLeadBulkDeleted = async (meta, leadIds) => {
 	const leadId = leadIds?.[0];
 	if (!leadId || !mongoose.Types.ObjectId.isValid(String(leadId)))
 		return meta ?? {};
-	const lead = await Lead.findById(leadId).select("stage").lean();
+	const campaignLead = await CampaignLead.findOne(
+		{ leadId },
+		{ stage: 1 }
+	).lean();
 	return {
 		...meta,
 		count: leadIds.length,
-		stage: lead?.stage ?? null,
+		stage: campaignLead?.stage ?? null,
 	};
 };
 
-const enrichLeadCallerAssigned = async meta => {
+const enrichLeadCallerAssigned = async (meta, leadIds) => {
 	const enriched = { ...meta };
 
 	if (enriched.callerId) {
@@ -227,11 +248,58 @@ const enrichLeadCallerAssigned = async meta => {
 		delete enriched.callerId;
 	}
 
+	enriched.count = Array.isArray(leadIds) ? leadIds.length : 0;
+
 	return enriched;
 };
 
-const enrichLeadStageChanged = async meta => {
-	return meta;
+const enrichLeadStageChanged = async (meta, leadIds) => {
+	return {
+		...(meta ?? {}),
+		count: meta?.count ?? (Array.isArray(leadIds) ? leadIds.length : 0),
+	};
+};
+
+const enrichLeadMoved = async (meta, leadIds) => {
+	return {
+		...(meta ?? {}),
+		count: Number(
+			meta?.totalMoved ??
+				meta?.count ??
+				(Array.isArray(leadIds) ? leadIds.length : 0)
+		),
+	};
+};
+
+const enrichLeadRemovedFromCampaign = async (meta, leadIds) => {
+	const leadId = leadIds?.[0];
+	let lead = null;
+
+	if (leadId && mongoose.Types.ObjectId.isValid(String(leadId))) {
+		lead = await Lead.findById(leadId)
+			.select(
+				"firstName lastName studentMobile parentMobile whatsappNumber"
+			)
+			.lean();
+	}
+
+	const campaignLead = lead
+		? await CampaignLead.findOne({ leadId: lead._id }, { stage: 1 }).lean()
+		: null;
+
+	return {
+		...(meta ?? {}),
+		count: Array.isArray(leadIds) ? leadIds.length : 0,
+		lead: lead
+			? {
+					name: `${lead.firstName} ${lead.lastName ?? ""}`.trim(),
+					studentMobile: lead.studentMobile ?? null,
+					parentMobile: lead.parentMobile ?? null,
+					whatsappNumber: lead.whatsappNumber ?? null,
+					stage: campaignLead?.stage ?? null,
+				}
+			: null,
+	};
 };
 
 const ENRICHMENT_MAP = {
@@ -246,12 +314,73 @@ const ENRICHMENT_MAP = {
 	[activityLogActions.LEAD_CALLER_ASSIGNED]: enrichLeadCallerAssigned,
 	[activityLogActions.LEAD_STAGE_CHANGED]: enrichLeadStageChanged,
 	[activityLogActions.CALL_LOG_ADDED]: enrichCallLogAdded,
+	[activityLogActions.LEAD_MOVED]: enrichLeadMoved,
+	[activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN]:
+		enrichLeadRemovedFromCampaign,
+};
+
+const stripMetadataForList = (action, metadata = {}) => {
+	metadata = metadata ?? {};
+	switch (action) {
+		case activityLogActions.CAMPAIGN_UPDATED:
+			return {
+				changedCount: metadata.changedFields
+					? Object.keys(metadata.changedFields).length
+					: 0,
+				addedCount: Number(metadata.addedCount ?? 0),
+				removedCount: Number(metadata.removedCount ?? 0),
+			};
+
+		case activityLogActions.CAMPAIGN_CALLERS_UPDATED:
+			return {
+				addedCount: Number(metadata.addedCount ?? 0),
+				removedCount: Number(metadata.removedCount ?? 0),
+			};
+
+		case activityLogActions.CAMPAIGN_CREATED:
+			return {
+				campaignType: metadata.campaignType,
+				campaignStatus: metadata.campaignStatus,
+				totalCallers:
+					metadata.totalCallers ??
+					(Array.isArray(metadata.assignedCallers)
+						? metadata.assignedCallers.length
+						: 0),
+			};
+
+		case activityLogActions.CAMPAIGN_STATUS_CHANGED:
+			return { from: metadata.from, to: metadata.to };
+
+		case activityLogActions.LEAD_BATCH_UPLOADED:
+			return {
+				totalSaved: Number(metadata.totalSaved ?? 0),
+				totalFailed: Number(metadata.totalFailed ?? 0),
+			};
+
+		case activityLogActions.LEAD_CALLER_ASSIGNED:
+		case activityLogActions.LEAD_STAGE_CHANGED:
+		case activityLogActions.LEAD_MOVED:
+		case activityLogActions.LEAD_BULK_DELETED:
+			return { count: Number(metadata.count ?? 0) };
+
+		default:
+			return metadata;
+	}
 };
 
 export const getCampaignActivity = async (req, res) => {
 	try {
 		const { id: campaignId } = req.params;
-		const { page = 1, limit = 20, month, year } = req.query;
+		const {
+			page = 1,
+			limit = 20,
+			month,
+			year,
+			action,
+			createdBy,
+			startDate,
+			endDate,
+		} = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({ message: "Invalid campaign id" });
@@ -261,6 +390,24 @@ export const getCampaignActivity = async (req, res) => {
 		const numericLimit = Math.min(100, Math.max(1, Number(limit) || 20));
 
 		const query = { campaignId: new mongoose.Types.ObjectId(campaignId) };
+
+		if (action && !isNaN(Number(action))) {
+			query.action = Number(action);
+		}
+
+		if (createdBy && mongoose.Types.ObjectId.isValid(createdBy)) {
+			query.createdBy = new mongoose.Types.ObjectId(createdBy);
+		}
+
+		if (startDate || endDate) {
+			query.createdAt = {};
+			if (startDate) query.createdAt.$gte = new Date(startDate);
+			if (endDate) {
+				const end = new Date(endDate);
+				end.setHours(23, 59, 59, 999);
+				query.createdAt.$lte = end;
+			}
+		}
 
 		if (month && year) {
 			const numericMonth = Number(month);
@@ -285,19 +432,25 @@ export const getCampaignActivity = async (req, res) => {
 		}
 
 		const [logs, total] = await Promise.all([
-			ActivityLog.find(query)
+			CampaignActivity.find(query)
 				.populate("createdBy", "firstName lastName email role")
 				.sort({ createdAt: -1 })
 				.skip((numericPage - 1) * numericLimit)
 				.limit(numericLimit)
-				.select("action summary createdBy createdAt leadIds"),
-			ActivityLog.countDocuments(query),
+				.select(
+					"action summary createdBy createdAt metadata campaignId"
+				),
+			CampaignActivity.countDocuments(query),
 		]);
 
-		const data = logs.map(log => ({
-			...log.toObject(),
-			actionText: activityLogActionsNumToStr[log.action] ?? "Unknown",
-		}));
+		const data = logs.map(log => {
+			const raw = log.toObject();
+			return {
+				...raw,
+				metadata: stripMetadataForList(raw.action, raw.metadata),
+				actionText: activityLogActionsNumToStr[log.action] ?? "Unknown",
+			};
+		});
 
 		res.status(200).json({
 			success: true,
@@ -327,7 +480,7 @@ export const getActivityDetail = async (req, res) => {
 			return res.status(400).json({ message: "Invalid log id" });
 		}
 
-		const log = await ActivityLog.findOne({ _id: logId, campaignId })
+		const log = await CampaignActivity.findOne({ _id: logId, campaignId })
 			.populate("createdBy", "firstName lastName email role")
 			.lean();
 
@@ -343,7 +496,9 @@ export const getActivityDetail = async (req, res) => {
 		res.status(200).json({
 			success: true,
 			data: {
-				...log,
+				...Object.fromEntries(
+					Object.entries(log).filter(([key]) => key !== "leadIds")
+				),
 				metadata: enrichedMeta,
 				actionText: activityLogActionsNumToStr[log.action] ?? "Unknown",
 			},
@@ -369,7 +524,7 @@ export const getActivityLeads = async (req, res) => {
 		const numericPage = Math.max(1, Number(page) || 1);
 		const numericLimit = Math.min(50, Math.max(1, Number(limit) || 10));
 
-		const log = await ActivityLog.findOne({ _id: logId, campaignId })
+		const log = await CampaignActivity.findOne({ _id: logId, campaignId })
 			.select("leadIds action metadata")
 			.lean();
 
@@ -431,7 +586,6 @@ export const getActivityLeads = async (req, res) => {
 				});
 			}
 
-			// Step 1 — count total leads (no memory issue)
 			const ops = await Operation.find({
 				campaignId,
 				uploadSessionId,
@@ -458,15 +612,15 @@ export const getActivityLeads = async (req, res) => {
 
 			const leads = await Lead.find({ _id: { $in: allLeadIds } })
 				.select(
-					"firstName lastName studentMobile parentMobile whatsappNumber stage"
+					"firstName lastName studentMobile parentMobile whatsappNumber"
 				)
 				.skip((numericPage - 1) * numericLimit)
 				.limit(numericLimit)
 				.lean();
-
+			const leadsWithStage = await attachStages(leads, campaignId);
 			return res.status(200).json({
 				success: true,
-				data: leads.map(mapLead),
+				data: leadsWithStage.map(mapLead),
 				pagination: {
 					total,
 					page: numericPage,
@@ -476,7 +630,14 @@ export const getActivityLeads = async (req, res) => {
 			});
 		}
 
-		if (log.action === activityLogActions.LEAD_BULK_DELETED) {
+		if (
+			log.action === activityLogActions.LEAD_DELETED ||
+			log.action === activityLogActions.LEAD_BULK_DELETED ||
+			log.action === activityLogActions.LEAD_MOVED ||
+			log.action === activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN ||
+			log.action === activityLogActions.LEAD_UPDATED ||
+			log.action === activityLogActions.CALL_LOG_ADDED
+		) {
 			const leadIds = log.leadIds ?? [];
 			const total = leadIds.length;
 
@@ -500,13 +661,14 @@ export const getActivityLeads = async (req, res) => {
 
 			const leads = await Lead.find({ _id: { $in: pageIds } })
 				.select(
-					"firstName lastName studentMobile parentMobile whatsappNumber stage"
+					"firstName lastName studentMobile parentMobile whatsappNumber"
 				)
 				.lean();
+			const leadsWithStage = await attachStages(leads, campaignId);
 
 			return res.status(200).json({
 				success: true,
-				data: leads.map(mapLead),
+				data: leadsWithStage.map(mapLead),
 				pagination: {
 					total,
 					page: numericPage,
@@ -541,18 +703,43 @@ export const getActivityLeads = async (req, res) => {
 				numericPage * numericLimit
 			);
 
-			const leads = await Lead.find({
+			let leads = await Lead.find({
 				_id: { $in: pageIds },
 				isDeleted: { $ne: true },
 			})
 				.select(
-					"firstName lastName studentMobile parentMobile whatsappNumber stage"
+					"firstName lastName studentMobile parentMobile whatsappNumber"
 				)
 				.lean();
 
+			// Older caller-assigned and stage-changed logs stored CampaignLead ids instead of Lead ids.
+			if (
+				(log.action === activityLogActions.LEAD_CALLER_ASSIGNED ||
+					log.action === activityLogActions.LEAD_STAGE_CHANGED) &&
+				leads.length === 0 &&
+				pageIds.length > 0
+			) {
+				const campaignLeadRows = await CampaignLead.find(
+					{ _id: { $in: pageIds } },
+					{ leadId: 1 }
+				).lean();
+
+				const actualLeadIds = campaignLeadRows.map(row => row.leadId);
+
+				leads = await Lead.find({
+					_id: { $in: actualLeadIds },
+					isDeleted: { $ne: true },
+				})
+					.select(
+						"firstName lastName studentMobile parentMobile whatsappNumber"
+					)
+					.lean();
+			}
+
+			const leadsWithStage = await attachStages(leads, campaignId);
 			return res.status(200).json({
 				success: true,
-				data: leads.map(mapLead),
+				data: leadsWithStage.map(mapLead),
 				pagination: {
 					total,
 					page: numericPage,
@@ -574,13 +761,36 @@ export const getActivityLeads = async (req, res) => {
 export const getActivityMonths = async (req, res) => {
 	try {
 		const { id: campaignId } = req.params;
+		const { action, createdBy, startDate, endDate } = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({ message: "Invalid campaign id" });
 		}
 
-		const months = await ActivityLog.aggregate([
-			{ $match: { campaignId: new mongoose.Types.ObjectId(campaignId) } },
+		const matchStage = {
+			campaignId: new mongoose.Types.ObjectId(campaignId),
+		};
+
+		if (action && !isNaN(Number(action))) {
+			matchStage.action = Number(action);
+		}
+
+		if (createdBy && mongoose.Types.ObjectId.isValid(createdBy)) {
+			matchStage.createdBy = new mongoose.Types.ObjectId(createdBy);
+		}
+
+		if (startDate || endDate) {
+			matchStage.createdAt = {};
+			if (startDate) matchStage.createdAt.$gte = new Date(startDate);
+			if (endDate) {
+				const end = new Date(endDate);
+				end.setHours(23, 59, 59, 999);
+				matchStage.createdAt.$lte = end;
+			}
+		}
+
+		const months = await CampaignActivity.aggregate([
+			{ $match: matchStage },
 			{
 				$group: {
 					_id: {

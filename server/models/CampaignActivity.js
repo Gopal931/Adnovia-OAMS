@@ -49,4 +49,7 @@ activityLogSchema.index({ campaignId: 1, action: 1, createdAt: -1 });
 activityLogSchema.index({ createdBy: 1, createdAt: -1 });
 activityLogSchema.index({ campaignId: 1, leadIds: 1, createdAt: -1 });
 
-export const ActivityLog = mongoose.model("ActivityLog", activityLogSchema);
+export const CampaignActivity = mongoose.model(
+	"CampaignActivity",
+	activityLogSchema
+);

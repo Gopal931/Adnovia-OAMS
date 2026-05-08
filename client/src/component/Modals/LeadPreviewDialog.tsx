@@ -33,7 +33,6 @@ import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
-import ChatOutlinedIcon from "@mui/icons-material/ChatOutlined";
 import { callingStatusNumToStr } from "../../constants/index";
 import apiClient from "../../config/axios";
 import {
@@ -42,6 +41,7 @@ import {
 	formatDate,
 	getErrorMessage,
 	formatDateTime,
+	formatName,
 } from "../common/index";
 import Skeleton from "@mui/material/Skeleton";
 import { fallbackImage } from "../../utils";
@@ -52,6 +52,7 @@ type Props = {
 	open: boolean;
 	onClose: () => void;
 	leadId: string | null;
+	campaignId?: string | null;
 	showHistory?: boolean;
 };
 
@@ -497,10 +498,12 @@ const LeadInfoTab = ({
 	lead,
 	leadId,
 	showHistory,
+	campaignId,
 }: {
 	lead: LeadDetail;
 	leadId: string;
 	showHistory: boolean;
+	campaignId?: string | null;
 }) => {
 	const [callerHistoryExpanded, setCallerHistoryExpanded] = useState(false);
 	const [callerHistory, setCallerHistory] = useState<CallerHistoryEntry[]>(
@@ -516,7 +519,10 @@ const LeadInfoTab = ({
 	const bootcamp = boolDisplay(lead.bootCampAttended);
 
 	const callerName = lead.assignedCaller?.firstName
-		? [lead.assignedCaller.firstName, lead.assignedCaller.lastName]
+		? [
+				formatName(lead.assignedCaller.firstName),
+				formatName(lead.assignedCaller.lastName),
+			]
 				.filter(Boolean)
 				.join(" ")
 		: "Unassigned";
@@ -533,6 +539,7 @@ const LeadInfoTab = ({
 						params: {
 							page,
 							limit: CALLER_HISTORY_PER_PAGE,
+							...(campaignId ? { campaignId } : {}),
 						},
 					}
 				);
@@ -819,10 +826,14 @@ const LeadInfoTab = ({
 										{callerHistory.map((entry, index) => {
 											const fromName = entry.callerFrom
 												? [
-														entry.callerFrom
-															.firstName,
-														entry.callerFrom
-															.lastName,
+														formatName(
+															entry.callerFrom
+																.firstName
+														),
+														formatName(
+															entry.callerFrom
+																.lastName
+														),
 													]
 														.filter(Boolean)
 														.join(" ")
@@ -1121,7 +1132,6 @@ const CallLogsTab = ({
 						const statusColor = leadStatusColor(
 							log.leadStatusAfterCall
 						);
-						const isLimitedView = Boolean(log.isLimitedView);
 
 						const detailFields = [
 							{
@@ -1171,70 +1181,31 @@ const CallLogsTab = ({
 										flexWrap="wrap"
 										gap={0.75}
 									>
-										{isLimitedView ? (
-											<Stack
-												direction="row"
-												alignItems="center"
-												spacing={1}
-											>
-												<Box
-													sx={{
-														width: 32,
-														height: 32,
-														borderRadius: "50%",
-														bgcolor:
-															"warning.light",
-														color: "warning.dark",
-														display: "flex",
-														alignItems: "center",
-														justifyContent:
-															"center",
-														flexShrink: 0,
-													}}
+										<Stack
+											direction="row"
+											alignItems="center"
+											spacing={1}
+										>
+											<Avatar
+												src={fallbackImage({
+													firstName:
+														callerFirst ?? "",
+													lastName:
+														callerLast ??
+														callerFirst ??
+														"",
+												})}
+												sx={{ width: 32, height: 32 }}
+											/>
+											<Box>
+												<Typography
+													variant="body2"
+													fontWeight={700}
 												>
-													<ChatOutlinedIcon
-														sx={{ fontSize: 18 }}
-													/>
-												</Box>
-												<Box>
-													<Typography
-														variant="body2"
-														fontWeight={700}
-													>
-														Previous Conversation
-													</Typography>
-												</Box>
-											</Stack>
-										) : (
-											<Stack
-												direction="row"
-												alignItems="center"
-												spacing={1}
-											>
-												<Avatar
-													src={fallbackImage({
-														firstName:
-															callerFirst ?? "",
-														lastName:
-															callerLast ??
-															callerFirst ??
-															"",
-													})}
-													sx={{
-														width: 32,
-														height: 32,
-													}}
-												/>
-												<Box>
-													<Typography
-														variant="body2"
-														fontWeight={700}
-													>
-														{callerName}
-													</Typography>
-												</Box>
-											</Stack>
-										)}
+													{callerName}
+												</Typography>
+											</Box>
+										</Stack>
 
 										<Stack
 											direction="row"
@@ -1309,7 +1280,7 @@ const CallLogsTab = ({
 									)}
 								</Box>
 
-								{!isLimitedView && log.callRecordingUrl && (
+								{log.callRecordingUrl && (
 									<Box
 										sx={{
 											mx: 2,
@@ -1393,6 +1364,7 @@ const LeadPreviewDialog = ({
 	open,
 	onClose,
 	leadId,
+	campaignId,
 	showHistory = true,
 }: Props) => {
 	const [activeTab, setActiveTab] = useState(0);
@@ -1411,7 +1383,10 @@ const LeadPreviewDialog = ({
 		if (!leadId) return;
 		setLeadLoading(true);
 		try {
-			const res = await apiClient.get(`/api/lead/${leadId}`);
+			const res = await apiClient.get(`/api/lead/${leadId}`, {
+				params: campaignId ? { campaignId } : {},
+			});
+
 			setLead(res.data.data);
 		} catch (error) {
 			console.error("Failed to load lead details:", error);
@@ -1419,7 +1394,7 @@ const LeadPreviewDialog = ({
 		} finally {
 			setLeadLoading(false);
 		}
-	}, [leadId]);
+	}, [leadId, campaignId]);
 
 	const fetchCallLogs = useCallback(
 		async (page: number) => {
@@ -1428,7 +1403,13 @@ const LeadPreviewDialog = ({
 			try {
 				const res = await apiClient.get(
 					`/api/lead/${leadId}/call-logs`,
-					{ params: { page, limit: CALL_LOGS_PER_PAGE } }
+					{
+						params: {
+							page,
+							limit: CALL_LOGS_PER_PAGE,
+							...(campaignId ? { campaignId } : {}),
+						},
+					}
 				);
 				const newLogs = res.data.data;
 				const pagination = res.data.pagination;
@@ -1447,7 +1428,7 @@ const LeadPreviewDialog = ({
 				setCallLogsLoading(false);
 			}
 		},
-		[leadId]
+		[leadId, campaignId]
 	);
 
 	useEffect(() => {
@@ -1475,7 +1456,11 @@ const LeadPreviewDialog = ({
 	};
 
 	const fullName = lead
-		? [lead.firstName, lead.middleName, lead.lastName]
+		? [
+				formatName(lead.firstName),
+				formatName(lead.middleName),
+				formatName(lead.lastName),
+			]
 				.filter(Boolean)
 				.join(" ")
 		: "";
@@ -1697,6 +1682,7 @@ const LeadPreviewDialog = ({
 							lead={lead}
 							leadId={leadId ?? lead._id}
 							showHistory={showHistory}
+							campaignId={campaignId}
 						/>
 					) : (
 						<Box sx={{ py: 10, textAlign: "center" }}>
