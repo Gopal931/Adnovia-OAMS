@@ -41,7 +41,6 @@ import {
 	formatDate,
 	getErrorMessage,
 	formatDateTime,
-	formatName,
 } from "../common/index";
 import Skeleton from "@mui/material/Skeleton";
 import { fallbackImage } from "../../utils";
@@ -519,10 +518,7 @@ const LeadInfoTab = ({
 	const bootcamp = boolDisplay(lead.bootCampAttended);
 
 	const callerName = lead.assignedCaller?.firstName
-		? [
-				formatName(lead.assignedCaller.firstName),
-				formatName(lead.assignedCaller.lastName),
-			]
+		? [lead.assignedCaller.firstName, lead.assignedCaller.lastName]
 				.filter(Boolean)
 				.join(" ")
 		: "Unassigned";
@@ -826,14 +822,11 @@ const LeadInfoTab = ({
 										{callerHistory.map((entry, index) => {
 											const fromName = entry.callerFrom
 												? [
-														formatName(
-															entry.callerFrom
-																.firstName
-														),
-														formatName(
-															entry.callerFrom
-																.lastName
-														),
+														entry.callerFrom
+															.firstName,
+
+														entry.callerFrom
+															.lastName,
 													]
 														.filter(Boolean)
 														.join(" ")
@@ -925,7 +918,13 @@ const LeadInfoTab = ({
 																}}
 															>
 																{entry.callerFrom && (
-																	<Typography variant="body2">
+																	<Typography
+																		variant="body2"
+																		sx={{
+																			textTransform:
+																				"capitalize",
+																		}}
+																	>
 																		<strong>
 																			From:
 																		</strong>{" "}
@@ -935,7 +934,13 @@ const LeadInfoTab = ({
 																	</Typography>
 																)}
 																{entry.callerTo && (
-																	<Typography variant="body2">
+																	<Typography
+																		variant="body2"
+																		sx={{
+																			textTransform:
+																				"capitalize",
+																		}}
+																	>
 																		<strong>
 																			To:
 																		</strong>{" "}
@@ -981,7 +986,13 @@ const LeadInfoTab = ({
 																	)}
 																</Typography>
 															)}
-														<Typography variant="body2">
+														<Typography
+															variant="body2"
+															sx={{
+																textTransform:
+																	"capitalize",
+															}}
+														>
 															<strong>
 																{actorLabel}
 															</strong>{" "}
@@ -1201,6 +1212,10 @@ const CallLogsTab = ({
 												<Typography
 													variant="body2"
 													fontWeight={700}
+													sx={{
+														textTransform:
+															"capitalize",
+													}}
 												>
 													{callerName}
 												</Typography>
@@ -1456,11 +1471,7 @@ const LeadPreviewDialog = ({
 	};
 
 	const fullName = lead
-		? [
-				formatName(lead.firstName),
-				formatName(lead.middleName),
-				formatName(lead.lastName),
-			]
+		? [lead.firstName, lead.middleName, lead.lastName]
 				.filter(Boolean)
 				.join(" ")
 		: "";
@@ -1548,6 +1559,7 @@ const LeadPreviewDialog = ({
 											textOverflow: "ellipsis",
 											whiteSpace: "nowrap",
 											cursor: "pointer",
+											textTransform: "capitalize",
 										}}
 									>
 										{fullName}

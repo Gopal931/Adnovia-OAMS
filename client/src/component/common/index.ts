@@ -82,15 +82,4 @@ export const formatDateTime = (date?: string | Date): string => {
 	return `${datePart}, ${timePart}`;
 };
 
-export const formatName = (value?: string | null) => {
-	if (!value) return "";
-
-	return String(value)
-		.trim()
-		.toLowerCase()
-		.split(" ")
-		.filter(Boolean)
-		.map(word => word.charAt(0).toUpperCase() + word.slice(1))
-		.join(" ");
-};
 export const getTodayDate = new Date().toISOString().split("T")[0];

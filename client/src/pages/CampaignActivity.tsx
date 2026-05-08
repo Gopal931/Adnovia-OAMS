@@ -51,7 +51,6 @@ import {
 	getErrorMessage,
 	formatDate,
 	getTodayDate,
-	formatName,
 } from "../component/common/index";
 import { theme } from "../theme";
 import { TOPBAR_HEIGHT, MONTH_NAMES, FIELD_LABELS } from "../constants/index";
@@ -203,7 +202,7 @@ const CallerCard = ({
 	user: EnrichedUser;
 	type: "added" | "removed" | "neutral";
 }) => {
-	const nameParts = (formatName(user.name) ?? "").trim().split(" ");
+	const nameParts = (user.name ?? "").trim().split(" ");
 	const firstName = nameParts[0] ?? "";
 	const lastName = nameParts[1] ?? "";
 
@@ -239,10 +238,11 @@ const CallerCard = ({
 						overflow: "hidden",
 						textOverflow: "ellipsis",
 						whiteSpace: "nowrap",
+						textTransform: "capitalize",
 					}}
 					noWrap
 				>
-					{formatName(user.name)}
+					{user.name}
 				</Typography>
 				{user.email && (
 					<Typography
@@ -365,9 +365,7 @@ const ActivityLeadsList = ({
 		<Stack spacing={0}>
 			<Stack spacing={0.75}>
 				{leads.map((lead, i) => {
-					const nameParts = (formatName(lead.name) ?? "")
-						.trim()
-						.split(" ");
+					const nameParts = (lead.name ?? "").trim().split(" ");
 					const firstName = nameParts[0] ?? "";
 					const lastName = nameParts[1] ?? "";
 					return (
@@ -413,9 +411,10 @@ const ActivityLeadsList = ({
 											overflow: "hidden",
 											textOverflow: "ellipsis",
 											whiteSpace: "nowrap",
+											textTransform: "capitalize",
 										}}
 									>
-										{formatName(lead.name)}
+										{lead.name}
 									</Typography>
 									{lead.stage != null && (
 										<Chip
@@ -1706,9 +1705,10 @@ const renderers: Record<
 									overflow: "hidden",
 									textOverflow: "ellipsis",
 									whiteSpace: "nowrap",
+									textTransform: "capitalize",
 								}}
 							>
-								{formatName(lead.name)}
+								{lead.name}
 							</Typography>
 							{[
 								lead.studentMobile,
@@ -1848,9 +1848,10 @@ const renderers: Record<
 								overflow: "hidden",
 								textOverflow: "ellipsis",
 								whiteSpace: "nowrap",
+								textTransform: "capitalize",
 							}}
 						>
-							{formatName(lead.name)}
+							{lead.name}
 						</Typography>
 						{[
 							lead.studentMobile,
@@ -2044,7 +2045,12 @@ const renderers: Record<
 										color: "text.primary",
 										lineHeight: 1.3,
 										mb: 0.25,
+										overflow: "hidden",
+										textOverflow: "ellipsis",
+										whiteSpace: "nowrap",
+										textTransform: "capitalize",
 									}}
+									noWrap
 								>
 									{callLog.caller.name}
 								</Typography>

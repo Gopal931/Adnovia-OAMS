@@ -341,13 +341,16 @@ export const uploadLead = async (req, res) => {
 				const duplicateQueries = duplicateLeads.map(l => ({
 					studentMobile: l.studentMobile,
 					parentMobile: l.parentMobile,
+					whatsappNumber: l.whatsappNumber,
 					firstName: l.firstName,
 				}));
 
 				const existingGlobalLeads = await Lead.find({
 					$or: duplicateQueries,
 					isDeleted: { $ne: true },
-				}).select("_id studentMobile parentMobile firstName lastName");
+				}).select(
+					"_id studentMobile parentMobile whatsappNumber  firstName "
+				);
 
 				const insertedLeadIds = new Set(
 					insertedLeads.map(l => l._id.toString())
@@ -361,6 +364,7 @@ export const uploadLead = async (req, res) => {
 					{
 						campaignId: new mongoose.Types.ObjectId(campaignId),
 						leadId: { $in: existingLeadIds },
+						isRemoved: { $ne: true },
 					},
 					{ leadId: 1 }
 				);
@@ -376,6 +380,7 @@ export const uploadLead = async (req, res) => {
 						l =>
 							l.studentMobile === dup.studentMobile &&
 							l.parentMobile === dup.parentMobile &&
+							l.whatsappNumber === dup.whatsappNumber &&
 							l.firstName === dup.firstName
 					);
 					const globalIdStr = globalMatch?._id?.toString();
@@ -1180,6 +1185,10 @@ export const getLeadsByCampaign = async (req, res) => {
 				foreignField: "_id",
 				as: "lead",
 			},
+		});
+
+		pipeline.push({
+			$unwind: { path: "$lead", preserveNullAndEmptyArrays: false },
 		});
 
 		pipeline.push({ $match: { "lead.isDeleted": { $ne: true } } });

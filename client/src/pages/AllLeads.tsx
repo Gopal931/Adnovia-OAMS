@@ -38,7 +38,6 @@ import {
 	formatDate,
 	getErrorMessage,
 	getTodayDate,
-	formatName,
 } from "../component/common/index";
 import type { Lead, Campaign } from "../types/index";
 import CampaignListModal from "../component/Modals/CampaignListModal";
@@ -427,14 +426,18 @@ function AllLeadsPage() {
 			headerName: "Name",
 			flex: 1,
 			minWidth: 160,
-			valueGetter: (_: unknown, row: Lead) =>
-				[
-					formatName(row.firstName),
-					formatName(row.middleName),
-					formatName(row.lastName),
+			renderCell: params => {
+				const name = [
+					params.row.firstName,
+					params.row.middleName,
+					params.row.lastName,
 				]
 					.filter(Boolean)
-					.join(" ") || "—",
+					.join(" ");
+				return (
+					<div style={{ textTransform: "capitalize" }}>{name}</div>
+				);
+			},
 		},
 		{
 			field: "studentMobile",
@@ -631,7 +634,11 @@ function AllLeadsPage() {
 								variant="body2"
 								fontWeight={600}
 								noWrap
-								sx={{ flex: 1, mr: 1 }}
+								sx={{
+									flex: 1,
+									mr: 1,
+									textTransform: "capitalize",
+								}}
 							>
 								{[
 									lead.firstName,

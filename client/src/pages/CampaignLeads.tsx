@@ -57,11 +57,7 @@ import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
 import { useAuth } from "../contexts/AuthContext";
 import LeadPreviewDialog from "../component/Modals/LeadPreviewDialog";
 import VisibilityIcon from "@mui/icons-material/Visibility";
-import {
-	leadStatusColor,
-	getErrorMessage,
-	formatName,
-} from "../component/common/index";
+import { leadStatusColor, getErrorMessage } from "../component/common/index";
 import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
 import { usePageFilters } from "../hooks/usePageFilters";
 import { useFilterStore } from "../store/index";
@@ -74,13 +70,7 @@ const getCallerLabel = (caller: CampaignAssignedCaller) => {
 };
 
 const getLeadName = (lead: LeadRow) =>
-	[
-		formatName(lead.firstName),
-		formatName(lead.middleName),
-		formatName(lead.lastName),
-	]
-		.filter(Boolean)
-		.join(" ");
+	[lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(" ");
 
 const menuHandlerRef = {
 	current: null as ((anchor: HTMLElement, row: LeadRow) => void) | null,
@@ -168,7 +158,11 @@ const CallerFilterSelect = memo(function CallerFilterSelect({
 						size="small"
 						sx={{ p: 0, mr: 1 }}
 					/>
-					<Typography fontSize={13} noWrap>
+					<Typography
+						fontSize={13}
+						noWrap
+						sx={{ textTransform: "capitalize" }}
+					>
 						{getCallerLabel(caller)}
 					</Typography>
 				</MenuItem>
@@ -300,15 +294,9 @@ function CampaignLeads() {
 			renderCell: params => {
 				const name =
 					[
-						params.row.firstName
-							? formatName(params.row.firstName)
-							: "",
-						params.row.middleName
-							? formatName(params.row.middleName)
-							: "",
-						params.row.lastName
-							? formatName(params.row.lastName)
-							: "",
+						params.row.firstName,
+						params.row.middleName,
+						params.row.lastName,
 					]
 						.filter(Boolean)
 						.join(" ") || "";
@@ -340,6 +328,7 @@ function CampaignLeads() {
 								cursor: "pointer",
 								color: "primary.main",
 								"&:hover": { textDecoration: "underline" },
+								textTransform: "capitalize",
 							}}
 						>
 							{name}
@@ -455,7 +444,12 @@ function CampaignLeads() {
 											title={caller.email}
 											placement="bottom"
 										>
-											<Typography variant="body2">
+											<Typography
+												variant="body2"
+												sx={{
+													textTransform: "capitalize",
+												}}
+											>
 												{[
 													caller.firstName,
 													caller.lastName,
@@ -1094,7 +1088,11 @@ function CampaignLeads() {
 								variant="body2"
 								fontWeight={600}
 								noWrap
-								sx={{ flex: 1, mr: 1 }}
+								sx={{
+									flex: 1,
+									mr: 1,
+									textTransform: "capitalize",
+								}}
 							>
 								{getLeadName(lead) || lead._id}
 							</Typography>
@@ -1141,6 +1139,7 @@ function CampaignLeads() {
 							<Typography
 								variant="caption"
 								color="text.secondary"
+								sx={{ textTransform: "capitalize" }}
 							>
 								{lead.assignedCaller?.firstName
 									? [
