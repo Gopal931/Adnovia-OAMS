@@ -92,7 +92,7 @@ const LeadActivityLeadsList = ({
 	type = "saved",
 }: {
 	logId: string;
-	type?: "saved" | "failed";
+	type?: "saved" | "failed" | "skipped";
 	label: string;
 }) => {
 	const { showNotification } = useNotification();
@@ -185,6 +185,7 @@ const LeadActivityLeadsList = ({
 const MovedLeadsSummary = ({
 	campaign,
 	count,
+	skippedCount,
 	showLeads,
 	onToggle,
 }: {
@@ -194,6 +195,7 @@ const MovedLeadsSummary = ({
 		campaignType: string;
 	} | null;
 	count: number;
+	skippedCount: number;
 	showLeads: boolean;
 	onToggle: () => void;
 }) => (
@@ -293,15 +295,29 @@ const MovedLeadsSummary = ({
 				Moved Leads
 			</Typography>
 			<Stack direction="row" alignItems="center" spacing={1}>
-				<Typography
-					sx={{
-						fontSize: 13,
-						fontWeight: 600,
-						color: "primary.main",
-					}}
-				>
-					{count} lead{count !== 1 ? "s" : ""}
-				</Typography>
+				<Stack direction="row" alignItems="center" spacing={1}>
+					<Typography
+						sx={{
+							fontSize: 13,
+							fontWeight: 700,
+							color: "primary.main",
+						}}
+					>
+						{count} moved
+					</Typography>
+
+					{skippedCount > 0 && (
+						<Typography
+							sx={{
+								fontSize: 12,
+								fontWeight: 700,
+								color: "warning.dark",
+							}}
+						>
+							• {skippedCount} skipped
+						</Typography>
+					)}
+				</Stack>
 				<ExpandMoreIcon
 					sx={{
 						fontSize: 14,
@@ -402,45 +418,6 @@ const renderers: Record<number, (meta: Record<string, unknown>) => ReactNode> =
 							</Box>
 						)}
 					</Box>
-				</Box>
-			);
-		},
-
-		[leadActivityActions.LEAD_MOVED]: meta => {
-			const totalSkipped = Number(meta.totalSkipped ?? 0);
-			if (!totalSkipped) return null;
-			return (
-				<Box
-					sx={{
-						px: 2,
-						py: 1.5,
-						borderRadius: 1,
-						border: "1px solid",
-						borderColor: "warning.light",
-						bgcolor: "background.default",
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "space-between",
-					}}
-				>
-					<Typography
-						sx={{
-							fontSize: 12,
-							color: "warning.dark",
-							fontWeight: 500,
-						}}
-					>
-						Already in campaign (skipped)
-					</Typography>
-					<Typography
-						sx={{
-							fontSize: 13,
-							fontWeight: 700,
-							color: "warning.dark",
-						}}
-					>
-						{totalSkipped} lead{totalSkipped !== 1 ? "s" : ""}
-					</Typography>
 				</Box>
 			);
 		},
@@ -938,6 +915,7 @@ const DetailPanel = ({
 	const movedCount = Number(
 		renderLog?.metadata?.totalMoved ?? renderLog?.metadata?.count ?? 0
 	);
+	const skippedCount = Number(renderLog?.metadata?.totalSkipped ?? 0);
 	const campaign = renderLog?.metadata?.campaign as
 		| {
 				campaignName: string;
@@ -946,17 +924,33 @@ const DetailPanel = ({
 		  }
 		| undefined;
 
-	const [expandedLogId, setExpandedLogId] = useState<
-		string | null | undefined
-	>(null);
-	const showMovedLeads = expandedLogId === renderLog?._id;
+	const [showMovedLeads, setShowMovedLeads] = useState(false);
+
+	const [showSkippedLeads, setShowSkippedLeads] = useState(false);
 
 	const handleToggleMovedLeads = () => {
-		setExpandedLogId(prev =>
-			prev === renderLog?._id ? null : renderLog?._id
-		);
+		setShowMovedLeads(prev => {
+			const next = !prev;
+
+			if (next) {
+				setShowSkippedLeads(false);
+			}
+
+			return next;
+		});
 	};
 
+	const handleToggleSkippedLeads = () => {
+		setShowSkippedLeads(prev => {
+			const next = !prev;
+
+			if (next) {
+				setShowMovedLeads(false);
+			}
+
+			return next;
+		});
+	};
 	return (
 		<Box
 			sx={{
@@ -1079,12 +1073,77 @@ const DetailPanel = ({
 								flexShrink: 0,
 							}}
 						>
-							<MovedLeadsSummary
-								campaign={campaign}
-								count={movedCount}
-								showLeads={showMovedLeads}
-								onToggle={handleToggleMovedLeads}
-							/>
+							<Stack spacing={1.5}>
+								<MovedLeadsSummary
+									campaign={campaign}
+									count={movedCount}
+									skippedCount={0}
+									showLeads={showMovedLeads}
+									onToggle={handleToggleMovedLeads}
+								/>
+
+								{skippedCount > 0 && (
+									<Box
+										onClick={handleToggleSkippedLeads}
+										sx={{
+											px: 2,
+											py: 2,
+											borderRadius: 1,
+											border: "1px solid",
+											borderColor: showSkippedLeads
+												? "warning.main"
+												: "divider",
+											bgcolor: "background.default",
+											display: "flex",
+											alignItems: "center",
+											justifyContent: "space-between",
+											cursor: "pointer",
+											transition: "all 0.15s",
+											"&:hover": {
+												borderColor: "warning.main",
+											},
+										}}
+									>
+										<Typography
+											sx={{
+												fontSize: 12,
+												color: "text.secondary",
+												fontWeight: 500,
+											}}
+										>
+											Skipped Leads (Already in campaign)
+										</Typography>
+
+										<Stack
+											direction="row"
+											alignItems="center"
+											spacing={1}
+										>
+											<Typography
+												sx={{
+													fontSize: 13,
+													fontWeight: 700,
+													color: "warning.dark",
+												}}
+											>
+												{skippedCount} skipped
+											</Typography>
+
+											<ExpandMoreIcon
+												sx={{
+													fontSize: 14,
+													color: "warning.dark",
+													transform: showSkippedLeads
+														? "rotate(180deg)"
+														: "none",
+													transition:
+														"transform 0.2s",
+												}}
+											/>
+										</Stack>
+									</Box>
+								)}
+							</Stack>
 						</Box>
 					)}
 
@@ -1113,13 +1172,53 @@ const DetailPanel = ({
 						) : isMovedAction ? (
 							<Stack spacing={2}>
 								{render && render(renderLog!.metadata ?? {})}
-								{showMovedLeads && (
-									<LeadActivityLeadsList
-										logId={renderLog!._id}
-										type="saved"
-										label="Moved Leads"
-									/>
-								)}
+								<Stack spacing={2}>
+									{showMovedLeads && (
+										<Box>
+											<Typography
+												sx={{
+													fontSize: 11,
+													fontWeight: 700,
+													color: "primary.main",
+													mb: 1,
+													textTransform: "uppercase",
+													letterSpacing: 0.6,
+												}}
+											>
+												Moved Leads
+											</Typography>
+
+											<LeadActivityLeadsList
+												logId={renderLog!._id}
+												type="saved"
+												label="Moved Leads"
+											/>
+										</Box>
+									)}
+
+									{showSkippedLeads && skippedCount > 0 && (
+										<Box>
+											<Typography
+												sx={{
+													fontSize: 11,
+													fontWeight: 700,
+													color: "warning.dark",
+													mb: 1,
+													textTransform: "uppercase",
+													letterSpacing: 0.6,
+												}}
+											>
+												Skipped Leads
+											</Typography>
+
+											<LeadActivityLeadsList
+												logId={renderLog!._id}
+												type="skipped"
+												label="Skipped Leads"
+											/>
+										</Box>
+									)}
+								</Stack>
 							</Stack>
 						) : render ? (
 							render(renderLog!.metadata ?? {})

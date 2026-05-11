@@ -1012,6 +1012,8 @@ export const moveLeadsToCampaign = async (req, res) => {
 			existingLinks.map(l => l.leadId.toString())
 		);
 
+		const skippedLeadIds = existingLinks.map(l => l.leadId);
+
 		const leadsToMove = existingLeadIds.filter(
 			id => !alreadyInCampaignSet.has(id.toString())
 		);
@@ -1064,6 +1066,7 @@ export const moveLeadsToCampaign = async (req, res) => {
 					totalMoved: leadsToMove.length,
 					totalSkipped: skippedCount,
 					leadIds: leadsToMove,
+					skippedLeadIds,
 				},
 			});
 		}

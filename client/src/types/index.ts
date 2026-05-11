@@ -218,9 +218,13 @@ export type RecentLead = {
 	firstName?: string;
 	middleName?: string;
 	lastName?: string;
+	schoolName?: string;
+	class?: string;
 	leadStatus: number;
+	sourceOfLead?: string;
 	lastCallDate?: string;
 	campaignId?: { _id: string; campaignName: string };
+	createdAt: string;
 };
 
 export type DashboardData = {
@@ -419,4 +423,53 @@ export interface UserOption {
 	firstName: string;
 	lastName?: string;
 	email?: string;
+}
+
+export interface StagePipelineItem {
+	stage: number;
+	leads: number;
+}
+
+export interface TopCaller {
+	rank: number;
+	callerId: string;
+	name: string;
+	totalCalls: number;
+	converted: number;
+	conversionRate: number;
+}
+
+export interface LeadSource {
+	source: string;
+	count: number;
+}
+
+export interface ActivityDataPoint {
+	label: string;
+	connected: number;
+	notConnected: number;
+	followUps: number;
+	details: CallDetail[];
+}
+
+export interface AdminDashData {
+	totalLeads: number;
+	admitted: number;
+	conversionRate: number;
+	activeCampaigns: number;
+	callerCount: number;
+	hot: number;
+	warm: number;
+	cold: number;
+	stagePipeline: StagePipelineItem[];
+	leadsByStatus: Record<number, number>;
+	recentLeads: RecentLead[];
+	topCallers: TopCaller[];
+	leadSources: LeadSource[];
+	campaigns: Campaign[];
+}
+
+export interface GrowthDataPoint {
+	label: string;
+	value: number;
 }

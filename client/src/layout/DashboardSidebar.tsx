@@ -81,7 +81,8 @@ export default function DashboardLayout({ children }: Props) {
 
 	const currentPage =
 		location.pathname.includes("/campaign-activity") ||
-		location.pathname.includes("/lead-activity")
+		location.pathname.includes("/lead-activity") ||
+		location.pathname.includes("/timeline")
 			? "Activity"
 			: location.pathname.startsWith("/campaign/")
 				? "Leads"

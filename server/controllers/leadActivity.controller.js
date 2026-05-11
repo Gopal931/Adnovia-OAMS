@@ -506,7 +506,10 @@ export const getLeadActivityLeads = async (req, res) => {
 		}
 
 		if (log.action === leadActivityActions.LEAD_MOVED) {
-			const leadIds = log.metadata?.leadIds ?? [];
+			const leadIds =
+				type === "skipped"
+					? (log.metadata?.skippedLeadIds ?? [])
+					: (log.metadata?.leadIds ?? []);
 			const total = leadIds.length;
 			if (total === 0) {
 				return res.status(200).json({
