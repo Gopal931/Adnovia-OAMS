@@ -27,6 +27,7 @@ import {
 	Logout,
 	DescriptionOutlined,
 	CampaignOutlined,
+	PersonSearchOutlined,
 } from "@mui/icons-material";
 import MenuIcon from "@mui/icons-material/Menu";
 import apiClient from "../config/axios";
@@ -46,6 +47,7 @@ const adminNavItems = [
 	{ label: "Dashboard", icon: DashboardOutlined, path: "/dashboard" },
 	{ label: "Users", icon: PeopleAltOutlined, path: "/users" },
 	{ label: "Campaigns", icon: CampaignOutlined, path: "/campaigns" },
+	{ label: "Leads", icon: PersonSearchOutlined, path: "/all-leads" },
 	{ label: "Reports", icon: DescriptionOutlined, path: "/reports" },
 ];
 
@@ -77,12 +79,15 @@ export default function DashboardLayout({ children }: Props) {
 		else setDesktopOpen(prev => !prev);
 	};
 
-	const currentPage = location.pathname.includes("/activity")
-		? "Activity"
-		: location.pathname.startsWith("/campaign/")
-			? "Leads"
-			: navItems.find(n => n.path === location.pathname)?.label ||
-				"Dashboard";
+	const currentPage =
+		location.pathname.includes("/campaign-activity") ||
+		location.pathname.includes("/lead-activity") ||
+		location.pathname.includes("/timeline")
+			? "Activity"
+			: location.pathname.startsWith("/campaign/")
+				? "Leads"
+				: navItems.find(n => n.path === location.pathname)?.label ||
+					"Dashboard";
 
 	const handleMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
 		setAnchorEl(event.currentTarget);
@@ -342,8 +347,17 @@ export default function DashboardLayout({ children }: Props) {
 						</Typography>
 					</Box>
 				</Box>
-				{/* CONTENT */}
-				<Box sx={{ p: 3, flex: 1, overflow: "auto", minHeight: 0 }}>
+
+				<Box
+					sx={{
+						p: 2,
+						flex: 1,
+						overflow: "auto",
+						minHeight: 0,
+						display: "flex",
+						flexDirection: "column",
+					}}
+				>
 					{children}
 				</Box>
 			</Box>

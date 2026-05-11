@@ -7,8 +7,8 @@ import {
 	userStatus,
 	activityLogActions,
 } from "../constants/index.js";
-import { logActivity } from "../utils/activityLog.js";
-import { Lead } from "../models/Lead.js";
+import { logCampaignActivity } from "../utils/activityLog.js";
+import { CampaignLead } from "../models/CampaignLead.js";
 
 const campaignTypeValues = ["Bootcamp", "Admission"];
 const campaignStatusValues = ["Active", "Inactive"];
@@ -120,6 +120,77 @@ const populateCampaign = query =>
 		select: "firstName lastName email mobile countryCode",
 	});
 
+const getCampaignChanges = (oldCampaign, newData) => {
+	const changedFields = {};
+
+	if (oldCampaign.campaignName !== newData.campaignName?.trim()) {
+		changedFields.campaignName = {
+			from: oldCampaign.campaignName,
+			to: newData.campaignName.trim(),
+		};
+	}
+
+	if (
+		oldCampaign.campaignDescription !== newData.campaignDescription?.trim()
+	) {
+		changedFields.campaignDescription = {
+			from: oldCampaign.campaignDescription,
+			to: newData.campaignDescription?.trim() ?? "",
+		};
+	}
+
+	if (oldCampaign.campaignType !== newData.campaignType?.trim()) {
+		changedFields.campaignType = {
+			from: oldCampaign.campaignType,
+			to: newData.campaignType.trim(),
+		};
+	}
+
+	if (oldCampaign.campaignStatus !== newData.campaignStatus?.trim()) {
+		changedFields.campaignStatus = {
+			from: oldCampaign.campaignStatus,
+			to: newData.campaignStatus.trim(),
+		};
+	}
+
+	if (newData.campaignType?.trim() === "Bootcamp") {
+		const oldDate = oldCampaign.bootcampCampaignMetaData
+			?.dateOfCertification
+			? new Date(oldCampaign.bootcampCampaignMetaData.dateOfCertification)
+					.toISOString()
+					.slice(0, 10)
+			: null;
+
+		const newDate = newData.bootcampCampaignMetaData?.dateOfCertification
+			? new Date(newData.bootcampCampaignMetaData.dateOfCertification)
+					.toISOString()
+					.slice(0, 10)
+			: null;
+
+		if (oldDate !== newDate) {
+			changedFields.dateOfCertification = {
+				from: oldDate,
+				to: newDate,
+			};
+		}
+	}
+
+	const oldCallerIds = oldCampaign.assignedToCaller.map(id => id.toString());
+	const newCallerIds = (newData.assignedToCaller ?? []).map(id =>
+		id.toString()
+	);
+
+	const addedIds = newCallerIds.filter(id => !oldCallerIds.includes(id));
+	const removedIds = oldCallerIds.filter(id => !newCallerIds.includes(id));
+
+	const nothingChanged =
+		Object.keys(changedFields).length === 0 &&
+		addedIds.length === 0 &&
+		removedIds.length === 0;
+
+	return { changedFields, addedIds, removedIds, nothingChanged };
+};
+
 export const createCampaign = async (req, res) => {
 	try {
 		const validationError = validateCampaignPayload(req.body);
@@ -152,7 +223,7 @@ export const createCampaign = async (req, res) => {
 			Campaign.findById(campaign._id)
 		);
 
-		await logActivity({
+		await logCampaignActivity({
 			createdBy: req.user,
 			action: activityLogActions.CAMPAIGN_CREATED,
 			summary: `Campaign "${campaign.campaignName}" created`,
@@ -224,80 +295,12 @@ export const updateCampaign = async (req, res) => {
 		if (!updatedCampaign) {
 			return res.status(404).json({ message: "Campaign not found" });
 		}
-		const changedFields = {};
 
-		if (oldCampaign.campaignName !== req.body.campaignName?.trim())
-			changedFields.campaignName = {
-				from: oldCampaign.campaignName,
-				to: req.body.campaignName.trim(),
-			};
-
-		if (
-			oldCampaign.campaignDescription !==
-			req.body.campaignDescription?.trim()
-		)
-			changedFields.campaignDescription = {
-				from: oldCampaign.campaignDescription,
-				to: req.body.campaignDescription?.trim() ?? "",
-			};
-
-		if (oldCampaign.campaignType !== req.body.campaignType?.trim())
-			changedFields.campaignType = {
-				from: oldCampaign.campaignType,
-				to: req.body.campaignType.trim(),
-			};
-
-		if (oldCampaign.campaignStatus !== req.body.campaignStatus?.trim())
-			changedFields.campaignStatus = {
-				from: oldCampaign.campaignStatus,
-				to: req.body.campaignStatus.trim(),
-			};
-
-		if (req.body.campaignType?.trim() === "Bootcamp") {
-			const oldDate = oldCampaign.bootcampCampaignMetaData
-				?.dateOfCertification
-				? new Date(
-						oldCampaign.bootcampCampaignMetaData.dateOfCertification
-					)
-						.toISOString()
-						.slice(0, 10)
-				: null;
-
-			const newDate = req.body.bootcampCampaignMetaData
-				?.dateOfCertification
-				? new Date(
-						req.body.bootcampCampaignMetaData.dateOfCertification
-					)
-						.toISOString()
-						.slice(0, 10)
-				: null;
-
-			if (oldDate !== newDate) {
-				changedFields.dateOfCertification = {
-					from: oldDate,
-					to: newDate,
-				};
-			}
-		}
-
-		const oldCallerIds = oldCampaign.assignedToCaller.map(id =>
-			id.toString()
-		);
-		const newCallerIds = (req.body.assignedToCaller ?? []).map(id =>
-			id.toString()
-		);
-		const addedIds = newCallerIds.filter(id => !oldCallerIds.includes(id));
-		const removedIds = oldCallerIds.filter(
-			id => !newCallerIds.includes(id)
-		);
-
-		const nothingChanged =
-			Object.keys(changedFields).length === 0 &&
-			addedIds.length === 0 &&
-			removedIds.length === 0;
+		const { changedFields, addedIds, removedIds, nothingChanged } =
+			getCampaignChanges(oldCampaign, req.body);
 
 		if (!nothingChanged) {
-			await logActivity({
+			await logCampaignActivity({
 				createdBy: req.user,
 				action: activityLogActions.CAMPAIGN_UPDATED,
 				summary: `Campaign "${updatedCampaign.campaignName}" updated`,
@@ -421,11 +424,13 @@ export const getCampaigns = async (req, res) => {
 		if (req.user.role === rolesValues.Caller) {
 			const campaignsWithCount = await Promise.all(
 				campaigns.map(async campaign => {
-					const assignedLeadCount = await Lead.countDocuments({
-						campaignId: campaign._id,
-						assignedCaller: req.user._id,
-						isDeleted: { $ne: true },
-					});
+					const assignedLeadCount = await CampaignLead.countDocuments(
+						{
+							campaignId: campaign._id,
+							assignedCaller: req.user._id,
+							isRemoved: { $ne: true },
+						}
+					);
 					return {
 						_id: campaign._id,
 						campaignName: campaign.campaignName,
@@ -482,6 +487,10 @@ export const updateCampaignStatus = async (req, res) => {
 		const oldCampaign =
 			await Campaign.findById(id).select("campaignStatus");
 
+		if (!oldCampaign) {
+			return res.status(404).json({ message: "Campaign not found" });
+		}
+
 		const campaign = await populateCampaign(
 			Campaign.findByIdAndUpdate(
 				id,
@@ -494,16 +503,20 @@ export const updateCampaignStatus = async (req, res) => {
 			return res.status(404).json({ message: "Campaign not found" });
 		}
 
-		await logActivity({
-			createdBy: req.user,
-			action: activityLogActions.CAMPAIGN_STATUS_CHANGED,
-			summary: `Campaign status changed to ${campaignStatus}`,
-			campaignId: campaign._id,
-			metadata: {
-				from: oldCampaign.campaignStatus,
-				to: campaignStatus,
-			},
-		});
+		const isChanged = oldCampaign.campaignStatus !== campaignStatus;
+
+		if (isChanged) {
+			await logCampaignActivity({
+				createdBy: req.user,
+				action: activityLogActions.CAMPAIGN_STATUS_CHANGED,
+				summary: `Campaign status changed to ${campaignStatus}`,
+				campaignId: campaign._id,
+				metadata: {
+					from: oldCampaign.campaignStatus,
+					to: campaignStatus,
+				},
+			});
+		}
 
 		res.status(200).json({
 			success: true,
@@ -531,6 +544,11 @@ export const getCampaignById = async (req, res) => {
 		}
 
 		if (req.user.role === rolesValues.Caller) {
+			const assignedLeadCount = await CampaignLead.countDocuments({
+				campaignId: campaign._id,
+				assignedCaller: req.user._id,
+				isRemoved: { $ne: true },
+			});
 			return res.status(200).json({
 				success: true,
 				data: {
@@ -540,6 +558,7 @@ export const getCampaignById = async (req, res) => {
 					campaignType: campaign.campaignType,
 					campaignStatus: campaign.campaignStatus,
 					createdAt: campaign.createdAt,
+					assignedLeadCount,
 				},
 			});
 		}
@@ -600,10 +619,10 @@ export const updateCampaignCallers = async (req, res) => {
 		const nothingChanged = addedIds.length === 0 && removedIds.length === 0;
 
 		if (!nothingChanged) {
-			await logActivity({
+			await logCampaignActivity({
 				createdBy: req.user,
 				action: activityLogActions.CAMPAIGN_CALLERS_UPDATED,
-				summary: `Callers updated for "${oldCampaign.campaignName}"`,
+				summary: `Updated callers for campaign "${oldCampaign.campaignName}"`,
 				campaignId: campaign._id,
 				metadata: {
 					addedCallers: addedIds,

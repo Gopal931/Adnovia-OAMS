@@ -42,6 +42,9 @@ export const activityLogActions = {
 	LEAD_CALLER_ASSIGNED: 9,
 	LEAD_STAGE_CHANGED: 10,
 	CALL_LOG_ADDED: 11,
+	LEAD_MOVED: 12,
+	LEAD_REMOVED_FROM_CAMPAIGN: 13,
+	LEAD_GLOBALLY_DELETED: 14,
 };
 
 export const activityLogActionsNumToStr = {
@@ -56,6 +59,23 @@ export const activityLogActionsNumToStr = {
 	9: "Caller Assigned",
 	10: "Lead Stage Changed",
 	11: "Call Log Added",
+	12: "Leads Moved",
+	13: "Lead Removed From Campaign",
+	14: "Lead Globally Deleted",
+};
+
+export const leadActivityActions = {
+	LEAD_UPLOADED: 1,
+	LEAD_UPDATED: 2,
+	LEAD_MOVED: 3,
+	LEAD_GLOBALLY_DELETED: 4,
+};
+
+export const leadActivityActionsNumToStr = {
+	1: "Leads Uploaded",
+	2: "Lead Updated",
+	3: "Lead Moved To Campaign",
+	4: "Lead Permanently Deleted",
 };
 
 export const callingStatusValues = {

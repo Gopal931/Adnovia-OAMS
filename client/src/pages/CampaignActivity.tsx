@@ -16,6 +16,13 @@ import {
 	CircularProgress,
 	Collapse,
 	Avatar,
+	FormControl,
+	InputLabel,
+	Select,
+	MenuItem,
+	TextField,
+	Button,
+	Autocomplete,
 } from "@mui/material";
 import HistoryIcon from "@mui/icons-material/History";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
@@ -40,7 +47,11 @@ import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
 import LocalPhoneOutlinedIcon from "@mui/icons-material/LocalPhoneOutlined";
 import { callingStatusNumToStr } from "../constants/index";
 import { useNotification } from "../contexts/NotificationContext";
-import { getErrorMessage } from "../component/common/index";
+import {
+	getErrorMessage,
+	formatDate,
+	getTodayDate,
+} from "../component/common/index";
 import { theme } from "../theme";
 import { TOPBAR_HEIGHT, MONTH_NAMES, FIELD_LABELS } from "../constants/index";
 import PhoneCallbackIcon from "@mui/icons-material/PhoneCallback";
@@ -50,7 +61,13 @@ import type {
 	ActivityLog,
 	ActivityLead,
 	ActivityMonth,
+	CallerUser,
 } from "../types/index";
+import { useAuth } from "../contexts/AuthContext";
+import { usePageFilters } from "../hooks/usePageFilters";
+import FieldDiffRow from "../component/Activity/FieldDiffRow";
+import LeadCard from "../component/Activity/LeadCard";
+import UploadSummaryBar from "../component/Activity/UploadSummaryBar";
 
 const getMonthLabel = (year: number, month: number) =>
 	`${MONTH_NAMES[month - 1]} ${year}`;
@@ -96,6 +113,14 @@ const ACTION_CONFIG: Record<number, { color: string; Icon: ElementType }> = {
 		color: "#0891b2",
 		Icon: SwapVertOutlinedIcon,
 	},
+	[activityLogActions.LEAD_MOVED]: {
+		color: "#2563eb",
+		Icon: SwapVertOutlinedIcon,
+	},
+	[activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN]: {
+		color: "#ea580c",
+		Icon: DeleteOutlineIcon,
+	},
 	[activityLogActions.CALL_LOG_ADDED]: {
 		color: "#059669",
 		Icon: PhoneCallbackIcon,
@@ -121,75 +146,13 @@ const getLogCfg = (log: ActivityLog) => {
 	return base;
 };
 
-const formatTimestamp = (dateStr: string) =>
-	new Date(dateStr).toLocaleString("en-IN", {
-		day: "2-digit",
-		month: "short",
-		hour: "2-digit",
-		minute: "2-digit",
-		hour12: false,
-	});
-
-const FieldDiffRow = ({
-	label,
-	from,
-	to,
-}: {
-	label: string;
-	from: string | null;
-	to: string | null;
-}) => (
-	<Box sx={{ py: 1, borderBottom: "1px solid", borderColor: "divider" }}>
-		<Typography
-			variant="caption"
-			sx={{
-				color: "text.secondary",
-				fontWeight: 600,
-				display: "block",
-				mb: 0.5,
-			}}
-		>
-			{label}
-		</Typography>
-		<Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
-			<Typography
-				variant="caption"
-				sx={{
-					color: from ? "error.main" : "text.disabled",
-					textDecoration: from ? "line-through" : "none",
-					px: 1,
-					py: 0.25,
-					borderRadius: 0.75,
-					fontSize: 12,
-				}}
-			>
-				{from || "N/A"}
-			</Typography>
-			<ArrowForwardIcon sx={{ fontSize: 12, color: "text.disabled" }} />
-			<Typography
-				variant="caption"
-				sx={{
-					color: to ? "success.dark" : "text.disabled",
-					fontWeight: to ? 600 : 400,
-					px: 1,
-					py: 0.25,
-					borderRadius: 0.75,
-					fontSize: 12,
-				}}
-			>
-				{to || "N/A"}
-			</Typography>
-		</Stack>
-	</Box>
-);
-
 const CallerCard = ({
 	user,
 }: {
 	user: EnrichedUser;
 	type: "added" | "removed" | "neutral";
 }) => {
-	const nameParts = user.name.trim().split(" ");
+	const nameParts = (user.name ?? "").trim().split(" ");
 	const firstName = nameParts[0] ?? "";
 	const lastName = nameParts[1] ?? "";
 
@@ -225,6 +188,7 @@ const CallerCard = ({
 						overflow: "hidden",
 						textOverflow: "ellipsis",
 						whiteSpace: "nowrap",
+						textTransform: "capitalize",
 					}}
 					noWrap
 				>
@@ -300,7 +264,7 @@ const ActivityLeadsList = ({
 			setLoading(true);
 			try {
 				const res = await apiClient.get(
-					`/api/campaigns/${campaignId}/activity/${logId}/leads`,
+					`/api/campaign-activity/${campaignId}/${logId}/leads`,
 					{ params: { page: p, limit: 10, type } }
 				);
 				const data: ActivityLead[] = res.data.data ?? [];
@@ -351,115 +315,17 @@ const ActivityLeadsList = ({
 		<Stack spacing={0}>
 			<Stack spacing={0.75}>
 				{leads.map((lead, i) => {
-					const nameParts = (lead.name ?? "").trim().split(" ");
-					const firstName = nameParts[0] ?? "";
-					const lastName = nameParts[1] ?? "";
 					return (
-						<Box
+						<LeadCard
 							key={lead._id ?? i}
-							sx={{
-								display: "flex",
-								alignItems: "flex-start",
-								gap: 1.25,
-								border: "1px solid",
-								borderColor: lead.isFailed
-									? "error.light"
-									: "divider",
-								borderRadius: 1,
-								px: 1.25,
-								py: 1,
-								bgcolor: "background.paper",
-							}}
-						>
-							<Avatar
-								src={fallbackImage({
-									firstName,
-									lastName: lastName || firstName,
-								})}
-								sx={{
-									width: 30,
-									height: 30,
-									flexShrink: 0,
-									fontSize: 11,
-								}}
-							/>
-							<Box sx={{ minWidth: 0, flex: 1 }}>
-								<Stack
-									direction="row"
-									alignItems="center"
-									justifyContent="space-between"
-								>
-									<Typography
-										sx={{
-											fontSize: 12,
-											fontWeight: 700,
-											color: "text.primary",
-											overflow: "hidden",
-											textOverflow: "ellipsis",
-											whiteSpace: "nowrap",
-										}}
-									>
-										{lead.name}
-									</Typography>
-									{lead.stage != null && (
-										<Chip
-											label={`Stage ${lead.stage}`}
-											size="small"
-											sx={{
-												height: 16,
-												fontSize: 9,
-												fontWeight: 700,
-												bgcolor: "primary.light",
-												color: "primary.main",
-												borderRadius: "100px",
-												flexShrink: 0,
-											}}
-										/>
-									)}
-								</Stack>
-								{[
-									lead.studentMobile,
-									lead.parentMobile,
-									lead.whatsappNumber,
-								]
-									.filter(Boolean)
-									.map((num, idx) => (
-										<Typography
-											key={idx}
-											variant="caption"
-											component="div"
-											sx={{
-												color: "text.secondary",
-												lineHeight: 1.5,
-											}}
-											noWrap
-										>
-											<LocalPhoneOutlinedIcon
-												sx={{
-													fontSize: 11,
-													verticalAlign:
-														"text-bottom",
-													mr: 0.4,
-												}}
-											/>
-											{num}
-										</Typography>
-									))}
-								{lead.failedReason && (
-									<Typography
-										variant="caption"
-										sx={{
-											color: "error.main",
-											lineHeight: 1.4,
-											display: "block",
-										}}
-									>
-										{`Failed : `}
-										{lead.failedReason}
-									</Typography>
-								)}
-							</Box>
-						</Box>
+							name={lead.name}
+							studentMobile={lead.studentMobile}
+							parentMobile={lead.parentMobile}
+							whatsappNumber={lead.whatsappNumber}
+							failedReason={lead.failedReason}
+							isFailed={lead.isFailed}
+							size="small"
+						/>
 					);
 				})}
 			</Stack>
@@ -473,37 +339,28 @@ const ActivityLeadsList = ({
 		</Stack>
 	);
 };
-const BulkDeletedPanel = ({
-	meta,
-	leadIds,
-	logId,
-	campaignId,
-}: {
-	meta: Record<string, unknown>;
-	leadIds: string[];
-	logId: string;
-	campaignId: string;
-}) => {
-	const [showLeads, setShowLeads] = useState(false);
-	const count = Number(meta.count ?? leadIds.length);
 
-	return (
-		<Stack spacing={1.5}>
-			<Box
-				sx={{
-					border: "1px solid",
-					borderColor: "error.light",
-					borderRadius: 1,
-					overflow: "hidden",
-				}}
-			>
+const CallerAssignedSummary = ({
+	caller,
+	count,
+	showLeads,
+	onToggle,
+}: {
+	caller?: EnrichedUser;
+	count: number;
+	showLeads: boolean;
+	onToggle: () => void;
+}) => (
+	<Stack spacing={1.5}>
+		{caller && (
+			<Stack spacing={0}>
 				<Box
 					sx={{
-						px: 2,
-						py: 1,
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "space-between",
+						px: 1,
+						py: 0.75,
+						bgcolor: "background.default",
+						borderRadius: 1,
+						mb: 1,
 					}}
 				>
 					<Typography
@@ -512,293 +369,336 @@ const BulkDeletedPanel = ({
 							fontWeight: 700,
 							letterSpacing: 0.8,
 							textTransform: "uppercase",
-							color: "error.dark",
+							color: "text.secondary",
 						}}
 					>
-						Total Leads Bulk Deleted
+						Assigned To
 					</Typography>
-					{meta.stage != null && (
-						<Chip
-							label={`Stage ${Number(meta.stage)}`}
-							size="small"
-							sx={{
-								height: 18,
-								fontSize: 10,
-								fontWeight: 700,
-								bgcolor: "background.paper",
-								color: "error.dark",
-								borderRadius: "100px",
-							}}
-						/>
-					)}
 				</Box>
+				<CallerCard user={caller} type="neutral" />
+			</Stack>
+		)}
 
-				<Box
-					onClick={() => setShowLeads(prev => !prev)}
+		<Box
+			onClick={onToggle}
+			sx={{
+				px: 2,
+				py: 2,
+				borderRadius: 1,
+				border: "1px solid",
+				borderColor: showLeads ? "primary.main" : "divider",
+				bgcolor: "background.default",
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "space-between",
+				cursor: "pointer",
+				transition: "all 0.15s",
+				"&:hover": { borderColor: "primary.main" },
+			}}
+		>
+			<Typography
+				sx={{
+					fontSize: 12,
+					color: "text.secondary",
+					fontWeight: 500,
+				}}
+			>
+				Assigned Leads
+			</Typography>
+			<Stack direction="row" alignItems="center" spacing={1}>
+				<Typography
 					sx={{
-						px: 2,
-						py: 2,
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "space-between",
-						cursor: "pointer",
-						borderTop: "1px solid",
-						borderColor: "error.light",
-						transition: "all 0.15s",
-						"&:hover": { bgcolor: "error.50" },
+						fontSize: 13,
+						fontWeight: 600,
+						color: "primary.main",
 					}}
 				>
-					<Typography
-						sx={{
-							fontSize: 12,
-							color: "text.secondary",
-							fontWeight: 500,
-						}}
-					>
-						Deleted Leads
-					</Typography>
-					<Stack direction="row" alignItems="center" spacing={1}>
-						<Typography
-							sx={{
-								fontSize: 13,
-								fontWeight: 600,
-								color: "error.main",
-							}}
-						>
-							{count} lead{count !== 1 ? "s" : ""}
-						</Typography>
-						<ExpandMoreIcon
-							sx={{
-								fontSize: 14,
-								color: "error.main",
-								transform: showLeads
-									? "rotate(180deg)"
-									: "none",
-								transition: "transform 0.2s",
-							}}
-						/>
-					</Stack>
-				</Box>
-			</Box>
-
-			{showLeads && (
-				<ActivityLeadsList
-					logId={logId}
-					campaignId={campaignId}
-					type="saved"
-					label="Deleted Leads"
+					{count} lead{count !== 1 ? "s" : ""}
+				</Typography>
+				<ExpandMoreIcon
+					sx={{
+						fontSize: 14,
+						color: "primary.main",
+						transform: showLeads ? "rotate(180deg)" : "none",
+						transition: "transform 0.2s",
+					}}
+				/>
+			</Stack>
+		</Box>
+	</Stack>
+);
+const BulkDeletedSummary = ({
+	count,
+	stage,
+	showLeads,
+	onToggle,
+}: {
+	count: number;
+	stage?: number | null;
+	showLeads: boolean;
+	onToggle: () => void;
+}) => (
+	<Box
+		sx={{
+			border: "1px solid",
+			borderColor: "error.light",
+			borderRadius: 1,
+			overflow: "hidden",
+		}}
+	>
+		<Box
+			sx={{
+				px: 2,
+				py: 1,
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "space-between",
+			}}
+		>
+			<Typography
+				sx={{
+					fontSize: 10,
+					fontWeight: 700,
+					letterSpacing: 0.8,
+					textTransform: "uppercase",
+					color: "error.dark",
+				}}
+			>
+				Total Leads Bulk Deleted
+			</Typography>
+			{stage != null && (
+				<Chip
+					label={`Stage ${stage}`}
+					size="small"
+					sx={{
+						height: 18,
+						fontSize: 10,
+						fontWeight: 700,
+						bgcolor: "background.paper",
+						color: "error.dark",
+						borderRadius: "100px",
+					}}
 				/>
 			)}
-		</Stack>
-	);
-};
-const StageChangedPanel = ({
-	meta,
-	leadIds,
-	logId,
-	campaignId,
+		</Box>
+		<Box
+			onClick={onToggle}
+			sx={{
+				px: 2,
+				py: 2,
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "space-between",
+				cursor: "pointer",
+				borderTop: "1px solid",
+				borderColor: "error.light",
+				transition: "all 0.15s",
+				"&:hover": { bgcolor: "error.50" },
+			}}
+		>
+			<Typography
+				sx={{
+					fontSize: 12,
+					color: "text.secondary",
+					fontWeight: 500,
+				}}
+			>
+				Deleted Leads
+			</Typography>
+			<Stack direction="row" alignItems="center" spacing={1}>
+				<Typography
+					sx={{
+						fontSize: 13,
+						fontWeight: 600,
+						color: "error.main",
+					}}
+				>
+					{count} lead{count !== 1 ? "s" : ""}
+				</Typography>
+				<ExpandMoreIcon
+					sx={{
+						fontSize: 14,
+						color: "error.main",
+						transform: showLeads ? "rotate(180deg)" : "none",
+						transition: "transform 0.2s",
+					}}
+				/>
+			</Stack>
+		</Box>
+	</Box>
+);
+const MovedLeadsSummary = ({
+	count,
+	showLeads,
+	onToggle,
 }: {
-	meta: Record<string, unknown>;
-	leadIds: string[];
-	logId: string;
-	campaignId: string;
+	count: number;
+	showLeads: boolean;
+	onToggle: () => void;
+}) => (
+	<Box
+		sx={{
+			borderRadius: 1,
+			border: "1px solid",
+			borderColor: "primary.light",
+			overflow: "hidden",
+		}}
+	>
+		<Box
+			sx={{
+				px: 2,
+				py: 1,
+				bgcolor: "background.default",
+				borderBottom: "1px solid",
+				borderColor: "primary.light",
+			}}
+		>
+			<Typography
+				sx={{
+					fontSize: 10,
+					fontWeight: 700,
+					letterSpacing: 0.8,
+					textTransform: "uppercase",
+					color: "primary.dark",
+				}}
+			>
+				Leads Moved To Campaign
+			</Typography>
+		</Box>
+		<Box
+			onClick={onToggle}
+			sx={{
+				px: 2,
+				py: 2,
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "space-between",
+				cursor: "pointer",
+				transition: "all 0.15s",
+				"&:hover": { bgcolor: "primary.50" },
+			}}
+		>
+			<Typography
+				sx={{
+					fontSize: 12,
+					color: "primary.dark",
+					fontWeight: 500,
+				}}
+			>
+				Moved Leads
+			</Typography>
+			<Stack direction="row" alignItems="center" spacing={1}>
+				<Typography
+					sx={{
+						fontSize: 13,
+						fontWeight: 600,
+						color: "primary.main",
+					}}
+				>
+					{count} lead{count !== 1 ? "s" : ""}
+				</Typography>
+				<ExpandMoreIcon
+					sx={{
+						fontSize: 14,
+						color: "primary.main",
+						transform: showLeads ? "rotate(180deg)" : "none",
+						transition: "transform 0.2s",
+					}}
+				/>
+			</Stack>
+		</Box>
+	</Box>
+);
+const StageChangedSummary = ({
+	changedStage,
+	count,
+	showLeads,
+	onToggle,
+}: {
+	changedStage?: { from: number; to: number };
+	count: number;
+	showLeads: boolean;
+	onToggle: () => void;
 }) => {
-	const [showLeads, setShowLeads] = useState(false);
-	const changedStage = meta.changedStage as
-		| { from: number; to: number }
-		| undefined;
 	const from = changedStage ? Number(changedStage.from) : NaN;
 	const to = changedStage ? Number(changedStage.to) : NaN;
 	const fwd = !isNaN(from) && !isNaN(to) && to > from;
-	const count = Number(meta.count ?? leadIds.length);
 
 	return (
-		<Stack spacing={1.5}>
-			<Box
-				sx={{
-					borderRadius: 1,
-					border: "1px solid",
-					borderColor: fwd ? "primary.light" : "warning.light",
-					overflow: "hidden",
-				}}
-			>
-				{changedStage && (
-					<Box
-						sx={{
-							px: 2,
-							py: 1.5,
-							borderBottom: "1px solid",
-							borderColor: fwd
-								? "primary.light"
-								: "warning.light",
-						}}
-					>
-						<Stack direction="row" alignItems="center" spacing={1}>
-							<Chip
-								label={`Stage ${from}`}
-								size="small"
-								variant="outlined"
-								sx={{ borderRadius: "100px", fontWeight: 700 }}
-							/>
-							<ArrowForwardIcon
-								sx={{
-									color: fwd
-										? "primary.main"
-										: "warning.main",
-									fontSize: 16,
-									transform: fwd ? "none" : "rotate(180deg)",
-								}}
-							/>
-							<Chip
-								label={`Stage ${to}`}
-								size="small"
-								sx={{
-									borderRadius: "100px",
-									fontWeight: 700,
-									bgcolor: fwd
-										? "primary.main"
-										: "warning.main",
-									color: "background.paper",
-								}}
-							/>
-						</Stack>
-					</Box>
-				)}
+		<Box
+			sx={{
+				borderRadius: 1,
+				border: "1px solid",
+				borderColor: fwd ? "primary.light" : "warning.light",
+				overflow: "hidden",
+			}}
+		>
+			{changedStage && (
 				<Box
-					onClick={() => setShowLeads(prev => !prev)}
 					sx={{
 						px: 2,
-						py: 2,
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "space-between",
-						cursor: "pointer",
-						transition: "all 0.15s",
-						"&:hover": {
-							bgcolor: fwd ? "primary.50" : "warning.50",
-						},
+						py: 1.5,
+						borderBottom: "1px solid",
+						borderColor: fwd ? "primary.light" : "warning.light",
 					}}
 				>
-					<Typography
-						sx={{
-							fontSize: 12,
-							color: fwd ? "primary.dark" : "warning.dark",
-							fontWeight: 500,
-						}}
-					>
-						{fwd ? "Leads Moved Forward" : "Leads Moved Back"}
-					</Typography>
 					<Stack direction="row" alignItems="center" spacing={1}>
-						<Typography
+						<Chip
+							label={`Stage ${from}`}
+							size="small"
+							variant="outlined"
+							sx={{ borderRadius: "100px", fontWeight: 700 }}
+						/>
+						<ArrowForwardIcon
 							sx={{
-								fontSize: 13,
-								fontWeight: 600,
 								color: fwd ? "primary.main" : "warning.main",
+								fontSize: 16,
+								transform: fwd ? "none" : "rotate(180deg)",
 							}}
-						>
-							{count} lead{count !== 1 ? "s" : ""}
-						</Typography>
-						<ExpandMoreIcon
+						/>
+						<Chip
+							label={`Stage ${to}`}
+							size="small"
 							sx={{
-								fontSize: 14,
-								color: fwd ? "primary.main" : "warning.main",
-								transform: showLeads
-									? "rotate(180deg)"
-									: "none",
-								transition: "transform 0.2s",
+								borderRadius: "100px",
+								fontWeight: 700,
+								bgcolor: fwd ? "primary.main" : "warning.main",
+								color: "background.paper",
 							}}
 						/>
 					</Stack>
 				</Box>
-			</Box>
-
-			{showLeads && (
-				<ActivityLeadsList
-					logId={logId}
-					campaignId={campaignId}
-					type="saved"
-					label="Leads"
-				/>
 			)}
-		</Stack>
-	);
-};
-const CallerAssignedPanel = ({
-	meta,
-	leadIds,
-	logId,
-	campaignId,
-}: {
-	meta: Record<string, unknown>;
-	leadIds: string[];
-	logId: string;
-	campaignId: string;
-}) => {
-	const [showLeads, setShowLeads] = useState(false);
-	const caller = meta.caller as EnrichedUser | undefined;
-	const count = leadIds.length;
-
-	return (
-		<Stack spacing={1.5}>
-			{caller && (
-				<Stack spacing={0}>
-					<Box
-						sx={{
-							px: 1,
-							py: 0.75,
-							bgcolor: "background.default",
-							borderRadius: 1,
-							mb: 1,
-						}}
-					>
-						<Typography
-							sx={{
-								fontSize: 10,
-								fontWeight: 700,
-								letterSpacing: 0.8,
-								textTransform: "uppercase",
-								color: "text.secondary",
-							}}
-						>
-							Assigned To
-						</Typography>
-					</Box>
-					<CallerCard user={caller} type="neutral" />
-				</Stack>
-			)}
-
 			<Box
-				onClick={() => setShowLeads(prev => !prev)}
+				onClick={onToggle}
 				sx={{
 					px: 2,
 					py: 2,
-					borderRadius: 1,
-					border: "1px solid",
-					borderColor: showLeads ? "primary.main" : "divider",
-					bgcolor: "background.default",
 					display: "flex",
 					alignItems: "center",
 					justifyContent: "space-between",
 					cursor: "pointer",
 					transition: "all 0.15s",
-					"&:hover": { borderColor: "primary.main" },
+					"&:hover": {
+						bgcolor: fwd ? "primary.50" : "warning.50",
+					},
 				}}
 			>
 				<Typography
 					sx={{
 						fontSize: 12,
-						color: "text.secondary",
+						color: fwd ? "primary.dark" : "warning.dark",
 						fontWeight: 500,
 					}}
 				>
-					Assigned Leads
+					{fwd ? "Leads Moved Forward" : "Leads Moved Back"}
 				</Typography>
 				<Stack direction="row" alignItems="center" spacing={1}>
 					<Typography
 						sx={{
 							fontSize: 13,
 							fontWeight: 600,
-							color: "primary.main",
+							color: fwd ? "primary.main" : "warning.main",
 						}}
 					>
 						{count} lead{count !== 1 ? "s" : ""}
@@ -806,23 +706,14 @@ const CallerAssignedPanel = ({
 					<ExpandMoreIcon
 						sx={{
 							fontSize: 14,
-							color: "primary.main",
+							color: fwd ? "primary.main" : "warning.main",
 							transform: showLeads ? "rotate(180deg)" : "none",
 							transition: "transform 0.2s",
 						}}
 					/>
 				</Stack>
 			</Box>
-
-			{showLeads && (
-				<ActivityLeadsList
-					logId={logId}
-					campaignId={campaignId}
-					type="saved"
-					label="Assigned Leads"
-				/>
-			)}
-		</Stack>
+		</Box>
 	);
 };
 const renderers: Record<
@@ -1033,7 +924,9 @@ const renderers: Record<
 		const hasCallerChanges =
 			Number(meta.addedCount ?? 0) > 0 ||
 			Number(meta.removedCount ?? 0) > 0;
-
+		if (!meta.changedFields && meta.changedCount !== undefined) {
+			return null;
+		}
 		if (!hasFields && !hasCallerChanges) {
 			return (
 				<Typography
@@ -1581,10 +1474,6 @@ const renderers: Record<
 			  }
 			| undefined;
 
-		const nameParts = (lead?.name ?? "").trim().split(" ");
-		const firstName = nameParts[0] ?? "";
-		const lastName = nameParts[1] ?? "";
-
 		return (
 			<Box
 				sx={{
@@ -1631,117 +1520,98 @@ const renderers: Record<
 				</Box>
 
 				{lead && (
-					<Box
-						sx={{
-							display: "flex",
-							alignItems: "flex-start",
-							gap: 1.5,
-							px: 1.5,
-							py: 1.25,
-						}}
-					>
-						<Avatar
-							src={fallbackImage({
-								firstName,
-								lastName: lastName || firstName,
-							})}
-							sx={{
-								width: 36,
-								height: 36,
-								flexShrink: 0,
-								fontSize: 13,
-							}}
-						/>
-						<Box sx={{ minWidth: 0 }}>
-							<Typography
-								sx={{
-									fontSize: 13,
-									fontWeight: 700,
-									color: "text.primary",
-									lineHeight: 1.3,
-									mb: 0.25,
-									overflow: "hidden",
-									textOverflow: "ellipsis",
-									whiteSpace: "nowrap",
-								}}
-							>
-								{lead.name}
-							</Typography>
-							{[
-								lead.studentMobile,
-								lead.parentMobile,
-								lead.whatsappNumber,
-							]
-								.filter(Boolean)
-								.map((num, idx) => (
-									<Typography
-										key={idx}
-										variant="caption"
-										component="div"
-										sx={{
-											color: "text.secondary",
-											lineHeight: 1.6,
-										}}
-										noWrap
-									>
-										<LocalPhoneOutlinedIcon
-											sx={{
-												fontSize: 13,
-												color: "text.secondary",
-												verticalAlign: "text-bottom",
-												mr: 0.5,
-											}}
-										/>
-										{num}
-									</Typography>
-								))}
-						</Box>
-					</Box>
+					<LeadCard
+						name={lead.name}
+						studentMobile={lead.studentMobile}
+						parentMobile={lead.parentMobile}
+						whatsappNumber={lead.whatsappNumber}
+					/>
 				)}
 			</Box>
 		);
 	},
-	[activityLogActions.LEAD_BULK_DELETED]: (
-		meta,
-		leadIds,
-		logId,
-		campaignId
-	) => (
-		<BulkDeletedPanel
-			meta={meta}
-			leadIds={leadIds}
-			logId={logId}
-			campaignId={campaignId}
-		/>
-	),
+	[activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN]: meta => {
+		const lead = meta.lead as
+			| {
+					name: string;
+					studentMobile?: string | null;
+					parentMobile?: string | null;
+					whatsappNumber?: string | null;
+					stage?: number | null;
+			  }
+			| undefined;
 
-	[activityLogActions.LEAD_CALLER_ASSIGNED]: (
-		meta,
-		leadIds,
-		logId,
-		campaignId
-	) => (
-		<CallerAssignedPanel
-			meta={meta}
-			leadIds={leadIds}
-			logId={logId}
-			campaignId={campaignId}
-		/>
-	),
+		if (!lead) {
+			return (
+				<Typography
+					variant="body2"
+					color="text.secondary"
+					fontStyle="italic"
+				>
+					No removed lead details available.
+				</Typography>
+			);
+		}
 
-	[activityLogActions.LEAD_STAGE_CHANGED]: (
-		meta,
-		leadIds,
-		logId,
-		campaignId
-	) => (
-		<StageChangedPanel
-			meta={meta}
-			leadIds={leadIds}
-			logId={logId}
-			campaignId={campaignId}
-		/>
-	),
+		return (
+			<Box
+				sx={{
+					border: "1px solid",
+					borderColor: "warning.light",
+					borderRadius: 1,
+					overflow: "hidden",
+				}}
+			>
+				<Box
+					sx={{
+						px: 2,
+						py: 1,
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "space-between",
+					}}
+				>
+					<Typography
+						sx={{
+							fontSize: 10,
+							fontWeight: 700,
+							letterSpacing: 0.8,
+							textTransform: "uppercase",
+							color: "warning.dark",
+						}}
+					>
+						Lead Removed From Campaign
+					</Typography>
+					{lead.stage != null && (
+						<Chip
+							label={`Stage ${lead.stage}`}
+							size="small"
+							sx={{
+								height: 18,
+								fontSize: 10,
+								fontWeight: 700,
+								bgcolor: "background.paper",
+								color: "warning.dark",
+								borderRadius: "100px",
+							}}
+						/>
+					)}
+				</Box>
+
+				<LeadCard
+					name={lead.name}
+					studentMobile={lead.studentMobile}
+					parentMobile={lead.parentMobile}
+					whatsappNumber={lead.whatsappNumber}
+				/>
+			</Box>
+		);
+	},
+	[activityLogActions.LEAD_BULK_DELETED]: () => null,
+
+	[activityLogActions.LEAD_CALLER_ASSIGNED]: () => null,
+
+	[activityLogActions.LEAD_STAGE_CHANGED]: () => null,
 	[activityLogActions.CALL_LOG_ADDED]: meta => {
 		const callLog = meta.callLog as
 			| {
@@ -1896,7 +1766,12 @@ const renderers: Record<
 										color: "text.primary",
 										lineHeight: 1.3,
 										mb: 0.25,
+										overflow: "hidden",
+										textOverflow: "ellipsis",
+										whiteSpace: "nowrap",
+										textTransform: "capitalize",
 									}}
+									noWrap
 								>
 									{callLog.caller.name}
 								</Typography>
@@ -2088,6 +1963,11 @@ const MonthSection = ({
 	count,
 	selected,
 	onLogClick,
+	index,
+	actionFilter,
+	createdByFilter,
+	startDate,
+	endDate,
 }: {
 	campaignId: string;
 	year: number;
@@ -2095,9 +1975,14 @@ const MonthSection = ({
 	count: number;
 	selected: ActivityLog | null;
 	onLogClick: (log: ActivityLog) => void;
+	index: number;
+	actionFilter?: string;
+	createdByFilter?: string;
+	startDate?: string;
+	endDate?: string;
 }) => {
 	const { showNotification } = useNotification();
-	const [isOpen, setIsOpen] = useState(false);
+	const [isOpen, setIsOpen] = useState(index === 0);
 	const [logs, setLogs] = useState<ActivityLog[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [hasMore, setHasMore] = useState(false);
@@ -2110,8 +1995,21 @@ const MonthSection = ({
 			setLoading(true);
 			try {
 				const res = await apiClient.get(
-					`/api/campaigns/${campaignId}/activity`,
-					{ params: { page: p, limit: 20, month, year } }
+					`/api/campaign-activity/${campaignId}`,
+					{
+						params: {
+							page: p,
+							limit: 20,
+							month,
+							year,
+							...(actionFilter && { action: actionFilter }),
+							...(createdByFilter && {
+								createdBy: createdByFilter,
+							}),
+							...(startDate && { startDate }),
+							...(endDate && { endDate }),
+						},
+					}
 				);
 				const data: ActivityLog[] = res.data.data ?? [];
 				setLogs(prev => (reset ? data : [...prev, ...data]));
@@ -2122,22 +2020,30 @@ const MonthSection = ({
 				setLoading(false);
 			}
 		},
-		[campaignId, month, year]
+		[
+			campaignId,
+			month,
+			year,
+			actionFilter,
+			createdByFilter,
+			startDate,
+			endDate,
+			showNotification,
+		]
 	);
 
 	const handleToggle = () => {
-		setIsOpen(prev => {
-			const next = !prev;
-			if (next && !fetchedRef.current) {
-				fetchedRef.current = true;
-				pageRef.current = 1;
-				fetchLogs(1, true);
-			}
-			return next;
-		});
+		setIsOpen(prev => !prev);
 	};
 
-	// infinite scroll
+	useEffect(() => {
+		if (isOpen && !fetchedRef.current) {
+			fetchedRef.current = true;
+			pageRef.current = 1;
+			fetchLogs(1, true);
+		}
+	}, [isOpen, fetchLogs]);
+
 	useEffect(() => {
 		if (!loaderRef.current) return;
 		const observer = new IntersectionObserver(
@@ -2152,6 +2058,17 @@ const MonthSection = ({
 		observer.observe(loaderRef.current);
 		return () => observer.disconnect();
 	}, [hasMore, loading, fetchLogs]);
+
+	useEffect(() => {
+		fetchedRef.current = false;
+		setLogs([]);
+		setHasMore(false);
+		pageRef.current = 1;
+		if (isOpen) {
+			fetchedRef.current = true;
+			fetchLogs(1, true);
+		}
+	}, [actionFilter, createdByFilter, startDate, endDate]);
 
 	const monthLabel = getMonthLabel(year, month);
 
@@ -2258,7 +2175,7 @@ const MonthSection = ({
 										fontVariantNumeric: "tabular-nums",
 									}}
 								>
-									{formatTimestamp(log.createdAt)}
+									{formatDate(log.createdAt)}
 								</Typography>
 								<Avatar
 									sx={{
@@ -2297,8 +2214,9 @@ const MonthSection = ({
 											fontSize: 11,
 										}}
 									>
-										{log.createdBy?.firstName}{" "}
-										{log.createdBy?.lastName ?? ""}
+										{log.createdBy?.firstName
+											? `${log.createdBy.firstName} ${log.createdBy.lastName ?? ""}`
+											: "System"}
 									</Typography>
 								</Box>
 							</Box>
@@ -2351,9 +2269,34 @@ const DetailPanel = ({
 
 	const totalSaved = Number(renderLog?.metadata?.totalSaved ?? 0);
 	const totalFailed = Number(renderLog?.metadata?.totalFailed ?? 0);
-	const hasFailed = totalFailed > 0;
 	const isUploadAction =
 		renderLog?.action === activityLogActions.LEAD_BATCH_UPLOADED;
+	const isCallerAssignedAction =
+		renderLog?.action === activityLogActions.LEAD_CALLER_ASSIGNED;
+	const isLeadMovedAction =
+		renderLog?.action === activityLogActions.LEAD_MOVED;
+	const isStageChangedAction =
+		renderLog?.action === activityLogActions.LEAD_STAGE_CHANGED;
+	const isBulkDeletedAction =
+		renderLog?.action === activityLogActions.LEAD_BULK_DELETED;
+	const caller = renderLog?.metadata?.caller as EnrichedUser | undefined;
+	const assignedLeadCount = Number(renderLog?.metadata?.count ?? 0);
+	const movedLeadCount = Number(
+		renderLog?.metadata?.count ?? renderLog?.metadata?.totalMoved ?? 0
+	);
+	const stageChanged = renderLog?.metadata?.changedStage as
+		| { from: number; to: number }
+		| undefined;
+	const stageChangedCount = Number(renderLog?.metadata?.count ?? 0);
+	const bulkDeletedCount = Number(renderLog?.metadata?.count ?? 0);
+	const bulkDeletedStage =
+		renderLog?.metadata?.stage != null
+			? Number(renderLog.metadata.stage)
+			: null;
+	const [expandedLeadListLogId, setExpandedLeadListLogId] = useState<
+		string | null
+	>(null);
+	const showLeadList = expandedLeadListLogId === renderLog?._id;
 
 	return (
 		<Box
@@ -2431,10 +2374,10 @@ const DetailPanel = ({
 											display: "block",
 										}}
 									>
-										By {log.createdBy?.firstName}{" "}
-										{log.createdBy?.lastName ?? ""}
-										{" at, "}
-										{formatTimestamp(log.createdAt)}
+										{log.createdBy?.firstName
+											? `By ${log.createdBy.firstName} ${log.createdBy.lastName ?? ""} at, `
+											: ""}
+										{formatDate(log.createdAt)}
 									</Typography>
 								</Box>
 							</Stack>
@@ -2458,170 +2401,111 @@ const DetailPanel = ({
 								flexShrink: 0,
 							}}
 						>
-							<Stack spacing={1}>
-								<Box
-									onClick={() =>
-										setActiveLeadType(prev =>
-											prev === "saved" ? null : "saved"
-										)
-									}
-									sx={{
-										px: 2,
-										py: 2,
-										borderRadius: 1,
-										border: "1px solid",
-										borderColor:
-											activeLeadType === "saved"
-												? "success.main"
-												: "success.light",
-										display: "flex",
-										alignItems: "center",
-										justifyContent: "space-between",
-										cursor: "pointer",
-										transition: "all 0.15s",
-										"&:hover": {
-											borderColor: "success.main",
-											bgcolor: "success.light",
-										},
-									}}
-								>
-									<Typography
-										sx={{ fontSize: 12, fontWeight: 500 }}
-									>
-										Uploaded Leads
-									</Typography>
-									<Stack
-										direction="row"
-										alignItems="center"
-										spacing={1}
-									>
-										<Typography
-											sx={{
-												fontSize: 13,
-												fontWeight: 700,
-												color: "success.dark",
-											}}
-										>
-											{totalSaved} lead
-											{totalSaved !== 1 ? "s" : ""}
-										</Typography>
-										<ExpandMoreIcon
-											sx={{
-												fontSize: 14,
-												color: "success.main",
-												transform:
-													activeLeadType === "saved"
-														? "rotate(180deg)"
-														: "none",
-												transition: "transform 0.2s",
-											}}
-										/>
-									</Stack>
-								</Box>
+							<UploadSummaryBar
+								totalSaved={totalSaved}
+								totalFailed={totalFailed}
+								activeLeadType={activeLeadType}
+								setActiveLeadType={setActiveLeadType}
+							/>
+						</Box>
+					)}
 
-								{hasFailed && (
-									<Box
-										onClick={() =>
-											setActiveLeadType(prev =>
-												prev === "failed"
-													? null
-													: "failed"
-											)
-										}
-										sx={{
-											px: 2,
-											py: 2,
-											borderRadius: 1,
-											border: "1px solid",
-											borderColor:
-												activeLeadType === "failed"
-													? "error.main"
-													: "error.light",
-											display: "flex",
-											alignItems: "center",
-											justifyContent: "space-between",
-											cursor: "pointer",
-											transition: "all 0.15s",
-											"&:hover": {
-												borderColor: "error.main",
-												bgcolor: "error.50",
-											},
-										}}
-									>
-										<Typography
-											sx={{
-												fontSize: 12,
-												fontWeight: 500,
-											}}
-										>
-											Failed to Upload
-										</Typography>
-										<Stack
-											direction="row"
-											alignItems="center"
-											spacing={1}
-										>
-											<Typography
-												sx={{
-													fontSize: 13,
-													fontWeight: 700,
-													color: "error.dark",
-												}}
-											>
-												{totalFailed} lead
-												{totalFailed !== 1 ? "s" : ""}
-											</Typography>
-											<ExpandMoreIcon
-												sx={{
-													fontSize: 14,
-													color: "error.main",
-													transform:
-														activeLeadType ===
-														"failed"
-															? "rotate(180deg)"
-															: "none",
-													transition:
-														"transform 0.2s",
-												}}
-											/>
-										</Stack>
-									</Box>
-								)}
-								{hasFailed && (
-									<Box
-										sx={{
-											px: 2,
-											py: 2,
-											borderRadius: 1,
-											border: "1px solid",
-											borderColor: "divider",
-											bgcolor: "background.default",
-											display: "flex",
-											alignItems: "center",
-											justifyContent: "space-between",
-										}}
-									>
-										<Typography
-											sx={{
-												fontSize: 12,
-												color: "text.secondary",
-												fontWeight: 500,
-											}}
-										>
-											Total Processed
-										</Typography>
-										<Typography
-											sx={{
-												fontSize: 13,
-												fontWeight: 700,
-												color: "text.primary",
-											}}
-										>
-											{totalSaved + totalFailed} leads
-										</Typography>
-									</Box>
-								)}
-							</Stack>
+					{isCallerAssignedAction && !detailLoading && (
+						<Box
+							sx={{
+								px: 2.5,
+								py: 1.5,
+								borderBottom: "1px solid",
+								borderColor: "divider",
+								flexShrink: 0,
+							}}
+						>
+							<CallerAssignedSummary
+								caller={caller}
+								count={assignedLeadCount}
+								showLeads={showLeadList}
+								onToggle={() =>
+									setExpandedLeadListLogId(prev =>
+										prev === renderLog!._id
+											? null
+											: renderLog!._id
+									)
+								}
+							/>
+						</Box>
+					)}
+
+					{isLeadMovedAction && !detailLoading && (
+						<Box
+							sx={{
+								px: 2.5,
+								py: 1.5,
+								borderBottom: "1px solid",
+								borderColor: "divider",
+								flexShrink: 0,
+							}}
+						>
+							<MovedLeadsSummary
+								count={movedLeadCount}
+								showLeads={showLeadList}
+								onToggle={() =>
+									setExpandedLeadListLogId(prev =>
+										prev === renderLog!._id
+											? null
+											: renderLog!._id
+									)
+								}
+							/>
+						</Box>
+					)}
+
+					{isStageChangedAction && !detailLoading && (
+						<Box
+							sx={{
+								px: 2.5,
+								py: 1.5,
+								borderBottom: "1px solid",
+								borderColor: "divider",
+								flexShrink: 0,
+							}}
+						>
+							<StageChangedSummary
+								changedStage={stageChanged}
+								count={stageChangedCount}
+								showLeads={showLeadList}
+								onToggle={() =>
+									setExpandedLeadListLogId(prev =>
+										prev === renderLog!._id
+											? null
+											: renderLog!._id
+									)
+								}
+							/>
+						</Box>
+					)}
+
+					{isBulkDeletedAction && !detailLoading && (
+						<Box
+							sx={{
+								px: 2.5,
+								py: 1.5,
+								borderBottom: "1px solid",
+								borderColor: "divider",
+								flexShrink: 0,
+							}}
+						>
+							<BulkDeletedSummary
+								count={bulkDeletedCount}
+								stage={bulkDeletedStage}
+								showLeads={showLeadList}
+								onToggle={() =>
+									setExpandedLeadListLogId(prev =>
+										prev === renderLog!._id
+											? null
+											: renderLog!._id
+									)
+								}
+							/>
 						</Box>
 					)}
 
@@ -2647,6 +2531,42 @@ const DetailPanel = ({
 									}
 								/>
 							) : null
+						) : isCallerAssignedAction ? (
+							showLeadList ? (
+								<ActivityLeadsList
+									logId={renderLog!._id}
+									campaignId={renderLog!.campaignId}
+									type="saved"
+									label="Assigned Leads"
+								/>
+							) : null
+						) : isLeadMovedAction ? (
+							showLeadList ? (
+								<ActivityLeadsList
+									logId={renderLog!._id}
+									campaignId={renderLog!.campaignId}
+									type="saved"
+									label="Moved Leads"
+								/>
+							) : null
+						) : isStageChangedAction ? (
+							showLeadList ? (
+								<ActivityLeadsList
+									logId={renderLog!._id}
+									campaignId={renderLog!.campaignId}
+									type="saved"
+									label="Leads"
+								/>
+							) : null
+						) : isBulkDeletedAction ? (
+							showLeadList ? (
+								<ActivityLeadsList
+									logId={renderLog!._id}
+									campaignId={renderLog!.campaignId}
+									type="saved"
+									label="Deleted Leads"
+								/>
+							) : null
 						) : render ? (
 							render(
 								renderLog!.metadata ?? {},
@@ -2669,10 +2589,17 @@ const DetailPanel = ({
 		</Box>
 	);
 };
+const defaultActivityFilters = {
+	actionFilter: "",
+	createdByFilter: "",
+	startDate: "",
+	endDate: "",
+};
 
 export default function ActivityPage() {
 	const { id } = useParams<{ id: string }>();
 	const { showNotification } = useNotification();
+	const { user } = useAuth();
 
 	const [months, setMonths] = useState<ActivityMonth[]>([]);
 	const [monthsLoading, setMonthsLoading] = useState(false);
@@ -2683,13 +2610,34 @@ export default function ActivityPage() {
 	const [activeLeadType, setActiveLeadType] = useState<
 		"saved" | "failed" | null
 	>(null);
+	const [callerOptions, setCallerOptions] = useState<CallerUser[]>([]);
+	const [callersLoading, setCallersLoading] = useState(false);
+	const callersFetchedRef = useRef(false);
+
+	const { filters, setFilters, resetFilters } = usePageFilters(
+		`activity-${id}`,
+		defaultActivityFilters
+	);
+
+	const actionFilter = filters.actionFilter ?? "";
+	const createdByFilter = filters.createdByFilter ?? "";
+	const startDate = filters.startDate ?? "";
+	const endDate = filters.endDate ?? "";
 
 	const fetchMonths = useCallback(async () => {
 		if (!id) return;
 		setMonthsLoading(true);
 		try {
 			const res = await apiClient.get(
-				`/api/campaigns/${id}/activity/months`
+				`/api/campaign-activity/${id}/months`,
+				{
+					params: {
+						...(actionFilter && { action: actionFilter }),
+						...(createdByFilter && { createdBy: createdByFilter }),
+						...(startDate && { startDate }),
+						...(endDate && { endDate }),
+					},
+				}
 			);
 			setMonths(res.data.data ?? []);
 		} catch (error) {
@@ -2697,7 +2645,14 @@ export default function ActivityPage() {
 		} finally {
 			setMonthsLoading(false);
 		}
-	}, [id, showNotification]);
+	}, [
+		id,
+		actionFilter,
+		createdByFilter,
+		startDate,
+		endDate,
+		showNotification,
+	]);
 
 	const handleLogClick = useCallback(
 		async (log: ActivityLog) => {
@@ -2713,12 +2668,13 @@ export default function ActivityPage() {
 			setDetailLoading(true);
 			try {
 				const res = await apiClient.get(
-					`/api/campaigns/${id}/activity/${log._id}`
+					`/api/campaign-activity/${id}/${log._id}`
 				);
 				setDetailLog(res.data.data);
 			} catch (error) {
 				showNotification(getErrorMessage(error), "error");
-				setDetailLog(log);
+				setSelected(null);
+				setDetailLog(null);
 			} finally {
 				setDetailLoading(false);
 			}
@@ -2726,42 +2682,86 @@ export default function ActivityPage() {
 		[id, selected, showNotification]
 	);
 
+	const fetchCallers = useCallback(async () => {
+		if (!id || callersFetchedRef.current || callersLoading) return;
+		callersFetchedRef.current = true;
+		setCallersLoading(true);
+		try {
+			let page = 1;
+			let allCallers: CallerUser[] = [];
+			let hasMore = true;
+
+			while (hasMore) {
+				const res = await apiClient.get(
+					`/api/campaigns/${id}/callers`,
+					{
+						params: { page, limit: 10 },
+					}
+				);
+				const data: CallerUser[] = res.data.data ?? [];
+				allCallers = [...allCallers, ...data];
+				const totalPages = res.data.pagination?.pages ?? 1;
+				hasMore = page < totalPages;
+				page++;
+			}
+
+			setCallerOptions(allCallers);
+		} catch (error) {
+			showNotification(getErrorMessage(error), "error");
+			callersFetchedRef.current = false;
+		} finally {
+			setCallersLoading(false);
+		}
+	}, [id, callersLoading, showNotification]);
+
 	useEffect(() => {
 		if (!id) return;
 		(async () => {
 			try {
 				const res = await apiClient.get(`/api/campaigns/${id}`);
 				setCampaignName(res.data.data.campaignName);
-			} catch {
+			} catch (error) {
 				setCampaignName("Campaign Activity");
+				showNotification(getErrorMessage(error), "error");
 			}
 		})();
-	}, [id]);
+	}, [id, showNotification]);
 
 	useEffect(() => {
 		setSelected(null);
 		setDetailLog(null);
 		setActiveLeadType(null);
 		fetchMonths();
-	}, [id, fetchMonths]);
+	}, [id, actionFilter, createdByFilter, startDate, endDate, fetchMonths]);
+	const createdByOptions = [
+		{ _id: "", firstName: "All", lastName: "" },
+		...(user
+			? [
+					{
+						_id: user._id,
+						firstName: user.firstName,
+						lastName: user.lastName ?? "",
+					},
+				]
+			: []),
+		...callerOptions,
+	];
 
 	return (
 		<Box
 			sx={{
+				mx: "-15px",
+				mb: "-15px",
+				height: `calc(100vh - ${TOPBAR_HEIGHT}px)`,
+				display: "flex",
+				flexDirection: "column",
+				overflow: "hidden",
+				position: "relative",
 				paddingRight: selected ? "380px" : 0,
-				transition: "padding-right 0.25s ease",
 			}}
 		>
-			<Box sx={{ pb: 1.5, pt: 0.5, mb: 1 }}>
-				<Box
-					sx={{
-						display: "flex",
-						alignItems: "center",
-						gap: 1.5,
-						px: 2,
-						py: 1.25,
-					}}
-				>
+			<Box sx={{ flexShrink: 0, bgcolor: "background.default" }}>
+				<Box sx={{ px: 3 }}>
 					<Typography
 						variant="h6"
 						fontWeight={700}
@@ -2769,47 +2769,357 @@ export default function ActivityPage() {
 					>
 						{campaignName}
 					</Typography>
+					<Typography
+						variant="body2"
+						color="text.secondary"
+						sx={{ mt: 0.25, fontSize: 13 }}
+					>
+						View all campaign activities and actions of campaign
+					</Typography>
+				</Box>
+
+				<Box
+					sx={{
+						px: 3,
+						py: 1.5,
+						display: "grid",
+						gridTemplateColumns: {
+							xs: "1fr",
+							sm: "1fr 1fr",
+							md: "2fr 1.5fr 1fr 1fr auto",
+						},
+						gap: 1.5,
+						alignItems: "center",
+						borderBottom: "1px solid",
+						borderColor: "divider",
+					}}
+				>
+					<FormControl size="small" fullWidth>
+						<InputLabel shrink>Activity Type</InputLabel>
+						<Select
+							value={actionFilter}
+							label="Activity Type"
+							displayEmpty
+							renderValue={selected => {
+								if (!selected)
+									return (
+										<span style={{ color: "#9CA3AF" }}>
+											All Activities
+										</span>
+									);
+								const option = [
+									{
+										label: "Campaign Created",
+										value: String(
+											activityLogActions.CAMPAIGN_CREATED
+										),
+									},
+									{
+										label: "Campaign Updated",
+										value: String(
+											activityLogActions.CAMPAIGN_UPDATED
+										),
+									},
+									{
+										label: "Status Changed",
+										value: String(
+											activityLogActions.CAMPAIGN_STATUS_CHANGED
+										),
+									},
+									{
+										label: "Callers Updated",
+										value: String(
+											activityLogActions.CAMPAIGN_CALLERS_UPDATED
+										),
+									},
+									{
+										label: "Leads Uploaded",
+										value: String(
+											activityLogActions.LEAD_BATCH_UPLOADED
+										),
+									},
+									{
+										label: "Lead Updated",
+										value: String(
+											activityLogActions.LEAD_UPDATED
+										),
+									},
+									{
+										label: "Lead Deleted",
+										value: String(
+											activityLogActions.LEAD_DELETED
+										),
+									},
+									{
+										label: "Bulk Deleted",
+										value: String(
+											activityLogActions.LEAD_BULK_DELETED
+										),
+									},
+									{
+										label: "Caller Assigned",
+										value: String(
+											activityLogActions.LEAD_CALLER_ASSIGNED
+										),
+									},
+									{
+										label: "Stage Changed",
+										value: String(
+											activityLogActions.LEAD_STAGE_CHANGED
+										),
+									},
+									{
+										label: "Lead Moved",
+										value: String(
+											activityLogActions.LEAD_MOVED
+										),
+									},
+									{
+										label: "Removed From Campaign",
+										value: String(
+											activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN
+										),
+									},
+									{
+										label: "Call Log Added",
+										value: String(
+											activityLogActions.CALL_LOG_ADDED
+										),
+									},
+								].find(o => o.value === selected);
+								return option?.label ?? selected;
+							}}
+							onChange={e =>
+								setFilters({ actionFilter: e.target.value })
+							}
+							MenuProps={{
+								PaperProps: {
+									style: {
+										maxHeight: 300,
+										width: 250,
+									},
+								},
+							}}
+						>
+							<MenuItem value="">All Activities</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.CAMPAIGN_CREATED
+								)}
+							>
+								Campaign Created
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.CAMPAIGN_UPDATED
+								)}
+							>
+								Campaign Updated
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.CAMPAIGN_STATUS_CHANGED
+								)}
+							>
+								Status Changed
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.CAMPAIGN_CALLERS_UPDATED
+								)}
+							>
+								Callers Updated
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.LEAD_BATCH_UPLOADED
+								)}
+							>
+								Leads Uploaded
+							</MenuItem>
+							<MenuItem
+								value={String(activityLogActions.LEAD_UPDATED)}
+							>
+								Lead Updated
+							</MenuItem>
+							<MenuItem
+								value={String(activityLogActions.LEAD_DELETED)}
+							>
+								Lead Deleted
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.LEAD_BULK_DELETED
+								)}
+							>
+								Bulk Deleted
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.LEAD_CALLER_ASSIGNED
+								)}
+							>
+								Caller Assigned
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.LEAD_STAGE_CHANGED
+								)}
+							>
+								Stage Changed
+							</MenuItem>
+							<MenuItem
+								value={String(activityLogActions.LEAD_MOVED)}
+							>
+								Lead Moved
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN
+								)}
+							>
+								Removed From Campaign
+							</MenuItem>
+							<MenuItem
+								value={String(
+									activityLogActions.CALL_LOG_ADDED
+								)}
+							>
+								Call Log Added
+							</MenuItem>
+						</Select>
+					</FormControl>
+
+					<Autocomplete
+						onOpen={() => {
+							fetchCallers();
+						}}
+						options={createdByOptions}
+						loading={callersLoading}
+						size="small"
+						getOptionLabel={option =>
+							`${option.firstName} ${option.lastName || ""}`.trim()
+						}
+						isOptionEqualToValue={(option, value) =>
+							option._id === value._id
+						}
+						filterOptions={(options, { inputValue }) => {
+							if (!inputValue) return options;
+							return options.filter(opt =>
+								`${opt.firstName} ${opt.lastName || ""}`
+									.toLowerCase()
+									.includes(inputValue.toLowerCase())
+							);
+						}}
+						renderInput={params => (
+							<TextField {...params} label="Created By" />
+						)}
+						value={
+							createdByOptions.find(
+								c => c._id === createdByFilter
+							) || { _id: "", firstName: "All", lastName: "" }
+						}
+						onChange={(_, value) => {
+							setFilters({ createdByFilter: value?._id || "" });
+						}}
+						onInputChange={(_, value, reason) => {
+							if (reason === "clear" || value === "") {
+								setFilters({ createdByFilter: "" });
+							}
+						}}
+					/>
+
+					<TextField
+						size="small"
+						label="From Date"
+						type="date"
+						value={startDate}
+						onChange={e =>
+							setFilters({ startDate: e.target.value })
+						}
+						slotProps={{
+							inputLabel: { shrink: true },
+							htmlInput: { max: endDate || getTodayDate },
+						}}
+					/>
+
+					<TextField
+						size="small"
+						label="To Date"
+						type="date"
+						value={endDate}
+						onChange={e => setFilters({ endDate: e.target.value })}
+						slotProps={{
+							inputLabel: { shrink: true },
+							htmlInput: {
+								min: startDate || undefined,
+								max: getTodayDate,
+							},
+						}}
+					/>
+
+					{(actionFilter ||
+						createdByFilter ||
+						startDate ||
+						endDate) && (
+						<Button
+							size="small"
+							variant="outlined"
+							color="error"
+							sx={{ flexShrink: 0 }}
+							onClick={() => resetFilters()}
+						>
+							Reset
+						</Button>
+					)}
 				</Box>
 			</Box>
 
-			{monthsLoading ? (
-				<Stack
-					alignItems="center"
-					justifyContent="center"
-					minHeight={300}
-				>
-					<CircularProgress size={28} />
-				</Stack>
-			) : months.length === 0 ? (
-				<Stack
-					alignItems="center"
-					justifyContent="center"
-					minHeight={300}
-					spacing={1.5}
-				>
-					<HistoryIcon
-						sx={{ fontSize: 48, color: "text.disabled" }}
-					/>
-					<Typography variant="body2" color="text.secondary">
-						No activity yet
-					</Typography>
-				</Stack>
-			) : (
-				<Box>
-					{id &&
-						months.map(m => (
-							<MonthSection
-								key={`${m.year}-${m.month}`}
-								campaignId={id}
-								year={m.year}
-								month={m.month}
-								count={m.count}
-								selected={selected}
-								onLogClick={handleLogClick}
-							/>
-						))}
-				</Box>
-			)}
+			<Box sx={{ flex: 1, overflowY: "auto", px: 3, pt: 2 }}>
+				{monthsLoading ? (
+					<Stack
+						alignItems="center"
+						justifyContent="center"
+						minHeight={300}
+					>
+						<CircularProgress size={28} />
+					</Stack>
+				) : months.length === 0 ? (
+					<Stack
+						alignItems="center"
+						justifyContent="center"
+						minHeight={300}
+						spacing={1.5}
+					>
+						<HistoryIcon
+							sx={{ fontSize: 48, color: "text.disabled" }}
+						/>
+						<Typography variant="body2" color="text.secondary">
+							No activity yet
+						</Typography>
+					</Stack>
+				) : (
+					<Box>
+						{id &&
+							months.map((m, index) => (
+								<MonthSection
+									key={`${m.year}-${m.month}`}
+									index={index}
+									campaignId={id}
+									year={m.year}
+									month={m.month}
+									count={m.count}
+									selected={selected}
+									onLogClick={handleLogClick}
+									actionFilter={actionFilter}
+									createdByFilter={createdByFilter}
+									startDate={startDate}
+									endDate={endDate}
+								/>
+							))}
+					</Box>
+				)}
+			</Box>
 
 			<DetailPanel
 				log={selected}

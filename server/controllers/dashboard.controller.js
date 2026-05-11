@@ -13,67 +13,13 @@ import {
 	COLD_LEAD_STATUSES,
 } from "../constants/index.js";
 import User from "../models/User.js";
+import { CampaignLead } from "../models/CampaignLead.js";
 
 const getGroupingMode = (from, to) => {
 	const diffDays = Math.ceil((to - from) / (1000 * 60 * 60 * 24));
 	if (diffDays <= 1) return "hour";
 	if (diffDays <= 31) return "day";
 	return "week";
-};
-
-const buildGroupStage = grouping => {
-	const groupId = {
-		hour: { $hour: { date: "$callDate", timezone: "Asia/Kolkata" } },
-		day: { $dayOfWeek: { date: "$callDate", timezone: "Asia/Kolkata" } },
-		week: { $week: { date: "$callDate", timezone: "Asia/Kolkata" } },
-	}[grouping];
-
-	return {
-		$group: {
-			_id: groupId,
-			totalCalls: { $sum: 1 },
-			connected: {
-				$sum: {
-					$cond: [
-						{ $in: ["$leadStatusAfterCall", CONNECTED_STATUSES] },
-						1,
-						0,
-					],
-				},
-			},
-			notConnected: {
-				$sum: {
-					$cond: [
-						{
-							$in: [
-								"$leadStatusAfterCall",
-								NOT_CONNECTED_STATUSES,
-							],
-						},
-						1,
-						0,
-					],
-				},
-			},
-			followUps: {
-				$sum: {
-					$cond: [
-						{ $in: ["$leadStatusAfterCall", FOLLOW_UP_STATUSES] },
-						1,
-						0,
-					],
-				},
-			},
-			calls: {
-				$push: {
-					leadId: "$leadId",
-					campaignId: "$campaignId",
-					leadStatusAfterCall: "$leadStatusAfterCall",
-					callDate: "$callDate",
-				},
-			},
-		},
-	};
 };
 
 const buildLabel = (id, grouping, rangeStart) => {
@@ -172,46 +118,131 @@ const getCallerAssignedCampaigns = callerId =>
 		campaignStatus: "Active",
 	});
 
-const getCallerTotalLeads = callerId =>
-	Lead.countDocuments({
-		assignedCaller: callerId,
-		isDeleted: { $ne: true },
-	});
-
-const getCallerPendingFollowUps = callerId =>
-	Lead.countDocuments({
-		assignedCaller: callerId,
-		isDeleted: { $ne: true },
-		leadStatus: { $in: FOLLOW_UP_STATUSES },
-	});
-
-const getCallerLeadsByStatus = callerId =>
-	Lead.aggregate([
-		{ $match: { assignedCaller: callerId, isDeleted: { $ne: true } } },
-		{ $group: { _id: "$leadStatus", count: { $sum: 1 } } },
-		{ $sort: { _id: 1 } },
-	]);
-
-const getCallerRecentLeads = callerId =>
-	Lead.find(
+const getCallerTotalLeads = async callerId => {
+	const result = await CampaignLead.aggregate([
 		{
-			assignedCaller: callerId,
-			isDeleted: { $ne: true },
-			lastCallDate: { $ne: null },
+			$match: {
+				assignedCaller: callerId,
+				isRemoved: { $ne: true },
+			},
 		},
 		{
-			firstName: 1,
-			middleName: 1,
-			lastName: 1,
-			leadStatus: 1,
-			lastCallDate: 1,
-			campaignId: 1,
-		}
+			$lookup: {
+				from: "campaigns",
+				localField: "campaignId",
+				foreignField: "_id",
+				as: "campaign",
+			},
+		},
+		{
+			$unwind: "$campaign",
+		},
+		{
+			$match: {
+				"campaign.campaignStatus": "Active",
+			},
+		},
+		{
+			$count: "total",
+		},
+	]);
+
+	return result[0]?.total ?? 0;
+};
+
+const getCallerPendingFollowUps = async callerId => {
+	const result = await CampaignLead.aggregate([
+		{
+			$match: {
+				assignedCaller: callerId,
+				isRemoved: { $ne: true },
+				leadStatus: { $in: FOLLOW_UP_STATUSES },
+			},
+		},
+		{
+			$lookup: {
+				from: "campaigns",
+				localField: "campaignId",
+				foreignField: "_id",
+				as: "campaign",
+			},
+		},
+		{
+			$unwind: "$campaign",
+		},
+		{
+			$match: {
+				"campaign.campaignStatus": "Active",
+			},
+		},
+		{
+			$count: "total",
+		},
+	]);
+
+	return result[0]?.total ?? 0;
+};
+
+const getCallerLeadsByStatus = callerId =>
+	CampaignLead.aggregate([
+		{
+			$match: {
+				assignedCaller: callerId,
+				isRemoved: { $ne: true },
+			},
+		},
+		{
+			$lookup: {
+				from: "campaigns",
+				localField: "campaignId",
+				foreignField: "_id",
+				as: "campaign",
+			},
+		},
+		{
+			$unwind: "$campaign",
+		},
+		{
+			$match: {
+				"campaign.campaignStatus": "Active",
+			},
+		},
+		{
+			$group: {
+				_id: "$leadStatus",
+				count: { $sum: 1 },
+			},
+		},
+		{
+			$sort: { _id: 1 },
+		},
+	]);
+
+const getCallerRecentLeads = async callerId => {
+	const campaignLeads = await CampaignLead.find(
+		{
+			assignedCaller: callerId,
+			isRemoved: { $ne: true },
+			lastCallDate: { $ne: null },
+		},
+		{ leadId: 1, lastCallDate: 1, leadStatus: 1, campaignId: 1 }
 	)
+		.populate("leadId", "firstName middleName lastName")
 		.populate("campaignId", "campaignName")
 		.sort({ lastCallDate: -1 })
 		.limit(5)
 		.lean();
+
+	return campaignLeads.map(cl => ({
+		_id: cl.leadId?._id,
+		firstName: cl.leadId?.firstName,
+		middleName: cl.leadId?.middleName,
+		lastName: cl.leadId?.lastName,
+		leadStatus: cl.leadStatus,
+		lastCallDate: cl.lastCallDate,
+		campaignId: cl.campaignId,
+	}));
+};
 
 const getCallerDateRange = mode => {
 	const nowIST = new Date(
@@ -305,9 +336,104 @@ export const getCallerCallsChart = async (req, res) => {
 		}
 
 		const rawData = await CallLogs.aggregate([
-			{ $match: { callerId, callDate: { $gte: start, $lte: end } } },
-			buildGroupStage(grouping),
-			{ $sort: { _id: 1 } },
+			{
+				$match: {
+					callerId,
+					callDate: { $gte: start, $lte: end },
+				},
+			},
+
+			{
+				$lookup: {
+					from: "campaignleads",
+					localField: "campaignLeadId",
+					foreignField: "_id",
+					as: "campaignLead",
+				},
+			},
+
+			{
+				$unwind: "$campaignLead",
+			},
+
+			{
+				$group: {
+					_id:
+						grouping === "hour"
+							? {
+									$hour: {
+										date: "$callDate",
+										timezone: "Asia/Kolkata",
+									},
+								}
+							: {
+									$dayOfWeek: {
+										date: "$callDate",
+										timezone: "Asia/Kolkata",
+									},
+								},
+
+					totalCalls: { $sum: 1 },
+
+					connected: {
+						$sum: {
+							$cond: [
+								{
+									$in: [
+										"$leadStatusAfterCall",
+										CONNECTED_STATUSES,
+									],
+								},
+								1,
+								0,
+							],
+						},
+					},
+
+					notConnected: {
+						$sum: {
+							$cond: [
+								{
+									$in: [
+										"$leadStatusAfterCall",
+										NOT_CONNECTED_STATUSES,
+									],
+								},
+								1,
+								0,
+							],
+						},
+					},
+
+					followUps: {
+						$sum: {
+							$cond: [
+								{
+									$in: [
+										"$leadStatusAfterCall",
+										FOLLOW_UP_STATUSES,
+									],
+								},
+								1,
+								0,
+							],
+						},
+					},
+
+					calls: {
+						$push: {
+							leadId: "$campaignLead.leadId",
+							campaignId: "$campaignLead.campaignId",
+							leadStatusAfterCall: "$leadStatusAfterCall",
+							callDate: "$callDate",
+						},
+					},
+				},
+			},
+
+			{
+				$sort: { _id: 1 },
+			},
 		]);
 
 		if (rawData.length === 0) {
@@ -385,16 +511,9 @@ const getAdminGroupingMode = (from, to) => {
 const getAdminTotalLeads = dateFilter =>
 	Lead.countDocuments({ isDeleted: { $ne: true }, ...dateFilter });
 
-// const getAdminAdmitted = dateFilter =>
-// 	Lead.countDocuments({
-// 		isDeleted: { $ne: true },
-// 		leadStatus: 55,
-// 		...dateFilter,
-// 	});
-
 const getAdminAdmitted = dateFilter =>
-	Lead.countDocuments({
-		isDeleted: { $ne: true },
+	CampaignLead.countDocuments({
+		isRemoved: { $ne: true },
 		leadStatus: 55,
 		updatedAt: {
 			$gte: dateFilter.createdAt.$gte,
@@ -408,8 +527,16 @@ const getAdminActiveCampaigns = dateFilter =>
 const getAdminCallerCount = () => User.countDocuments({ role: 2, status: 1 });
 
 const getAdminTemperature = dateFilter =>
-	Lead.aggregate([
-		{ $match: { isDeleted: { $ne: true }, ...dateFilter } },
+	CampaignLead.aggregate([
+		{
+			$match: {
+				isRemoved: { $ne: true },
+				updatedAt: {
+					$gte: dateFilter.createdAt.$gte,
+					$lte: dateFilter.createdAt.$lte,
+				},
+			},
+		},
 		{
 			$group: {
 				_id: null,
@@ -445,11 +572,16 @@ const getAdminTemperature = dateFilter =>
 	]);
 
 const getAdminStagePipeline = (dateFilter, campaignFilter) =>
-	Lead.aggregate([
+	CampaignLead.aggregate([
 		{
 			$match: {
-				isDeleted: { $ne: true },
-				...dateFilter,
+				isRemoved: { $ne: true },
+
+				createdAt: {
+					$gte: dateFilter.createdAt.$gte,
+					$lte: dateFilter.createdAt.$lte,
+				},
+
 				...(campaignFilter ? { campaignId: campaignFilter } : {}),
 			},
 		},
@@ -458,8 +590,16 @@ const getAdminStagePipeline = (dateFilter, campaignFilter) =>
 	]);
 
 const getAdminLeadsByStatus = dateFilter =>
-	Lead.aggregate([
-		{ $match: { isDeleted: { $ne: true }, ...dateFilter } },
+	CampaignLead.aggregate([
+		{
+			$match: {
+				isRemoved: { $ne: true },
+				createdAt: {
+					$gte: dateFilter.createdAt.$gte,
+					$lte: dateFilter.createdAt.$lte,
+				},
+			},
+		},
 		{ $group: { _id: "$leadStatus", count: { $sum: 1 } } },
 		{ $sort: { _id: 1 } },
 	]);
@@ -786,6 +926,17 @@ export const getAdminActivityChart = async (req, res) => {
 		const activityRaw = await CallLogs.aggregate([
 			{ $match: { callDate: { $gte: start, $lte: end } } },
 			{
+				$lookup: {
+					from: "campaignleads",
+					localField: "campaignLeadId",
+					foreignField: "_id",
+					as: "campaignLead",
+				},
+			},
+			{
+				$unwind: "$campaignLead",
+			},
+			{
 				$group: {
 					_id: groupId,
 					connected: {
@@ -832,8 +983,8 @@ export const getAdminActivityChart = async (req, res) => {
 					},
 					calls: {
 						$push: {
-							leadId: "$leadId",
-							campaignId: "$campaignId",
+							leadId: "$campaignLead.leadId",
+							campaignId: "$campaignLead.campaignId",
 							leadStatusAfterCall: "$leadStatusAfterCall",
 							callDate: "$callDate",
 						},

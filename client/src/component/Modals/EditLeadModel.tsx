@@ -32,7 +32,6 @@ import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
 import apiClient from "../../config/axios";
 import { useNotification } from "../../contexts/NotificationContext";
 import type {
-	LeadRow,
 	CampaignAssignedCaller,
 	CallForm,
 	LeadInfoForm,
@@ -105,16 +104,17 @@ type Props = {
 	mode: EditLeadDialogMode;
 	onClose: () => void;
 	onSuccess?: () => void | Promise<void>;
-	leadToEdit?: LeadRow | null;
+	leadId?: string;
+	campaignId?: string;
 	availableCallers: CampaignAssignedCaller[];
 };
-
 const EditLeadDialog = ({
 	open,
 	mode,
 	onClose,
 	onSuccess,
-	leadToEdit,
+	leadId,
+	campaignId,
 	availableCallers,
 }: Props) => {
 	const { showNotification } = useNotification();
@@ -135,70 +135,70 @@ const EditLeadDialog = ({
 	const [confirmEditLeadOpen, setConfirmEditLeadOpen] = useState(false);
 
 	useEffect(() => {
-		if (!open) return;
+		if (!open || !leadId) return;
 
-		setRecordingFile(null);
-		setCallErrors({});
-		setLeadErrors({});
+		const fetchLead = async () => {
+			try {
+				const res = await apiClient.get(`/api/lead/${leadId}`, {
+					params: { campaignId },
+				});
 
-		if (leadToEdit) {
-			setCallForm({
-				leadStatus:
-					leadToEdit.leadStatus !== undefined
-						? String(leadToEdit.leadStatus)
-						: "5",
-				remarks: "",
-				callPickedBy: "",
-				feeDiscussion: "",
-				scopeOfDegree: "",
-				programDetails: "",
-				campusLocation: "",
-				uspsExplained: "",
-				nextAction: "",
-			});
+				const data = res.data.data;
+				if (mode === "call-log") {
+					setCallForm({
+						...defaultCallForm,
+						leadStatus:
+							data.leadStatus !== undefined
+								? String(data.leadStatus)
+								: "5",
+					});
 
-			setLeadForm({
-				firstName: leadToEdit.firstName ?? "",
-				middleName: leadToEdit.middleName ?? "",
-				lastName: leadToEdit.lastName ?? "",
-				studentMobile: leadToEdit.studentMobile ?? "",
-				parentMobile: leadToEdit.parentMobile ?? "",
-				whatsappNumber: leadToEdit.whatsappNumber ?? "",
-				city: leadToEdit.city ?? "",
-				class: leadToEdit.class ?? "",
-				stream: leadToEdit.stream ?? "",
-				schoolName: leadToEdit.schoolName ?? "",
-				sourceOfLead: leadToEdit.sourceOfLead ?? "",
-				contactPerson: leadToEdit.contactPerson ?? "",
-				marksObtained:
-					leadToEdit.marksObtained !== undefined
-						? String(leadToEdit.marksObtained)
+					setRecordingFile(null);
+				}
+
+				setLeadForm({
+					firstName: data.firstName ?? "",
+					middleName: data.middleName ?? "",
+					lastName: data.lastName ?? "",
+					studentMobile: data.studentMobile ?? "",
+					parentMobile: data.parentMobile ?? "",
+					whatsappNumber: data.whatsappNumber ?? "",
+					city: data.city ?? "",
+					class: data.class ?? "",
+					stream: data.stream ?? "",
+					schoolName: data.schoolName ?? "",
+					sourceOfLead: data.sourceOfLead ?? "",
+					contactPerson: data.contactPerson ?? "",
+					marksObtained:
+						data.marksObtained !== undefined
+							? String(data.marksObtained)
+							: "",
+					dateOfTest: data.dateOfTest
+						? data.dateOfTest.slice(0, 10)
 						: "",
-				dateOfTest: leadToEdit.dateOfTest
-					? leadToEdit.dateOfTest.slice(0, 10)
-					: "",
-				placeOfTest: leadToEdit.placeOfTest ?? "",
-				interestedInEngineering:
-					leadToEdit.interestedInEngineering !== undefined
-						? String(leadToEdit.interestedInEngineering)
-						: "",
-				bootCampAttended:
-					leadToEdit.bootCampAttended !== undefined
-						? String(leadToEdit.bootCampAttended)
-						: "",
-			});
+					placeOfTest: data.placeOfTest ?? "",
+					interestedInEngineering:
+						data.interestedInEngineering !== undefined
+							? String(data.interestedInEngineering)
+							: "",
+					bootCampAttended:
+						data.bootCampAttended !== undefined
+							? String(data.bootCampAttended)
+							: "",
+				});
 
-			setSelectedCaller(
-				availableCallers.find(
-					c => c._id === leadToEdit.assignedCaller?._id?.toString()
-				) ?? null
-			);
-		} else {
-			setCallForm(defaultCallForm);
-			setLeadForm(defaultLeadInfoForm);
-			setSelectedCaller(null);
-		}
-	}, [open, leadToEdit, availableCallers]);
+				setSelectedCaller(
+					availableCallers.find(
+						c => c._id === data.assignedCaller?._id?.toString()
+					) ?? null
+				);
+			} catch (err) {
+				console.error("Error fetching lead:", err);
+			}
+		};
+
+		fetchLead();
+	}, [open, leadId, campaignId, availableCallers]);
 
 	const validateCallForm = () => {
 		const errs: Record<string, string> = {};
@@ -226,7 +226,7 @@ const EditLeadDialog = ({
 	};
 
 	const handleSaveCallLog = async () => {
-		if (!leadToEdit?._id) return;
+		if (!leadId) return;
 
 		setCallLoading(true);
 		try {
@@ -237,7 +237,7 @@ const EditLeadDialog = ({
 					"/api/lead/recording-upload-url",
 					{
 						params: {
-							leadId: leadToEdit._id,
+							leadId: String(leadId),
 							filename: recordingFile.name,
 						},
 					}
@@ -254,7 +254,8 @@ const EditLeadDialog = ({
 				callRecordingUrl = data.fileUrl;
 			}
 
-			await apiClient.post(`/api/lead/add-call/${leadToEdit._id}`, {
+			await apiClient.post(`/api/lead/add-call/${leadId}`, {
+				campaignId: campaignId,
 				leadStatus: callForm.leadStatus,
 				remarks: callForm.remarks,
 				callPickedBy: callForm.callPickedBy || undefined,
@@ -312,15 +313,16 @@ const EditLeadDialog = ({
 	};
 
 	const handleSaveLeadInfo = async () => {
-		if (!leadToEdit?._id) return;
+		if (!leadId) return;
 
 		setLeadLoading(true);
 		try {
-			await apiClient.put(`/api/lead/update-lead/${leadToEdit._id}`, {
+			await apiClient.put(`/api/lead/update-lead/${leadId}`, {
 				...leadForm,
+				campaignId: campaignId,
 				marksObtained: leadForm.marksObtained
 					? Number(leadForm.marksObtained)
-					: undefined,
+					: null,
 				interestedInEngineering:
 					leadForm.interestedInEngineering === "true"
 						? true
@@ -362,7 +364,7 @@ const EditLeadDialog = ({
 
 	const isCallLog = mode === "call-log";
 	const isLoading = callLoading || leadLoading;
-	const leadFullName = [leadToEdit?.firstName, leadToEdit?.lastName]
+	const leadFullName = [leadForm?.firstName, leadForm?.lastName]
 		.filter(Boolean)
 		.join(" ");
 	const isConnected = STATUS_CONNECTED.includes(callForm.leadStatus);
@@ -535,20 +537,6 @@ const EditLeadDialog = ({
 									spacing={2}
 								>
 									<TextField
-										label="Fee Discussion"
-										fullWidth
-										size="small"
-										value={callForm.feeDiscussion}
-										error={!!callErrors.feeDiscussion}
-										helperText={callErrors.feeDiscussion}
-										onChange={e =>
-											handleCallChange(
-												"feeDiscussion",
-												e.target.value
-											)
-										}
-									/>
-									<TextField
 										label="Scope of the Degree"
 										fullWidth
 										size="small"
@@ -563,49 +551,30 @@ const EditLeadDialog = ({
 								</Stack>
 							)}
 							{isInterested && (
-								<Stack
-									direction={{ xs: "column", sm: "row" }}
-									spacing={2}
-								>
-									<TextField
-										label="Program Details"
-										fullWidth
-										size="small"
-										value={callForm.programDetails}
-										error={!!callErrors.programDetails}
-										helperText={callErrors.programDetails}
-										onChange={e =>
-											handleCallChange(
-												"programDetails",
-												e.target.value
-											)
-										}
-									/>
-									<TextField
-										label="Campus Location"
-										fullWidth
-										size="small"
-										value={callForm.campusLocation}
-										onChange={e =>
-											handleCallChange(
-												"campusLocation",
-												e.target.value
-											)
-										}
-									/>
-								</Stack>
+								<TextField
+									label="Program Details"
+									fullWidth
+									size="small"
+									value={callForm.programDetails}
+									error={!!callErrors.programDetails}
+									helperText={callErrors.programDetails}
+									onChange={e =>
+										handleCallChange(
+											"programDetails",
+											e.target.value
+										)
+									}
+								/>
 							)}
 							{isInterested && (
 								<TextField
-									label="USPs Explained"
+									label="Campus Location"
 									fullWidth
 									size="small"
-									value={callForm.uspsExplained}
-									error={!!callErrors.uspsExplained}
-									helperText={callErrors.uspsExplained}
+									value={callForm.campusLocation}
 									onChange={e =>
 										handleCallChange(
-											"uspsExplained",
+											"campusLocation",
 											e.target.value
 										)
 									}
@@ -623,6 +592,42 @@ const EditLeadDialog = ({
 									onChange={e =>
 										handleCallChange(
 											"nextAction",
+											e.target.value
+										)
+									}
+								/>
+							)}
+							{isInterested && (
+								<TextField
+									label="USPs Explained"
+									fullWidth
+									multiline
+									rows={2}
+									size="small"
+									value={callForm.uspsExplained}
+									error={!!callErrors.uspsExplained}
+									helperText={callErrors.uspsExplained}
+									onChange={e =>
+										handleCallChange(
+											"uspsExplained",
+											e.target.value
+										)
+									}
+								/>
+							)}
+							{isInterested && (
+								<TextField
+									label="Fee Discussion"
+									multiline
+									rows={2}
+									fullWidth
+									size="small"
+									value={callForm.feeDiscussion}
+									error={!!callErrors.feeDiscussion}
+									helperText={callErrors.feeDiscussion}
+									onChange={e =>
+										handleCallChange(
+											"feeDiscussion",
 											e.target.value
 										)
 									}

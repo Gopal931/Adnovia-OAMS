@@ -298,6 +298,7 @@ function Users() {
 					paginationMode="server"
 					paginationModel={paginationModel}
 					onPaginationModelChange={setPaginationModel}
+					disableRowSelectionOnClick
 					pageSizeOptions={[5, 10, 25, 50]}
 					loading={loading}
 					autoHeight={false}

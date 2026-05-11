@@ -39,11 +39,11 @@ import {
 	removeClearingFlag,
 	isClearingPending,
 } from "../../utils/uploadCleanup";
-
 interface Props {
 	open: boolean;
 	onClose: () => void;
-	campaignId: string;
+	campaignId?: string;
+	isGlobal?: boolean;
 	onSuccess: () => void;
 }
 
@@ -59,9 +59,13 @@ export default function LeadUploadModal({
 	open,
 	onClose,
 	campaignId,
+	isGlobal,
 	onSuccess,
 }: Props) {
 	const { showNotification } = useNotification();
+
+	const dbKey = isGlobal ? "global" : campaignId!;
+
 	const { user } = useAuth();
 	const userId = user?._id ?? "";
 
@@ -97,7 +101,7 @@ export default function LeadUploadModal({
 
 		const restoreState = async () => {
 			try {
-				if (isClearingPending(userId, campaignId)) {
+				if (isClearingPending(userId, dbKey)) {
 					const worker = new Worker(
 						new URL(
 							"../../workers/clearWorker.ts",
@@ -105,18 +109,17 @@ export default function LeadUploadModal({
 						),
 						{ type: "module" }
 					);
-					worker.postMessage({ userId, campaignId });
+					worker.postMessage({ userId, campaignId: dbKey });
 					worker.onmessage = e => {
 						if (e.data.type === "DONE") {
-							removeClearingFlag(userId, campaignId);
-							console.log("Resumed clear done");
+							removeClearingFlag(userId, dbKey);
 						}
 						worker.terminate();
 					};
 					setIsRestoring(false);
 					return;
 				}
-				const records = await getLeadsByCampaign(userId, campaignId);
+				const records = await getLeadsByCampaign(userId, dbKey);
 				const sessionFromDB =
 					records.find(r => r.uploadSessionId)?.uploadSessionId ?? "";
 				setUploadSessionId(sessionFromDB);
@@ -142,7 +145,7 @@ export default function LeadUploadModal({
 						let backendUploaded = 0;
 						try {
 							const statsRes = await apiClient.get(
-								`/api/lead/session-stats/${campaignId}?uploadSessionId=${sessionFromDB}`
+								`/api/lead/session-stats/${dbKey}?uploadSessionId=${sessionFromDB}`
 							);
 							backendUploaded = statsRes.data.uploaded ?? 0;
 						} catch (err) {
@@ -160,7 +163,7 @@ export default function LeadUploadModal({
 						}));
 						try {
 							const failedRes = await apiClient.get(
-								`/api/lead/failed/${campaignId}`,
+								`/api/lead/failed/${dbKey}`,
 								{ params: { uploadSessionId: sessionFromDB } }
 							);
 							setFailedLeads(failedRes.data.data);
@@ -179,7 +182,7 @@ export default function LeadUploadModal({
 						let backendUploaded = valid.length;
 						try {
 							const statsRes = await apiClient.get(
-								`/api/lead/session-stats/${campaignId}?uploadSessionId=${sessionFromDB}`
+								`/api/lead/session-stats/${dbKey}?uploadSessionId=${sessionFromDB}`
 							);
 							backendUploaded = statsRes.data.uploaded ?? 0;
 						} catch (err) {
@@ -199,7 +202,7 @@ export default function LeadUploadModal({
 						setActiveStep(2);
 						try {
 							const failedRes = await apiClient.get(
-								`/api/lead/failed/${campaignId}`,
+								`/api/lead/failed/${dbKey}`,
 								{
 									params: { uploadSessionId: sessionFromDB },
 								}
@@ -224,7 +227,7 @@ export default function LeadUploadModal({
 		};
 
 		restoreState();
-	}, [open, campaignId]);
+	}, [open, dbKey]);
 
 	const handleClose = () => {
 		setValidLeads([]);
@@ -248,15 +251,15 @@ export default function LeadUploadModal({
 		if (fileInputRef.current) fileInputRef.current.value = "";
 		if (fixedFileInputRef.current) fixedFileInputRef.current.value = "";
 
-		setClearingFlag(userId, campaignId);
+		setClearingFlag(userId, dbKey);
 		const worker = new Worker(
 			new URL("../../workers/clearWorker.ts", import.meta.url),
 			{ type: "module" }
 		);
-		worker.postMessage({ userId, campaignId });
+		worker.postMessage({ userId, campaignId: dbKey });
 		worker.onmessage = e => {
 			if (e.data.type === "DONE") {
-				removeClearingFlag(userId, campaignId);
+				removeClearingFlag(userId, dbKey);
 			}
 			worker.terminate();
 		};
@@ -281,7 +284,6 @@ export default function LeadUploadModal({
 		try {
 			const { data } = await apiClient.get("/api/lead/session");
 			sessionId = data.uploadSessionId;
-			console.log(sessionId);
 			setUploadSessionId(sessionId);
 		} catch {
 			showNotification(
@@ -321,7 +323,7 @@ export default function LeadUploadModal({
 							await saveLeads(
 								batch,
 								userId,
-								campaignId,
+								dbKey,
 								"valid",
 								batchNumber,
 								sessionId
@@ -332,7 +334,7 @@ export default function LeadUploadModal({
 						await saveLeads(
 							invalid,
 							userId,
-							campaignId,
+							dbKey,
 							"invalid",
 							0,
 							sessionId
@@ -395,13 +397,13 @@ export default function LeadUploadModal({
 			const { type, valid, invalid, message } = e.data;
 			if (type === "DONE") {
 				try {
-					await clearInvalidLeads(userId, campaignId);
+					await clearInvalidLeads(userId, dbKey);
 					const timestamp = Date.now();
 					const currentSessionId = uploadSessionId;
 					if (valid.length > 0) {
 						const existingRecords = await getLeadsByCampaign(
 							userId,
-							campaignId
+							dbKey
 						);
 						const maxBatch = existingRecords
 							.filter(r => r.type === "valid")
@@ -432,7 +434,7 @@ export default function LeadUploadModal({
 							await saveLeads(
 								batch,
 								userId,
-								campaignId,
+								dbKey,
 								"valid",
 								batchNumber,
 								currentSessionId
@@ -449,7 +451,7 @@ export default function LeadUploadModal({
 						await saveLeads(
 							renamedInvalid,
 							userId,
-							campaignId,
+							dbKey,
 							"invalid",
 							0,
 							currentSessionId
@@ -526,7 +528,7 @@ export default function LeadUploadModal({
 	};
 
 	const loadLeadsFromDB = async () => {
-		const records = await getLeadsByCampaign(userId, campaignId);
+		const records = await getLeadsByCampaign(userId, dbKey);
 		const valid = records.filter(r => r.type === "valid").map(r => r.data);
 		const invalid = records
 			.filter(r => r.type === "invalid")
@@ -540,15 +542,20 @@ export default function LeadUploadModal({
 		setUploadError(null);
 
 		try {
-			const pendingBatches = await getPendingBatches(userId, campaignId);
+			const pendingBatches = await getPendingBatches(userId, dbKey);
+
 			if (pendingBatches.size === 0) {
+				let alreadySaved = 0;
+				let alreadyFailed: Record<string, unknown>[] = [];
+
 				try {
 					const statsRes = await apiClient.get(
-						`/api/lead/session-stats/${campaignId}?uploadSessionId=${uploadSessionId}`
+						`/api/lead/session-stats/${dbKey}?uploadSessionId=${uploadSessionId}`
 					);
+					alreadySaved = statsRes.data.uploaded ?? 0;
 					setUploadProgress(prev => ({
 						...prev,
-						uploaded: statsRes.data.uploaded ?? 0,
+						uploaded: alreadySaved,
 					}));
 				} catch (err) {
 					showNotification(
@@ -556,12 +563,14 @@ export default function LeadUploadModal({
 						"error"
 					);
 				}
+
 				try {
 					const res = await apiClient.get(
-						`/api/lead/failed/${campaignId}`,
+						`/api/lead/failed/${dbKey}`,
 						{ params: { uploadSessionId } }
 					);
-					setFailedLeads(res.data.data);
+					alreadyFailed = res.data.data ?? [];
+					setFailedLeads(alreadyFailed);
 				} catch (err) {
 					setFailedLeads([]);
 					showNotification(
@@ -569,11 +578,29 @@ export default function LeadUploadModal({
 						"error"
 					);
 				}
+
+				if (alreadySaved === 0) {
+					showNotification(
+						"No leads were saved. Please check failed leads.",
+						"error"
+					);
+				} else if (alreadyFailed.length > 0) {
+					showNotification(
+						`${alreadySaved} leads saved, ${alreadyFailed.length} failed.`,
+						"warning"
+					);
+				} else {
+					showNotification(
+						`${alreadySaved} leads uploaded successfully.`,
+						"success"
+					);
+				}
+
 				setIsUploadComplete(true);
 				return;
 			}
 
-			const allRecords = await getLeadsByCampaign(userId, campaignId);
+			const allRecords = await getLeadsByCampaign(userId, dbKey);
 			const totalBatches = new Set(
 				allRecords
 					.filter(r => r.type === "valid")
@@ -583,7 +610,7 @@ export default function LeadUploadModal({
 			let alreadyUploaded = 0;
 			try {
 				const statsRes = await apiClient.get(
-					`/api/lead/session-stats/${campaignId}?uploadSessionId=${uploadSessionId}`
+					`/api/lead/session-stats/${dbKey}?uploadSessionId=${uploadSessionId}`
 				);
 				alreadyUploaded = statsRes.data.uploaded ?? 0;
 			} catch (err) {
@@ -600,9 +627,7 @@ export default function LeadUploadModal({
 			});
 
 			let totalUploaded = alreadyUploaded;
-			const accumulatedFailed: Record<string, unknown>[] = [
-				...failedLeads,
-			];
+			const accumulatedFailed: Record<string, unknown>[] = [];
 
 			const sortedBatchNumbers = Array.from(pendingBatches.keys()).sort(
 				(a, b) => a - b
@@ -619,13 +644,8 @@ export default function LeadUploadModal({
 				const leads = batch.map(r => r.data);
 				const ids = batch.map(r => r.id);
 				const res = await apiClient.post(
-					`/api/lead/batch-upload/${campaignId}`,
-					{
-						leads,
-						batchNumber,
-						totalBatches,
-						uploadSessionId,
-					}
+					`/api/lead/batch-upload/${dbKey}`,
+					{ leads, batchNumber, totalBatches, uploadSessionId }
 				);
 				await markLeadsAsUploaded(ids);
 				totalUploaded =
@@ -643,18 +663,34 @@ export default function LeadUploadModal({
 
 			try {
 				const failedRes = await apiClient.get(
-					`/api/lead/failed/${campaignId}`,
+					`/api/lead/failed/${dbKey}`,
 					{ params: { uploadSessionId } }
 				);
-				setFailedLeads(failedRes.data.data);
+				const finalFailed = failedRes.data.data ?? [];
+				setFailedLeads(finalFailed);
+
+				if (totalUploaded === 0) {
+					showNotification(
+						"No leads were saved. Please check failed leads.",
+						"error"
+					);
+				} else if (finalFailed.length > 0) {
+					showNotification(
+						`${totalUploaded} leads saved, ${finalFailed.length} failed.`,
+						"warning"
+					);
+				} else {
+					showNotification(
+						`${totalUploaded} leads uploaded successfully.`,
+						"success"
+					);
+				}
 			} catch (err) {
 				showNotification(
 					getErrorMessage(err, "Failed to fetch failed leads"),
 					"error"
 				);
 			}
-
-			showNotification(`leads uploaded successfully`, "success");
 
 			setIsUploadComplete(true);
 		} catch (err) {
@@ -666,7 +702,6 @@ export default function LeadUploadModal({
 			setIsUploading(false);
 		}
 	};
-
 	const handleDownloadFailedLeads = () => {
 		if (failedLeads.length === 0) return;
 
@@ -726,18 +761,17 @@ export default function LeadUploadModal({
 
 	const handleDone = async () => {
 		setIsDone(true);
-		// await clearCampaignLeads(userId, campaignId);
-		setClearingFlag(userId, campaignId);
+		setClearingFlag(userId, dbKey);
 		const worker = new Worker(
 			new URL("../../workers/clearWorker.ts", import.meta.url),
 			{ type: "module" }
 		);
 
-		worker.postMessage({ userId, campaignId });
+		worker.postMessage({ userId, campaignId: dbKey });
 
 		worker.onmessage = e => {
 			if (e.data.type === "DONE") {
-				removeClearingFlag(userId, campaignId);
+				removeClearingFlag(userId, dbKey);
 				console.log("cleared in background via worker");
 			}
 			worker.terminate();

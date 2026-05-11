@@ -2,14 +2,9 @@ import mongoose from "mongoose";
 
 const callLogsSchema = new mongoose.Schema(
 	{
-		campaignId: {
+		campaignLeadId: {
 			type: mongoose.Schema.Types.ObjectId,
-			ref: "Campaign",
-			required: true,
-		},
-		leadId: {
-			type: mongoose.Schema.Types.ObjectId,
-			ref: "Lead",
+			ref: "CampaignLead",
 			required: true,
 		},
 		callerId: {

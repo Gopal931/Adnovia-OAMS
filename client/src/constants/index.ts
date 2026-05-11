@@ -44,7 +44,16 @@ export const activityLogActions = {
 	LEAD_CALLER_ASSIGNED: 9,
 	LEAD_STAGE_CHANGED: 10,
 	CALL_LOG_ADDED: 11,
+	LEAD_MOVED: 12,
+	LEAD_REMOVED_FROM_CAMPAIGN: 13,
 } as const;
+
+export const leadActivityActions = {
+	LEAD_UPLOADED: 1,
+	LEAD_UPDATED: 2,
+	LEAD_MOVED: 3,
+	LEAD_GLOBALLY_DELETED: 4,
+};
 
 export const callingStatusValues = {
 	New: 0,
@@ -129,3 +138,21 @@ export const STATUS_CONNECTED = [
 	"60",
 ];
 export const STATUS_INTERESTED = ["5", "15", "20", "25", "55"];
+
+export const LEAD_STATUS_COLORS: Record<number, string> = {
+	0: "#1976d2",
+	5: "#388e3c",
+	10: "#d32f2f",
+	15: "#f57c00",
+	20: "#0288d1",
+	25: "#7b1fa2",
+	30: "#9e9e9e",
+	35: "#616161",
+	40: "#ef5350",
+	45: "#ff9800",
+	50: "#ffc107",
+	55: "#43a047",
+	60: "#e53935",
+};
+
+export const STAGE_COLORS = ["#1976d2", "#f57c00", "#388e3c"];

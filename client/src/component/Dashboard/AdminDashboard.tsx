@@ -54,61 +54,16 @@ import { useNotification } from "../../contexts/NotificationContext";
 import { getErrorMessage } from "../common/index";
 import { fallbackImage } from "../../utils";
 import { Avatar } from "@mui/material";
-
-type DashboardMode = "today" | "week" | "month" | "custom";
-
-interface StagePipelineItem {
-	stage: number;
-	leads: number;
-}
-
-interface TopCaller {
-	rank: number;
-	callerId: string;
-	name: string;
-	totalCalls: number;
-	converted: number;
-	conversionRate: number;
-}
-
-interface RecentLead {
-	_id: string;
-	firstName: string;
-	middleName?: string;
-	lastName?: string;
-	schoolName: string;
-	class: string;
-	sourceOfLead: string;
-	leadStatus: number;
-	createdAt: string;
-}
-
-interface LeadSource {
-	source: string;
-	count: number;
-}
-
-interface Campaign {
-	_id: string;
-	campaignName: string;
-}
-
-interface AdminDashData {
-	totalLeads: number;
-	admitted: number;
-	conversionRate: number;
-	activeCampaigns: number;
-	callerCount: number;
-	hot: number;
-	warm: number;
-	cold: number;
-	stagePipeline: StagePipelineItem[];
-	leadsByStatus: Record<number, number>;
-	recentLeads: RecentLead[];
-	topCallers: TopCaller[];
-	leadSources: LeadSource[];
-	campaigns: Campaign[];
-}
+import type {
+	DashboardMode,
+	StagePipelineItem,
+	RecentLead,
+	AdminDashData,
+	CallDetail,
+	ActivityDataPoint,
+	GrowthDataPoint,
+} from "../../types/index";
+import { LEAD_STATUS_COLORS, STAGE_COLORS } from "../../constants/index";
 
 const getEmptyDashData = (
 	previousData: AdminDashData | null
@@ -138,45 +93,6 @@ const EMPTY_STAGE_PIPELINE: StagePipelineItem[] = [
 	{ stage: 2, leads: 0 },
 	{ stage: 3, leads: 0 },
 ];
-
-interface CallDetail {
-	leadName: string;
-	campaign: string;
-	status: string;
-	actualStatus: number;
-	time: string;
-}
-
-interface ActivityDataPoint {
-	label: string;
-	connected: number;
-	notConnected: number;
-	followUps: number;
-	details: CallDetail[];
-}
-
-interface GrowthDataPoint {
-	label: string;
-	value: number;
-}
-
-const STAGE_COLORS = ["#1976d2", "#f57c00", "#388e3c"];
-
-const LEAD_STATUS_COLORS: Record<number, string> = {
-	0: "#1976d2",
-	5: "#388e3c",
-	10: "#d32f2f",
-	15: "#f57c00",
-	20: "#0288d1",
-	25: "#7b1fa2",
-	30: "#9e9e9e",
-	35: "#616161",
-	40: "#ef5350",
-	45: "#ff9800",
-	50: "#ffc107",
-	55: "#43a047",
-	60: "#e53935",
-};
 
 const modeLabel: Record<DashboardMode, string> = {
 	today: "Today",
@@ -374,7 +290,12 @@ const AdminDashboard = () => {
 
 	const handleBarClick = useCallback(
 		(data: { activeLabel?: string | number }) => {
-			if (!data?.activeLabel) return;
+			if (
+				data?.activeLabel === undefined ||
+				data?.activeLabel === null ||
+				data.activeLabel === ""
+			)
+				return;
 			const pt = activityData.find(c => c.label === data.activeLabel);
 			if (!pt || !pt.details || pt.details.length === 0) return;
 			setModalData({ label: pt.label, details: pt.details });
@@ -561,7 +482,6 @@ const AdminDashboard = () => {
 		(sum, item) => sum + item.value,
 		0
 	);
-	// if (dashLoading) return <FullScreenLoader />;
 	if (dashLoading && dashData === null) return <FullScreenLoader />;
 
 	return (
@@ -726,7 +646,7 @@ const AdminDashboard = () => {
 						</Grid>
 						<Grid size={{ xs: 12, sm: 6, lg: 3 }}>
 							<StatCard
-								title="Conversion Rate (Admitted lead)"
+								title="Conversion Rate (Admitted)"
 								value={`${dashData?.conversionRate ?? 0}%`}
 								icon={TrendingUpOutlinedIcon}
 								iconBg="rgba(25, 118, 210, 0.08)"
@@ -1864,6 +1784,8 @@ const AdminDashboard = () => {
 																			"hidden",
 																		textOverflow:
 																			"ellipsis",
+																		textTransform:
+																			"capitalize",
 																	}}
 																>
 																	<MuiTooltip
@@ -1992,7 +1914,6 @@ const AdminDashboard = () => {
 														}}
 													/>
 
-													{/* Name + School + Class + Source */}
 													<Box
 														sx={{
 															flex: 1,
@@ -2002,6 +1923,10 @@ const AdminDashboard = () => {
 														<Typography
 															variant="body2"
 															fontWeight={700}
+															sx={{
+																textTransform:
+																	"capitalize",
+															}}
 															noWrap
 														>
 															{lead.name}

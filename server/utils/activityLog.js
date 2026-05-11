@@ -1,6 +1,7 @@
-import { ActivityLog } from "../models/ActivityLog.js";
+import { CampaignActivity } from "../models/CampaignActivity.js";
+import { LeadActivity } from "../models/LeadActivity.js";
 
-export const logActivity = async ({
+export const logCampaignActivity = async ({
 	createdBy,
 	action,
 	summary,
@@ -9,7 +10,7 @@ export const logActivity = async ({
 	metadata = null,
 }) => {
 	try {
-		await ActivityLog.create({
+		await CampaignActivity.create({
 			createdBy: createdBy._id,
 			action,
 			summary,
@@ -18,6 +19,26 @@ export const logActivity = async ({
 			metadata,
 		});
 	} catch (err) {
-		console.error("logActivity failed:", err.message);
+		console.error("logCampaignActivity failed:", err.message);
+	}
+};
+
+export const logLeadActivity = async ({
+	createdBy,
+	action,
+	summary,
+	leadId,
+	metadata = null,
+}) => {
+	try {
+		await LeadActivity.create({
+			createdBy: createdBy._id,
+			action,
+			summary,
+			leadId,
+			metadata,
+		});
+	} catch (err) {
+		console.error("logLeadActivity failed:", err.message);
 	}
 };

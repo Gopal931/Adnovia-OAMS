@@ -3,6 +3,7 @@ export interface Session {
 	email: string;
 	firstName: string;
 	secondName: string;
+	lastName: string;
 	mobile: string;
 	role: number;
 	createdAt: string;
@@ -100,10 +101,14 @@ export interface Lead {
 	lastCallDate?: string;
 	stage: number;
 	remarks?: string[];
+	createdAt?: string;
+	campaignCount?: number;
 }
 
 export type LeadRow = {
 	_id: string;
+	leadId?: string;
+	campaignId?: string;
 	firstName?: string;
 	middleName?: string;
 	lastName?: string;
@@ -213,9 +218,13 @@ export type RecentLead = {
 	firstName?: string;
 	middleName?: string;
 	lastName?: string;
+	schoolName?: string;
+	class?: string;
 	leadStatus: number;
+	sourceOfLead?: string;
 	lastCallDate?: string;
 	campaignId?: { _id: string; campaignName: string };
+	createdAt: string;
 };
 
 export type DashboardData = {
@@ -333,8 +342,6 @@ export type CallLog = {
 	campusLocation?: string;
 	uspsExplained?: string;
 	nextAction?: string;
-	isOwnLog?: boolean;
-	isLimitedView?: boolean;
 };
 
 export type LeadDetail = {
@@ -362,3 +369,107 @@ export type LeadDetail = {
 	assignedCaller?: CallerUser | null;
 	callLogsCount?: number;
 };
+
+export type LeadCampaign = {
+	campaignId: string;
+	campaignName: string;
+	campaignStatus: string;
+	leadStage: number;
+	addedAt: string;
+	sourceType: "new" | "reused" | "moved";
+	leadStatus: number;
+	assignedCaller: {
+		id: string;
+		firstName: string;
+		lastName: string;
+		email: string;
+	};
+};
+
+export interface TimelineItem {
+	_id: string;
+	source: "lead" | "campaign";
+	action: number;
+	actionText: string;
+	summary: string;
+	createdAt: string;
+	createdBy?: {
+		_id: string;
+		firstName: string;
+		lastName?: string;
+		email?: string;
+		role?: string;
+	};
+	campaign?: {
+		_id: string;
+		campaignName: string;
+		campaignStatus: string;
+		campaignType: string;
+	} | null;
+	metadata?: Record<string, unknown>;
+}
+
+export interface LeadInfo {
+	_id: string;
+	firstName: string;
+	lastName?: string;
+	studentMobile?: string;
+	parentMobile?: string;
+	whatsappNumber?: string;
+}
+
+export interface UserOption {
+	_id: string;
+	firstName: string;
+	lastName?: string;
+	email?: string;
+}
+
+export interface StagePipelineItem {
+	stage: number;
+	leads: number;
+}
+
+export interface TopCaller {
+	rank: number;
+	callerId: string;
+	name: string;
+	totalCalls: number;
+	converted: number;
+	conversionRate: number;
+}
+
+export interface LeadSource {
+	source: string;
+	count: number;
+}
+
+export interface ActivityDataPoint {
+	label: string;
+	connected: number;
+	notConnected: number;
+	followUps: number;
+	details: CallDetail[];
+}
+
+export interface AdminDashData {
+	totalLeads: number;
+	admitted: number;
+	conversionRate: number;
+	activeCampaigns: number;
+	callerCount: number;
+	hot: number;
+	warm: number;
+	cold: number;
+	stagePipeline: StagePipelineItem[];
+	leadsByStatus: Record<number, number>;
+	recentLeads: RecentLead[];
+	topCallers: TopCaller[];
+	leadSources: LeadSource[];
+	campaigns: Campaign[];
+}
+
+export interface GrowthDataPoint {
+	label: string;
+	value: number;
+}

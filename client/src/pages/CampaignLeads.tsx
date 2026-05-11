@@ -61,6 +61,7 @@ import { leadStatusColor, getErrorMessage } from "../component/common/index";
 import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
 import { usePageFilters } from "../hooks/usePageFilters";
 import { useFilterStore } from "../store/index";
+import AddIcCallOutlinedIcon from "@mui/icons-material/AddIcCallOutlined";
 
 const getCallerLabel = (caller: CampaignAssignedCaller) => {
 	const fullName =
@@ -157,7 +158,11 @@ const CallerFilterSelect = memo(function CallerFilterSelect({
 						size="small"
 						sx={{ p: 0, mr: 1 }}
 					/>
-					<Typography fontSize={13} noWrap>
+					<Typography
+						fontSize={13}
+						noWrap
+						sx={{ textTransform: "capitalize" }}
+					>
 						{getCallerLabel(caller)}
 					</Typography>
 				</MenuItem>
@@ -174,7 +179,7 @@ const defaultLeadFilters = {
 	callerFilter: [] as string[],
 };
 
-function LeadsPage() {
+function CampaignLeads() {
 	const { id } = useParams<{ id: string }>();
 	const { showNotification } = useNotification();
 	const { user } = useAuth();
@@ -315,7 +320,7 @@ function LeadsPage() {
 							noWrap
 							onClick={e => {
 								e.stopPropagation();
-								setPreviewLead(params.row._id);
+								setPreviewLead(params.row.leadId);
 							}}
 							sx={{
 								minWidth: 0,
@@ -323,6 +328,7 @@ function LeadsPage() {
 								cursor: "pointer",
 								color: "primary.main",
 								"&:hover": { textDecoration: "underline" },
+								textTransform: "capitalize",
 							}}
 						>
 							{name}
@@ -438,7 +444,12 @@ function LeadsPage() {
 											title={caller.email}
 											placement="bottom"
 										>
-											<Typography variant="body2">
+											<Typography
+												variant="body2"
+												sx={{
+													textTransform: "capitalize",
+												}}
+											>
 												{[
 													caller.firstName,
 													caller.lastName,
@@ -461,6 +472,45 @@ function LeadsPage() {
 					},
 				]
 			: []),
+		{
+			field: "callLogs",
+			headerName: "Add Call Logs",
+			width: 110,
+			sortable: false,
+			filterable: false,
+			disableColumnMenu: true,
+			align: "center",
+			headerAlign: "center",
+			renderCell: params => (
+				<Box
+					sx={{
+						width: "100%",
+						height: "100%",
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+					}}
+				>
+					<Tooltip title="Add Call Log">
+						<IconButton
+							size="small"
+							color="primary"
+							onClick={e => {
+								e.stopPropagation();
+
+								setActiveMenuRow(params.row);
+
+								setEditLeadMode("call-log");
+
+								setEditLeadOpen(true);
+							}}
+						>
+							<AddIcCallOutlinedIcon fontSize="small" />
+						</IconButton>
+					</Tooltip>
+				</Box>
+			),
+		},
 		{
 			field: "actions",
 			headerName: "Actions",
@@ -563,7 +613,10 @@ function LeadsPage() {
 				stage: activeStage + 1,
 			});
 
-			showNotification(res.data.message, "success");
+			showNotification(
+				res.data.message,
+				res.data.success ? "success" : "warning"
+			);
 
 			handleAssignCallerDialogClose();
 			clearLeadSelection();
@@ -805,6 +858,7 @@ function LeadsPage() {
 		activeStage,
 		statusFilter,
 		callerFilter,
+		leadsRefreshKey,
 	]);
 
 	const handleDeleteLead = async () => {
@@ -1034,7 +1088,11 @@ function LeadsPage() {
 								variant="body2"
 								fontWeight={600}
 								noWrap
-								sx={{ flex: 1, mr: 1 }}
+								sx={{
+									flex: 1,
+									mr: 1,
+									textTransform: "capitalize",
+								}}
 							>
 								{getLeadName(lead) || lead._id}
 							</Typography>
@@ -1081,6 +1139,7 @@ function LeadsPage() {
 							<Typography
 								variant="caption"
 								color="text.secondary"
+								sx={{ textTransform: "capitalize" }}
 							>
 								{lead.assignedCaller?.firstName
 									? [
@@ -1664,7 +1723,7 @@ function LeadsPage() {
 				</MenuItem>
 				<MenuItem
 					onClick={() => {
-						setPreviewLead(activeMenuRow?._id ?? null);
+						setPreviewLead(activeMenuRow?.leadId ?? null);
 						setRowMenuAnchor(null);
 						setActiveMenuRow(null);
 					}}
@@ -1716,7 +1775,8 @@ function LeadsPage() {
 					setActiveMenuRow(null);
 				}}
 				availableCallers={availableCallers}
-				leadToEdit={activeMenuRow}
+				leadId={activeMenuRow?.leadId}
+				campaignId={id}
 				onSuccess={() => {
 					setLeadCache({});
 					setLeadsRefreshKey(prev => prev + 1);
@@ -1843,10 +1903,11 @@ function LeadsPage() {
 				open={Boolean(previewLead)}
 				onClose={() => setPreviewLead(null)}
 				leadId={previewLead}
+				campaignId={id}
 				showHistory={access.isAdmin}
 			/>
 		</Stack>
 	);
 }
 
-export default LeadsPage;
+export default CampaignLeads;

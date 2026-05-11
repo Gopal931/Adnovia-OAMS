@@ -4,14 +4,20 @@ import { Lead } from "../models/Lead.js";
 import { Operation } from "../models/Operation.js";
 import { FailedLead } from "../models/FailedLead.js";
 import { leadValidationSchema } from "../validations/lead.validation.js";
-import { activityLogActions, rolesValues } from "../constants/index.js";
-import { logActivity } from "../utils/activityLog.js";
+import {
+	activityLogActions,
+	rolesValues,
+	leadActivityActions,
+} from "../constants/index.js";
+import { logCampaignActivity, logLeadActivity } from "../utils/activityLog.js";
 import { getSignedRecordingUrl } from "../utils/getSignedRecordingUrl.js";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { spacesClient } from "../config/spaces.js";
 import { APP_CONFIG } from "../config/env.js";
 import { CallLogs } from "../models/CallLogs.js";
 import path from "path";
+import { CampaignLead } from "../models/CampaignLead.js";
+import { CampaignActivity } from "../models/CampaignActivity.js";
 const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const detectLeadChanges = (
@@ -188,14 +194,16 @@ export const createUploadSession = async (req, res) => {
 	}
 };
 
-export const uploadLeadBatch = async (req, res) => {
+export const uploadLead = async (req, res) => {
 	try {
 		const { id: campaignId } = req.params;
 		const { leads, batchNumber, totalBatches, uploadSessionId } = req.body;
 
-		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
+		const isGlobal = campaignId === "global";
+
+		if (!isGlobal && !mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({
-				message: "Something went wrong. Please go back and try again.",
+				message: "Invalid campaign ID provided.",
 			});
 		}
 
@@ -214,18 +222,20 @@ export const uploadLeadBatch = async (req, res) => {
 			});
 		}
 
-		const campaign = await Campaign.findById(campaignId);
-		if (!campaign) {
-			return res.status(404).json({
-				message: "Campaign not found. Please go back and try again.",
-			});
-		}
+		let campaign = null;
 
-		if (campaign.campaignStatus === "Inactive") {
-			return res.status(400).json({
-				message:
-					"Campaign is inactive. Please activate it before uploading leads.",
-			});
+		if (!isGlobal) {
+			campaign = await Campaign.findById(campaignId);
+
+			if (!campaign) {
+				return res.status(404).json({ message: "Campaign not found." });
+			}
+
+			if (campaign.campaignStatus === "Inactive") {
+				return res
+					.status(400)
+					.json({ message: "Campaign is inactive." });
+			}
 		}
 
 		if (!Array.isArray(leads) || leads.length === 0) {
@@ -236,26 +246,22 @@ export const uploadLeadBatch = async (req, res) => {
 		}
 
 		const existingOperation = await Operation.findOne({
-			campaignId,
+			campaignId: isGlobal
+				? null
+				: new mongoose.Types.ObjectId(campaignId),
 			batchNumber,
 			uploadSessionId,
 			status: { $in: ["completed", "failed"] },
 		});
 
 		if (existingOperation) {
-			console.log(`Batch ${batchNumber} already processed, skipping`);
 			const sessionUploaded = await getSessionUploadedCount(
-				campaignId,
+				isGlobal ? null : new mongoose.Types.ObjectId(campaignId),
 				uploadSessionId
 			);
 			const existingFailedLeads = await FailedLead.find(
-				{
-					operationId: existingOperation._id,
-				},
-				{
-					data: 1,
-					failedReason: 1,
-				}
+				{ operationId: existingOperation._id },
+				{ data: 1, failedReason: 1 }
 			);
 			return res.status(200).json({
 				success: true,
@@ -273,7 +279,9 @@ export const uploadLeadBatch = async (req, res) => {
 		}
 
 		const operation = await Operation.create({
-			campaignId,
+			campaignId: isGlobal
+				? null
+				: new mongoose.Types.ObjectId(campaignId),
 			uploadedBy: req.user._id,
 			uploadSessionId,
 			batchNumber,
@@ -284,123 +292,167 @@ export const uploadLeadBatch = async (req, res) => {
 
 		const { valid: zodValid, failed: zodFailed } = validateLeads(leads);
 
-		const firstNames = zodValid.map(lead =>
-			lead.firstName.trim().toLowerCase()
-		);
+		const cleanLeads = zodValid.map(lead => ({
+			...lead,
+			firstName: lead.firstName?.trim().toLowerCase(),
+			middleName: lead.middleName?.trim().toLowerCase(),
+			lastName: lead.lastName?.trim().toLowerCase(),
+		}));
 
-		const mobileNumbers = zodValid.flatMap(lead =>
-			[lead.studentMobile, lead.parentMobile, lead.whatsappNumber].filter(
-				Boolean
-			)
-		);
+		const mappedLeads = cleanLeads.map(lead => ({
+			...lead,
+		}));
 
-		const existingLeads =
-			mobileNumbers.length > 0
-				? await Lead.find(
-						{
-							campaignId: new mongoose.Types.ObjectId(campaignId),
-							isDeleted: { $ne: true },
-							firstName: {
-								$in: firstNames.map(
-									n => new RegExp(`^${n}$`, "i")
-								),
-							},
-							$or: [
-								{ studentMobile: { $in: mobileNumbers } },
-								{ parentMobile: { $in: mobileNumbers } },
-								{ whatsappNumber: { $in: mobileNumbers } },
-							],
-						},
-						{
-							firstName: 1,
-							studentMobile: 1,
-							parentMobile: 1,
-							whatsappNumber: 1,
-						}
-					)
-				: [];
-
-		const duplicates = [];
-		const cleanLeads = [];
-
-		for (const lead of zodValid) {
-			const leadName = lead.firstName.trim().toLowerCase();
-
-			const leadMobiles = [
-				lead.studentMobile,
-				lead.parentMobile,
-				lead.whatsappNumber,
-			].filter(Boolean);
-
-			const isDuplicate = existingLeads.some(existing => {
-				const nameMatch =
-					existing.firstName.trim().toLowerCase() === leadName;
-				if (!nameMatch) return false;
-
-				const existingMobiles = [
-					existing.studentMobile,
-					existing.parentMobile,
-					existing.whatsappNumber,
-				].filter(Boolean);
-
-				return leadMobiles.some(m => existingMobiles.includes(m));
+		let insertedLeads = [];
+		let duplicateLeads = [];
+		let writeErrors = [];
+		try {
+			insertedLeads = await Lead.insertMany(mappedLeads, {
+				ordered: false,
 			});
-
-			if (isDuplicate) {
-				duplicates.push(lead);
+		} catch (err) {
+			if (err.name === "MongoBulkWriteError") {
+				insertedLeads = err.insertedDocs ?? [];
+				for (const we of err.writeErrors ?? []) {
+					const code = we.code ?? we.err?.code ?? we.toJSON?.()?.code;
+					if (code === 11000) {
+						duplicateLeads.push(mappedLeads[we.index]);
+					} else {
+						writeErrors.push(we);
+					}
+				}
 			} else {
-				cleanLeads.push(lead);
+				throw err;
 			}
 		}
 
-		let insertedLeads = [];
-		let writeErrors = [];
+		let reusedLeads = [];
+		let failedDuplicateDocs = [];
 
-		if (cleanLeads.length > 0) {
-			const mappedLeads = cleanLeads.map(lead => ({
-				...lead,
-				campaignId: new mongoose.Types.ObjectId(campaignId),
-			}));
+		if (duplicateLeads.length > 0) {
+			if (isGlobal) {
+				for (const dup of duplicateLeads) {
+					failedDuplicateDocs.push({
+						data: dup,
+						failedReason: "Lead already exists in this plateform.",
+					});
+				}
+			} else {
+				const duplicateQueries = duplicateLeads.map(l => ({
+					studentMobile: l.studentMobile,
+					parentMobile: l.parentMobile,
+					whatsappNumber: l.whatsappNumber,
+					firstName: l.firstName,
+				}));
 
-			try {
-				insertedLeads = await Lead.insertMany(mappedLeads, {
-					ordered: false,
-				});
-			} catch (err) {
-				if (err.name === "MongoBulkWriteError") {
-					insertedLeads = err.insertedDocs ?? [];
-					writeErrors = err.writeErrors ?? [];
-				} else {
-					throw err;
+				const existingGlobalLeads = await Lead.find({
+					$or: duplicateQueries,
+					isDeleted: { $ne: true },
+				}).select(
+					"_id studentMobile parentMobile whatsappNumber  firstName "
+				);
+
+				const insertedLeadIds = new Set(
+					insertedLeads.map(l => l._id.toString())
+				);
+
+				const existingLeadIds = existingGlobalLeads
+					.filter(l => !insertedLeadIds.has(l._id.toString()))
+					.map(l => l._id);
+
+				const existingLinks = await CampaignLead.find(
+					{
+						campaignId: new mongoose.Types.ObjectId(campaignId),
+						leadId: { $in: existingLeadIds },
+						isRemoved: { $ne: true },
+					},
+					{ leadId: 1 }
+				);
+
+				const alreadyInCampaignLeadIds = new Set(
+					existingLinks.map(link => link.leadId.toString())
+				);
+
+				const uniqueReusedLeadIds = new Set();
+
+				for (const dup of duplicateLeads) {
+					const globalMatch = existingGlobalLeads.find(
+						l =>
+							l.studentMobile === dup.studentMobile &&
+							l.parentMobile === dup.parentMobile &&
+							l.whatsappNumber === dup.whatsappNumber &&
+							l.firstName === dup.firstName
+					);
+					const globalIdStr = globalMatch?._id?.toString();
+
+					if (!globalIdStr) {
+						failedDuplicateDocs.push({
+							data: dup,
+							failedReason: "Duplicate lead error.",
+						});
+						continue;
+					}
+
+					if (insertedLeadIds.has(globalIdStr)) {
+						failedDuplicateDocs.push({
+							data: dup,
+							failedReason:
+								"Duplicate lead in the same upload operation.",
+						});
+					} else if (alreadyInCampaignLeadIds.has(globalIdStr)) {
+						failedDuplicateDocs.push({
+							data: dup,
+							failedReason:
+								"Lead already exists in this campaign.",
+						});
+					} else {
+						if (!uniqueReusedLeadIds.has(globalIdStr)) {
+							uniqueReusedLeadIds.add(globalIdStr);
+							reusedLeads.push({
+								_id: new mongoose.Types.ObjectId(globalIdStr),
+							});
+						} else {
+							failedDuplicateDocs.push({
+								data: dup,
+								failedReason:
+									"Duplicate lead in the same upload operation.",
+							});
+						}
+					}
 				}
 			}
 		}
 
 		const failedDocs = [
 			...zodFailed.map(({ data, failedReason }) => ({
-				campaignId: new mongoose.Types.ObjectId(campaignId),
+				campaignId: isGlobal
+					? null
+					: new mongoose.Types.ObjectId(campaignId),
 				operationId: operation._id,
 				uploadedBy: req.user._id,
 				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
 				data,
 				failedReason,
 			})),
-			...duplicates.map(lead => ({
-				campaignId: new mongoose.Types.ObjectId(campaignId),
-				operationId: operation._id,
-				uploadedBy: req.user._id,
-				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
-				data: lead,
-				failedReason:
-					"Duplicate lead - already exists in this campaign",
-			})),
 			...writeErrors.map(e => ({
-				campaignId: new mongoose.Types.ObjectId(campaignId),
+				campaignId: isGlobal
+					? null
+					: new mongoose.Types.ObjectId(campaignId),
 				operationId: operation._id,
 				uploadedBy: req.user._id,
 				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
-				data: cleanLeads[e.index],
-				failedReason: e.errmsg || e.message || "Database write error",
+				data: mappedLeads[e.index],
+				failedReason: e.errmsg || "Database write error",
+			})),
+			...failedDuplicateDocs.map(({ data, failedReason }) => ({
+				campaignId: isGlobal
+					? null
+					: new mongoose.Types.ObjectId(campaignId),
+				operationId: operation._id,
+				uploadedBy: req.user._id,
+				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
+				data,
+				failedReason,
 			})),
 		];
 
@@ -412,13 +464,52 @@ export const uploadLeadBatch = async (req, res) => {
 			}
 		}
 
-		if (insertedLeads.length === 0) {
+		if (insertedLeads.length === 0 && reusedLeads.length === 0) {
 			await Operation.findByIdAndUpdate(operation._id, {
 				status: "failed",
-				failedReason: "All leads failed — zod or db validation",
+				failedReason:
+					"All leads failed — validation or duplicate errors",
 			});
+
+			if (batchNumber === totalBatches) {
+				const queryId = isGlobal
+					? null
+					: new mongoose.Types.ObjectId(campaignId);
+				const totalFailed = await FailedLead.countDocuments({
+					campaignId: queryId,
+					uploadSessionId,
+				});
+
+				if (!isGlobal) {
+					await logCampaignActivity({
+						createdBy: req.user,
+						action: activityLogActions.LEAD_BATCH_UPLOADED,
+						summary: `${req.user.firstName} tried uploading to "${campaign.campaignName}" — all ${totalFailed} lead${totalFailed !== 1 ? "s" : ""} failed`,
+						campaignId: new mongoose.Types.ObjectId(campaignId),
+						metadata: {
+							totalSaved: 0,
+							totalFailed,
+							uploadSessionId,
+						},
+					});
+				} else {
+					await logLeadActivity({
+						createdBy: req.user,
+						action: leadActivityActions.LEAD_UPLOADED,
+						summary: `${req.user.firstName} tried uploading ${totalFailed} lead${totalFailed !== 1 ? "s" : ""} to the platform — leads already exist`,
+						leadId: null,
+						metadata: {
+							uploadSessionId,
+							isGlobal: true,
+							totalCreated: 0,
+							totalFailed,
+						},
+					});
+				}
+			}
+
 			const sessionUploaded = await getSessionUploadedCount(
-				campaignId,
+				isGlobal ? null : new mongoose.Types.ObjectId(campaignId),
 				uploadSessionId
 			);
 			return res.status(200).json({
@@ -435,26 +526,65 @@ export const uploadLeadBatch = async (req, res) => {
 			});
 		}
 
+		const allProcessedLeadIds = [
+			...insertedLeads.map(l => l._id),
+			...reusedLeads.map(l => l._id),
+		];
+
 		await Operation.findByIdAndUpdate(operation._id, {
 			status: "completed",
-			leadIds: insertedLeads.map(l => l._id),
+			leadIds: allProcessedLeadIds,
 		});
+		if (!isGlobal) {
+			const newLeadDocs = insertedLeads.map(lead => ({
+				leadId: lead._id,
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				sourceType: "new",
+			}));
 
-		try {
-			await Campaign.findByIdAndUpdate(campaignId, {
-				$inc: { leadCount: insertedLeads.length },
-			});
-		} catch (err) {
-			console.error("Failed to update leadCount:", err.message);
+			const reusedLeadDocs = reusedLeads.map(lead => ({
+				leadId: lead._id,
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				sourceType: "reused",
+			}));
+
+			const campaignLeadDocs = [...newLeadDocs, ...reusedLeadDocs];
+
+			if (campaignLeadDocs.length > 0) {
+				try {
+					await CampaignLead.insertMany(campaignLeadDocs, {
+						ordered: false,
+					});
+				} catch (err) {
+					console.error(
+						"Failed to create CampaignLead links:",
+						err.message
+					);
+				}
+			}
+		}
+
+		if (!isGlobal) {
+			try {
+				await Campaign.findByIdAndUpdate(campaignId, {
+					$inc: {
+						leadCount: insertedLeads.length + reusedLeads.length,
+					},
+				});
+			} catch (err) {
+				console.error("Failed to update leadCount:", err.message);
+			}
 		}
 
 		console.log(
-			`Batch ${batchNumber}/${totalBatches} done — ${insertedLeads.length} saved, ${duplicates.length} duplicates, ${failedDocs.length} failed`
+			`Batch ${batchNumber}/${totalBatches} done — ${insertedLeads.length} new, ${reusedLeads.length} reused, ${failedDocs.length} failed`
 		);
 
-		if (batchNumber === totalBatches) {
+		if (batchNumber === totalBatches && !isGlobal) {
+			const queryId = new mongoose.Types.ObjectId(campaignId);
+
 			const ops = await Operation.find({
-				campaignId,
+				campaignId: queryId,
 				uploadSessionId,
 				status: "completed",
 			});
@@ -465,15 +595,15 @@ export const uploadLeadBatch = async (req, res) => {
 			);
 
 			const totalFailed = await FailedLead.countDocuments({
-				campaignId,
+				campaignId: queryId,
 				uploadSessionId,
 			});
 
-			await logActivity({
+			await logCampaignActivity({
 				createdBy: req.user,
 				action: activityLogActions.LEAD_BATCH_UPLOADED,
-				summary: `${req.user.firstName} uploaded ${totalSaved} leads`,
-				campaignId,
+				summary: `${req.user.firstName} uploaded ${totalSaved} lead${totalSaved !== 1 ? "s" : ""} to "${campaign.campaignName}"`,
+				campaignId: queryId,
 				metadata: {
 					totalSaved,
 					totalFailed,
@@ -481,13 +611,61 @@ export const uploadLeadBatch = async (req, res) => {
 				},
 			});
 		}
+
+		if (batchNumber === totalBatches) {
+			const queryId = isGlobal
+				? null
+				: new mongoose.Types.ObjectId(campaignId);
+
+			const sessionOps = await Operation.find({
+				campaignId: queryId,
+				uploadSessionId,
+				status: "completed",
+			});
+
+			const allSessionLeadIds = sessionOps.flatMap(
+				op => op.leadIds ?? []
+			);
+
+			const totalCreated = isGlobal
+				? allSessionLeadIds.length
+				: await CampaignLead.countDocuments({
+						campaignId: new mongoose.Types.ObjectId(campaignId),
+						leadId: { $in: allSessionLeadIds },
+						sourceType: "new",
+					});
+
+			const totalFailed = await FailedLead.countDocuments({
+				campaignId: queryId,
+				uploadSessionId,
+			});
+
+			if (totalCreated > 0 || totalFailed > 0) {
+				await logLeadActivity({
+					createdBy: req.user,
+					action: leadActivityActions.LEAD_UPLOADED,
+					summary: isGlobal
+						? `${req.user.firstName} added ${totalCreated} new lead${totalCreated !== 1 ? "s" : ""} to the platform${totalFailed > 0 ? ` (${totalFailed} failed)` : ""}`
+						: `${req.user.firstName} added ${totalCreated} new lead${totalCreated !== 1 ? "s" : ""} via "${campaign.campaignName}"${totalFailed > 0 ? ` (${totalFailed} failed)` : ""}`,
+					leadId: null,
+					metadata: {
+						uploadSessionId,
+						isGlobal,
+						totalCreated,
+						totalFailed,
+					},
+				});
+			}
+		}
+
 		const sessionUploaded = await getSessionUploadedCount(
-			campaignId,
+			isGlobal ? null : new mongoose.Types.ObjectId(campaignId),
 			uploadSessionId
 		);
+
 		return res.status(200).json({
 			success: true,
-			saved: insertedLeads.length,
+			saved: insertedLeads.length + reusedLeads.length,
 			failed: failedDocs.length,
 			batchNumber,
 			totalBatches,
@@ -511,7 +689,9 @@ export const getSessionStats = async (req, res) => {
 		const { id: campaignId } = req.params;
 		const { uploadSessionId } = req.query;
 
-		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
+		const isGlobal = campaignId === "global";
+
+		if (!isGlobal && !mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({ message: "Invalid campaign." });
 		}
 
@@ -522,8 +702,12 @@ export const getSessionStats = async (req, res) => {
 			return res.status(400).json({ message: "Invalid session." });
 		}
 
+		const queryId = isGlobal
+			? null
+			: new mongoose.Types.ObjectId(campaignId);
+
 		const operations = await Operation.find({
-			campaignId,
+			campaignId: queryId,
 			uploadSessionId,
 			status: "completed",
 		});
@@ -545,13 +729,19 @@ export const getFailedLeads = async (req, res) => {
 		const { id: campaignId } = req.params;
 		const { uploadSessionId } = req.query;
 
-		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
+		const isGlobal = campaignId === "global";
+
+		if (!isGlobal && !mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({
 				message: "Something went wrong. Please go back and try again.",
 			});
 		}
 
-		const query = { campaignId };
+		const queryId = isGlobal
+			? null
+			: new mongoose.Types.ObjectId(campaignId);
+
+		const query = { campaignId: queryId };
 
 		if (
 			uploadSessionId &&
@@ -564,7 +754,7 @@ export const getFailedLeads = async (req, res) => {
 
 			const operations = await Operation.find(
 				{
-					campaignId,
+					campaignId: queryId,
 					uploadSessionId: sessionObjectId,
 					status: { $in: ["completed", "failed"] },
 				},
@@ -603,6 +793,298 @@ export const getFailedLeads = async (req, res) => {
 	}
 };
 
+export const getAllLeads = async (req, res) => {
+	try {
+		const {
+			page = 1,
+			pageSize = 10,
+			search = "",
+			assigned = "",
+			campaignId = "",
+			startDate = "",
+			endDate = "",
+		} = req.query;
+
+		const skip = (parseInt(page) - 1) * parseInt(pageSize);
+		const limit = parseInt(pageSize);
+
+		const campaignIds = campaignId
+			? campaignId
+					.split(",")
+					.filter(id => mongoose.Types.ObjectId.isValid(id.trim()))
+					.map(id => new mongoose.Types.ObjectId(id.trim()))
+			: [];
+
+		const leadMatch = { isDeleted: { $ne: true } };
+
+		if (search) {
+			const normalizedSearch = search.trim();
+			const parts = normalizedSearch.split(/\s+/);
+
+			if (parts.length === 1) {
+				const escaped = escapeRegex(parts[0]);
+				leadMatch.$or = [
+					{ firstName: { $regex: escaped, $options: "i" } },
+					{ middleName: { $regex: escaped, $options: "i" } },
+					{ lastName: { $regex: escaped, $options: "i" } },
+					{ studentMobile: { $regex: escaped, $options: "i" } },
+					{ parentMobile: { $regex: escaped, $options: "i" } },
+					{ whatsappNumber: { $regex: escaped, $options: "i" } },
+				];
+			} else {
+				const first = escapeRegex(parts[0]);
+				const rest = escapeRegex(parts.slice(1).join(" "));
+				leadMatch.$and = [
+					{ firstName: { $regex: first, $options: "i" } },
+					{
+						$or: [
+							{ middleName: { $regex: rest, $options: "i" } },
+							{ lastName: { $regex: rest, $options: "i" } },
+						],
+					},
+				];
+			}
+		}
+
+		if (startDate || endDate) {
+			leadMatch.createdAt = {};
+			if (startDate) {
+				leadMatch.createdAt.$gte = new Date(startDate);
+			}
+			if (endDate) {
+				const end = new Date(endDate);
+				end.setHours(23, 59, 59, 999);
+				leadMatch.createdAt.$lte = end;
+			}
+		}
+
+		const pipeline = [];
+
+		if (Object.keys(leadMatch).length > 0) {
+			pipeline.push({ $match: leadMatch });
+		}
+
+		pipeline.push({
+			$lookup: {
+				from: "campaignleads",
+				localField: "_id",
+				foreignField: "leadId",
+				pipeline: [
+					{ $match: { isRemoved: { $ne: true } } },
+					{ $project: { campaignId: 1 } },
+				],
+				as: "campaignLeads",
+			},
+		});
+
+		if (assigned === "unassigned") {
+			pipeline.push({
+				$match: { campaignLeads: { $size: 0 } },
+			});
+		} else if (assigned === "assigned") {
+			pipeline.push({
+				$match: { "campaignLeads.0": { $exists: true } },
+			});
+		}
+
+		if (campaignIds.length > 0) {
+			pipeline.push({
+				$match: {
+					"campaignLeads.campaignId": { $in: campaignIds },
+				},
+			});
+		}
+
+		pipeline.push({
+			$addFields: {
+				campaignCount: { $size: "$campaignLeads" },
+			},
+		});
+
+		const countPipeline = [...pipeline, { $count: "total" }];
+
+		pipeline.push({ $sort: { createdAt: -1, _id: -1 } });
+		pipeline.push({ $skip: skip });
+		pipeline.push({ $limit: limit });
+		pipeline.push({
+			$project: {
+				_id: 1,
+				firstName: 1,
+				middleName: 1,
+				lastName: 1,
+				studentMobile: 1,
+				parentMobile: 1,
+				whatsappNumber: 1,
+				city: 1,
+				class: 1,
+				stream: 1,
+				schoolName: 1,
+				sourceOfLead: 1,
+				contactPerson: 1,
+				createdAt: 1,
+				campaignCount: 1,
+			},
+		});
+
+		const [data, countResult] = await Promise.all([
+			Lead.aggregate(pipeline),
+			Lead.aggregate(countPipeline),
+		]);
+
+		const total = countResult[0]?.total ?? 0;
+
+		return res.status(200).json({
+			success: true,
+			data,
+			total,
+			page: parseInt(page),
+			pageSize: limit,
+			totalPages: Math.ceil(total / limit),
+		});
+	} catch (err) {
+		console.error("getAllLeads error:", err);
+		res.status(500).json({
+			message: "Failed to fetch leads. Please try again.",
+		});
+	}
+};
+
+export const moveLeadsToCampaign = async (req, res) => {
+	try {
+		const { campaignId, leadIds } = req.body;
+
+		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
+			return res.status(400).json({ message: "Invalid campaign ID." });
+		}
+
+		if (!Array.isArray(leadIds) || leadIds.length === 0) {
+			return res.status(400).json({
+				message: "No leads provided. Please select at least one lead.",
+			});
+		}
+
+		const validLeadIds = leadIds
+			.filter(id => mongoose.Types.ObjectId.isValid(id))
+			.map(id => new mongoose.Types.ObjectId(id));
+
+		if (validLeadIds.length === 0) {
+			return res
+				.status(400)
+				.json({ message: "Invalid lead IDs provided." });
+		}
+
+		const campaign = await Campaign.findById(campaignId);
+
+		if (!campaign) {
+			return res.status(404).json({ message: "Campaign not found." });
+		}
+
+		if (campaign.campaignStatus === "Inactive") {
+			return res.status(400).json({
+				message: "Cannot move leads to an inactive campaign.",
+			});
+		}
+
+		const existingLeads = await Lead.find(
+			{
+				_id: { $in: validLeadIds },
+				isDeleted: { $ne: true },
+			},
+			{ _id: 1 }
+		);
+
+		if (existingLeads.length === 0) {
+			return res.status(404).json({ message: "No valid leads found." });
+		}
+
+		const existingLeadIds = existingLeads.map(l => l._id);
+
+		const existingLinks = await CampaignLead.find(
+			{
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				leadId: { $in: existingLeadIds },
+				isRemoved: { $ne: true },
+			},
+			{ leadId: 1 }
+		);
+
+		const alreadyInCampaignSet = new Set(
+			existingLinks.map(l => l.leadId.toString())
+		);
+
+		const skippedLeadIds = existingLinks.map(l => l.leadId);
+
+		const leadsToMove = existingLeadIds.filter(
+			id => !alreadyInCampaignSet.has(id.toString())
+		);
+
+		const skippedCount = alreadyInCampaignSet.size;
+
+		if (leadsToMove.length === 0) {
+			return res.status(400).json({
+				message:
+					skippedCount === 1
+						? "This lead is already in the selected campaign."
+						: `All ${skippedCount} leads are already in the selected campaign.`,
+			});
+		}
+
+		const campaignLeadDocs = leadsToMove.map(leadId => ({
+			leadId,
+			campaignId: new mongoose.Types.ObjectId(campaignId),
+			sourceType: "moved",
+		}));
+
+		await CampaignLead.insertMany(campaignLeadDocs, { ordered: false });
+
+		await Campaign.findByIdAndUpdate(campaignId, {
+			$inc: { leadCount: leadsToMove.length },
+		});
+
+		let message = `${leadsToMove.length} lead${leadsToMove.length > 1 ? "s" : ""} moved to successfully.`;
+
+		if (skippedCount > 0) {
+			message += ` ${skippedCount} lead${skippedCount > 1 ? "s were" : " was"} already in this campaign and skipped.`;
+		}
+
+		if (leadsToMove.length > 0) {
+			await logCampaignActivity({
+				createdBy: req.user,
+				action: activityLogActions.LEAD_MOVED,
+				summary: `${leadsToMove.length} lead${leadsToMove.length > 1 ? "s" : ""} added to "${campaign.campaignName}"`,
+				campaignId: campaign._id,
+				leadIds: leadsToMove,
+			});
+
+			await logLeadActivity({
+				createdBy: req.user,
+				action: leadActivityActions.LEAD_MOVED,
+				summary: `${leadsToMove.length} lead${leadsToMove.length > 1 ? "s" : ""} moved to campaign "${campaign.campaignName}"`,
+				leadId: null,
+				metadata: {
+					campaignId,
+					totalMoved: leadsToMove.length,
+					totalSkipped: skippedCount,
+					leadIds: leadsToMove,
+					skippedLeadIds,
+				},
+			});
+		}
+
+		return res.status(200).json({
+			success: true,
+			moved: leadsToMove.length,
+			skipped: skippedCount,
+			message,
+		});
+	} catch (err) {
+		console.error("moveLeadsToCampaign error:", err);
+		res.status(500).json({
+			message: "Failed to move leads. Please try again.",
+		});
+	}
+};
+
 export const getLeadsByCampaign = async (req, res) => {
 	try {
 		const { id: campaignId } = req.params;
@@ -621,18 +1103,25 @@ export const getLeadsByCampaign = async (req, res) => {
 			return res.status(400).json({ message: "Invalid campaign id" });
 		}
 
-		const query = {
-			campaignId: new mongoose.Types.ObjectId(campaignId),
-			isDeleted: { $ne: true },
+		const campaignObjectId = new mongoose.Types.ObjectId(campaignId);
+		const numericPage = Math.max(1, Number(page));
+		const numericLimit = Math.max(1, Number(limit));
+		const skip = (numericPage - 1) * numericLimit;
+
+		const campaignLeadMatch = {
+			campaignId: campaignObjectId,
+			isRemoved: { $ne: true },
 		};
+
 		if (req.user.role === rolesValues.Caller) {
-			query.assignedCaller = new mongoose.Types.ObjectId(req.user._id);
+			campaignLeadMatch.assignedCaller = new mongoose.Types.ObjectId(
+				req.user._id
+			);
 		}
 
-		if (stage) query.stage = Number(stage);
-		if (stream) query.stream = stream;
-		if (classVal) query.class = classVal;
-		if (leadStatus) query.leadStatus = Number(leadStatus);
+		if (stage) campaignLeadMatch.stage = Number(stage);
+		if (leadStatus) campaignLeadMatch.leadStatus = Number(leadStatus);
+
 		if (callerIds) {
 			const parts = callerIds.split(",");
 			const hasUnassigned = parts.includes("unassigned");
@@ -641,40 +1130,44 @@ export const getLeadsByCampaign = async (req, res) => {
 				.map(id => new mongoose.Types.ObjectId(id));
 
 			if (hasUnassigned && ids.length > 0) {
-				query.$or = [
+				campaignLeadMatch.$or = [
 					{ assignedCaller: null },
 					{ assignedCaller: { $exists: false } },
 					{ assignedCaller: { $in: ids } },
 				];
 			} else if (hasUnassigned) {
-				query.$or = [
+				campaignLeadMatch.$or = [
 					{ assignedCaller: null },
 					{ assignedCaller: { $exists: false } },
 				];
 			} else if (ids.length > 0) {
-				query.assignedCaller = { $in: ids };
+				campaignLeadMatch.assignedCaller = { $in: ids };
 			}
 		}
 
-		const normalizedSearch = String(search).trim();
+		const leadMatch = {};
 
-		if (normalizedSearch) {
+		if (stream) leadMatch.stream = stream;
+		if (classVal) leadMatch.class = classVal;
+
+		if (search) {
+			const normalizedSearch = String(search).trim();
 			const parts = normalizedSearch.split(/\s+/);
 
 			if (parts.length === 1) {
 				const escaped = escapeRegex(parts[0]);
-				query.$or = [
+				leadMatch.$or = [
 					{ firstName: { $regex: escaped, $options: "i" } },
 					{ middleName: { $regex: escaped, $options: "i" } },
 					{ lastName: { $regex: escaped, $options: "i" } },
 					{ studentMobile: { $regex: escaped, $options: "i" } },
-					{ whatsappNumber: { $regex: escaped, $options: "i" } },
 					{ parentMobile: { $regex: escaped, $options: "i" } },
+					{ whatsappNumber: { $regex: escaped, $options: "i" } },
 				];
 			} else {
 				const first = escapeRegex(parts[0]);
 				const rest = escapeRegex(parts.slice(1).join(" "));
-				query.$and = [
+				leadMatch.$and = [
 					{ firstName: { $regex: first, $options: "i" } },
 					{
 						$or: [
@@ -686,22 +1179,157 @@ export const getLeadsByCampaign = async (req, res) => {
 			}
 		}
 
-		const numericPage = Number(page);
-		const numericLimit = Number(limit);
+		const pipeline = [];
 
-		const [leads, total] = await Promise.all([
-			Lead.find(query)
-				.populate("assignedCaller", "firstName lastName email")
-				.populate("remarks.updatedBy", "firstName lastName")
-				.sort({ createdAt: -1, _id: -1 })
-				.skip((numericPage - 1) * numericLimit)
-				.limit(numericLimit),
-			Lead.countDocuments(query),
+		pipeline.push({ $match: campaignLeadMatch });
+
+		pipeline.push({
+			$lookup: {
+				from: "leads",
+				localField: "leadId",
+				foreignField: "_id",
+				as: "lead",
+			},
+		});
+
+		pipeline.push({
+			$unwind: { path: "$lead", preserveNullAndEmptyArrays: false },
+		});
+
+		pipeline.push({ $match: { "lead.isDeleted": { $ne: true } } });
+
+		if (Object.keys(leadMatch).length > 0) {
+			const prefixedMatch = {};
+			for (const [key, val] of Object.entries(leadMatch)) {
+				if (key === "$or") {
+					prefixedMatch.$or = val.map(condition =>
+						Object.fromEntries(
+							Object.entries(condition).map(([k, v]) => [
+								`lead.${k}`,
+								v,
+							])
+						)
+					);
+				} else if (key === "$and") {
+					prefixedMatch.$and = val.map(condition => {
+						if (condition.$or) {
+							return {
+								$or: condition.$or.map(c =>
+									Object.fromEntries(
+										Object.entries(c).map(([k, v]) => [
+											`lead.${k}`,
+											v,
+										])
+									)
+								),
+							};
+						}
+						return Object.fromEntries(
+							Object.entries(condition).map(([k, v]) => [
+								`lead.${k}`,
+								v,
+							])
+						);
+					});
+				} else {
+					prefixedMatch[`lead.${key}`] = val;
+				}
+			}
+			pipeline.push({ $match: prefixedMatch });
+		}
+
+		pipeline.push({
+			$lookup: {
+				from: "users",
+				localField: "assignedCaller",
+				foreignField: "_id",
+				pipeline: [
+					{
+						$project: {
+							_id: 1,
+							firstName: 1,
+							lastName: 1,
+							email: 1,
+						},
+					},
+				],
+				as: "assignedCallerInfo",
+			},
+		});
+
+		pipeline.push({
+			$lookup: {
+				from: "users",
+				localField: "remarks.updatedBy",
+				foreignField: "_id",
+				pipeline: [
+					{
+						$project: {
+							_id: 1,
+							firstName: 1,
+							lastName: 1,
+						},
+					},
+				],
+				as: "remarkUsers",
+			},
+		});
+
+		const countPipeline = [...pipeline, { $count: "total" }];
+
+		pipeline.push({ $sort: { createdAt: -1, _id: -1 } });
+		pipeline.push({ $skip: skip });
+		pipeline.push({ $limit: numericLimit });
+
+		pipeline.push({
+			$project: {
+				_id: 1,
+				campaignLeadId: "$_id",
+				leadId: "$lead._id",
+				campaignId: "$campaignId",
+				firstName: "$lead.firstName",
+				middleName: "$lead.middleName",
+				lastName: "$lead.lastName",
+				studentMobile: "$lead.studentMobile",
+				parentMobile: "$lead.parentMobile",
+				whatsappNumber: "$lead.whatsappNumber",
+				city: "$lead.city",
+				class: "$lead.class",
+				stream: "$lead.stream",
+				schoolName: "$lead.schoolName",
+				sourceOfLead: "$lead.sourceOfLead",
+				contactPerson: "$lead.contactPerson",
+				stage: 1,
+				leadStatus: 1,
+				lastCallDate: 1,
+				dateOfTest: 1,
+				placeOfTest: 1,
+				marksObtained: 1,
+				interestedInEngineering: 1,
+				bootCampAttended: 1,
+				createdAt: 1,
+
+				assignedCaller: {
+					$cond: {
+						if: { $gt: [{ $size: "$assignedCallerInfo" }, 0] },
+						then: { $arrayElemAt: ["$assignedCallerInfo", 0] },
+						else: null,
+					},
+				},
+			},
+		});
+
+		const [data, countResult] = await Promise.all([
+			CampaignLead.aggregate(pipeline),
+			CampaignLead.aggregate(countPipeline),
 		]);
 
+		const total = countResult[0]?.total ?? 0;
+
 		if (req.user.role === rolesValues.Caller) {
-			const callerLeads = leads.map(lead => ({
+			const callerData = data.map(lead => ({
 				_id: lead._id,
+				leadId: lead.leadId,
 				firstName: lead.firstName,
 				middleName: lead.middleName,
 				lastName: lead.lastName,
@@ -716,10 +1344,10 @@ export const getLeadsByCampaign = async (req, res) => {
 				schoolName: lead.schoolName,
 				contactPerson: lead.contactPerson,
 				marksObtained: lead.marksObtained,
-				dateOfTest: lead.dateOfTest,
-				placeOfTest: lead.placeOfTest,
 				interestedInEngineering: lead.interestedInEngineering,
 				bootCampAttended: lead.bootCampAttended,
+				dateOfTest: lead.dateOfTest,
+				placeOfTest: lead.placeOfTest,
 				lastCallDate: lead.lastCallDate,
 				remarks: lead.remarks,
 				createdAt: lead.createdAt,
@@ -727,7 +1355,7 @@ export const getLeadsByCampaign = async (req, res) => {
 
 			return res.status(200).json({
 				success: true,
-				data: callerLeads,
+				data: callerData,
 				pagination: {
 					total,
 					page: numericPage,
@@ -736,9 +1364,9 @@ export const getLeadsByCampaign = async (req, res) => {
 			});
 		}
 
-		res.status(200).json({
+		return res.status(200).json({
 			success: true,
-			data: leads,
+			data,
 			pagination: {
 				total,
 				page: numericPage,
@@ -754,69 +1382,99 @@ export const getLeadsByCampaign = async (req, res) => {
 export const getLeadById = async (req, res) => {
 	try {
 		const { id: leadId } = req.params;
+		const { campaignId } = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(leadId)) {
 			return res.status(400).json({ message: "Invalid lead ID." });
 		}
 
 		const leadObjectId = new mongoose.Types.ObjectId(leadId);
+		const isAdmin = req.user.role !== rolesValues.Caller;
 
-		const leadQuery = {
-			_id: leadId,
+		const lead = await Lead.findOne({
+			_id: leadObjectId,
 			isDeleted: { $ne: true },
-		};
-
-		if (req.user.role === rolesValues.Caller) {
-			leadQuery.assignedCaller = new mongoose.Types.ObjectId(
-				req.user._id
-			);
-		}
-
-		const [lead, callLogsCount] = await Promise.all([
-			Lead.findOne(leadQuery)
-				.populate("assignedCaller", "firstName lastName")
-				.populate("remarks.updatedBy", "firstName lastName"),
-
-			CallLogs.countDocuments({ leadId: leadObjectId }),
-		]);
+		});
 
 		if (!lead) {
 			return res.status(404).json({ message: "Lead not found." });
 		}
 
-		const isAdmin = req.user.role !== rolesValues.Caller;
+		let campaignLeadData = null;
+
+		if (campaignId && mongoose.Types.ObjectId.isValid(campaignId)) {
+			const campaignLeadQuery = {
+				leadId: leadObjectId,
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				isRemoved: { $ne: true },
+			};
+
+			if (req.user.role === rolesValues.Caller) {
+				campaignLeadQuery.assignedCaller = new mongoose.Types.ObjectId(
+					req.user._id
+				);
+			}
+
+			const campaignLead = await CampaignLead.findOne(campaignLeadQuery)
+				.populate("assignedCaller", "firstName lastName email")
+				.populate("remarks.updatedBy", "firstName lastName");
+
+			if (campaignLead) {
+				campaignLeadData = campaignLead;
+			}
+		} else if (!isAdmin) {
+			return res.status(400).json({
+				message: "Campaign ID is required.",
+			});
+		}
+
+		const callLogsCount = campaignLeadData
+			? await CallLogs.countDocuments({
+					campaignLeadId: campaignLeadData._id,
+				})
+			: 0;
+
+		const response = {
+			_id: lead._id,
+			firstName: lead.firstName,
+			middleName: lead.middleName,
+			lastName: lead.lastName,
+			studentMobile: lead.studentMobile,
+			parentMobile: lead.parentMobile,
+			whatsappNumber: lead.whatsappNumber,
+			city: lead.city,
+			class: lead.class,
+			stream: lead.stream,
+			schoolName: lead.schoolName,
+			contactPerson: lead.contactPerson,
+			createdAt: lead.createdAt,
+			callLogsCount,
+
+			...(isAdmin && {
+				sourceOfLead: lead.sourceOfLead,
+			}),
+
+			...(campaignLeadData && {
+				campaignLeadId: campaignLeadData._id,
+				stage: campaignLeadData.stage,
+				leadStatus: campaignLeadData.leadStatus,
+				sourceType: campaignLeadData.sourceType,
+				lastCallDate: campaignLeadData.lastCallDate,
+				dateOfTest: campaignLeadData.dateOfTest,
+				placeOfTest: campaignLeadData.placeOfTest,
+				marksObtained: campaignLeadData.marksObtained,
+				interestedInEngineering:
+					campaignLeadData.interestedInEngineering,
+				bootCampAttended: campaignLeadData.bootCampAttended,
+				assignedCaller: isAdmin
+					? campaignLeadData.assignedCaller
+					: undefined,
+			}),
+		};
 
 		return res.status(200).json({
 			success: true,
-			data: {
-				_id: lead._id,
-				firstName: lead.firstName,
-				middleName: lead.middleName,
-				lastName: lead.lastName,
-				stage: lead.stage,
-				leadStatus: lead.leadStatus,
-				studentMobile: lead.studentMobile,
-				parentMobile: lead.parentMobile,
-				whatsappNumber: lead.whatsappNumber,
-				city: lead.city,
-				class: lead.class,
-				stream: lead.stream,
-				schoolName: lead.schoolName,
-				contactPerson: lead.contactPerson,
-				marksObtained: lead.marksObtained,
-				dateOfTest: lead.dateOfTest,
-				placeOfTest: lead.placeOfTest,
-				interestedInEngineering: lead.interestedInEngineering,
-				bootCampAttended: lead.bootCampAttended,
-				lastCallDate: lead.lastCallDate,
-				// remarks: lead.remarks,
-				createdAt: lead.createdAt,
-				callLogsCount,
-				...(isAdmin && {
-					sourceOfLead: lead.sourceOfLead,
-					assignedCaller: lead.assignedCaller,
-				}),
-			},
+			data: response,
 		});
 	} catch (err) {
 		console.error("getLeadById error:", err);
@@ -827,7 +1485,7 @@ export const getLeadById = async (req, res) => {
 export const getLeadCallerHistory = async (req, res) => {
 	try {
 		const { id: leadId } = req.params;
-		const { page = 1, limit = 5 } = req.query;
+		const { page = 1, limit = 5, campaignId } = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(leadId)) {
 			return res.status(400).json({ message: "Invalid lead ID." });
@@ -836,38 +1494,37 @@ export const getLeadCallerHistory = async (req, res) => {
 		const numericPage = Math.max(1, Number(page) || 1);
 		const numericLimit = Math.max(1, Number(limit) || 5);
 
-		const [leadMeta, leadWithHistory] = await Promise.all([
-			Lead.aggregate([
-				{
-					$match: {
-						_id: new mongoose.Types.ObjectId(leadId),
-						isDeleted: { $ne: true },
-					},
-				},
-				{
-					$project: {
-						_id: 1,
-						total: {
-							$size: { $ifNull: ["$callerHistory", []] },
-						},
-					},
-				},
-			]),
-			Lead.findOne({ _id: leadId, isDeleted: { $ne: true } })
-				.populate("callerHistory.callerFrom", "firstName lastName")
-				.populate("callerHistory.callerTo", "firstName lastName")
-				.populate("callerHistory.assignedBy", "firstName lastName"),
-		]);
+		const match = {
+			leadId: new mongoose.Types.ObjectId(leadId),
+			isRemoved: { $ne: true },
+		};
 
-		if (!leadMeta.length || !leadWithHistory) {
-			return res.status(404).json({ message: "Lead not found." });
+		if (campaignId && mongoose.Types.ObjectId.isValid(campaignId)) {
+			match.campaignId = new mongoose.Types.ObjectId(campaignId);
 		}
 
-		const total = leadMeta[0].total ?? 0;
-		const fullHistory = leadWithHistory.callerHistory ?? [];
-		const latestFirstHistory = [...fullHistory].reverse();
+		const campaignLead = await CampaignLead.findOne(match)
+			.populate("callerHistory.callerFrom", "firstName lastName")
+			.populate("callerHistory.callerTo", "firstName lastName")
+			.populate("callerHistory.assignedBy", "firstName lastName");
+
+		if (!campaignLead) {
+			return res.status(200).json({
+				success: true,
+				data: [],
+				pagination: {
+					total: 0,
+					page: numericPage,
+					pages: 0,
+					limit: numericLimit,
+				},
+			});
+		}
+
+		const fullHistory = [...(campaignLead.callerHistory ?? [])].reverse();
+		const total = fullHistory.length;
 		const startIndex = (numericPage - 1) * numericLimit;
-		const paginatedHistory = latestFirstHistory.slice(
+		const paginatedHistory = fullHistory.slice(
 			startIndex,
 			startIndex + numericLimit
 		);
@@ -884,89 +1541,51 @@ export const getLeadCallerHistory = async (req, res) => {
 		});
 	} catch (err) {
 		console.error("getLeadCallerHistory error:", err);
-		res.status(500).json({
-			message: "Failed to fetch caller history.",
-		});
+		res.status(500).json({ message: "Failed to fetch caller history." });
 	}
-};
-
-const mapCallLogForResponse = async ({ log, currentUserId, isAdmin }) => {
-	const plainLog = log.toObject();
-	const currentUserIdStr = currentUserId?.toString();
-	const logCallerId =
-		plainLog.callerId && typeof plainLog.callerId === "object"
-			? plainLog.callerId._id?.toString()
-			: plainLog.callerId?.toString();
-	const isOwnLog = !!currentUserIdStr && logCallerId === currentUserIdStr;
-
-	const baseLog = {
-		_id: plainLog._id,
-		stage: plainLog.stage ?? null,
-		leadStatusAfterCall: plainLog.leadStatusAfterCall,
-		remarks: plainLog.remarks,
-		callDate: plainLog.callDate,
-		callPickedBy: plainLog.callPickedBy,
-		feeDiscussion: plainLog.feeDiscussion,
-		scopeOfDegree: plainLog.scopeOfDegree,
-		programDetails: plainLog.programDetails,
-		campusLocation: plainLog.campusLocation,
-		uspsExplained: plainLog.uspsExplained,
-		nextAction: plainLog.nextAction,
-		isOwnLog,
-		isLimitedView: !isAdmin && !isOwnLog,
-	};
-
-	if (!isAdmin && !isOwnLog) {
-		return baseLog;
-	}
-
-	let signedRecordingUrl = plainLog.callRecordingUrl ?? null;
-
-	if (plainLog.callRecordingUrl) {
-		signedRecordingUrl =
-			(await getSignedRecordingUrl(plainLog.callRecordingUrl)) ??
-			plainLog.callRecordingUrl;
-	}
-
-	return {
-		...baseLog,
-		callerId: plainLog.callerId ?? null,
-		callRecordingUrl: signedRecordingUrl,
-	};
 };
 
 export const getLeadCallLogs = async (req, res) => {
 	try {
 		const { id: leadId } = req.params;
-		const { page = 1, limit = 5 } = req.query;
+		const { page = 1, limit = 5, campaignId } = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(leadId)) {
 			return res.status(400).json({ message: "Invalid lead ID." });
 		}
 
+		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId)) {
+			return res
+				.status(400)
+				.json({ message: "Valid campaignId is required." });
+		}
+
 		const numericPage = Math.max(1, Number(page) || 1);
 		const numericLimit = Math.max(1, Number(limit) || 5);
-		const leadObjectId = new mongoose.Types.ObjectId(leadId);
-		const isAdmin = req.user.role !== rolesValues.Caller;
 
-		const leadAccessQuery = {
-			_id: leadObjectId,
-			isDeleted: { $ne: true },
-		};
+		const campaignLead = await CampaignLead.findOne(
+			{
+				leadId: new mongoose.Types.ObjectId(leadId),
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				isRemoved: { $ne: true },
+			},
+			{ _id: 1 }
+		);
 
-		if (!isAdmin) {
-			leadAccessQuery.assignedCaller = new mongoose.Types.ObjectId(
-				req.user._id
-			);
+		if (!campaignLead) {
+			return res.status(200).json({
+				success: true,
+				data: [],
+				pagination: {
+					total: 0,
+					page: numericPage,
+					pages: 0,
+					limit: numericLimit,
+				},
+			});
 		}
 
-		const accessibleLead = await Lead.findOne(leadAccessQuery, { _id: 1 });
-
-		if (!accessibleLead) {
-			return res.status(404).json({ message: "Lead not found." });
-		}
-
-		const query = { leadId: leadObjectId };
+		const query = { campaignLeadId: campaignLead._id };
 
 		const [total, callLogs] = await Promise.all([
 			CallLogs.countDocuments(query),
@@ -978,13 +1597,31 @@ export const getLeadCallLogs = async (req, res) => {
 		]);
 
 		const callLogsForResponse = await Promise.all(
-			callLogs.map(log =>
-				mapCallLogForResponse({
-					log,
-					currentUserId: req.user._id,
-					isAdmin,
-				})
-			)
+			callLogs.map(async log => {
+				const plain = log.toObject();
+				let callRecordingUrl = plain.callRecordingUrl ?? null;
+				if (plain.callRecordingUrl) {
+					callRecordingUrl =
+						(await getSignedRecordingUrl(plain.callRecordingUrl)) ??
+						plain.callRecordingUrl;
+				}
+				return {
+					_id: plain._id,
+					stage: plain.stage ?? null,
+					callerId: plain.callerId ?? null,
+					leadStatusAfterCall: plain.leadStatusAfterCall,
+					remarks: plain.remarks,
+					callDate: plain.callDate,
+					callPickedBy: plain.callPickedBy,
+					feeDiscussion: plain.feeDiscussion,
+					scopeOfDegree: plain.scopeOfDegree,
+					programDetails: plain.programDetails,
+					campusLocation: plain.campusLocation,
+					uspsExplained: plain.uspsExplained,
+					nextAction: plain.nextAction,
+					callRecordingUrl,
+				};
+			})
 		);
 
 		return res.status(200).json({
@@ -1013,11 +1650,11 @@ export const getLeadStageCounts = async (req, res) => {
 			});
 		}
 
-		const counts = await Lead.aggregate([
+		const counts = await CampaignLead.aggregate([
 			{
 				$match: {
 					campaignId: new mongoose.Types.ObjectId(campaignId),
-					isDeleted: { $ne: true },
+					isRemoved: { $ne: true },
 				},
 			},
 			{ $group: { _id: "$stage", count: { $sum: 1 } } },
@@ -1042,6 +1679,7 @@ export const getLeadStageCounts = async (req, res) => {
 		});
 	}
 };
+
 export const assignCallerToLeads = async (req, res) => {
 	try {
 		const { leadIds, callerId, campaignId, stage } = req.body;
@@ -1067,30 +1705,43 @@ export const assignCallerToLeads = async (req, res) => {
 			.map(id => new mongoose.Types.ObjectId(id));
 
 		if (validIds.length === 0) {
-			return res.status(400).json({
-				message: "Invalid lead IDs provided.",
-			});
+			return res
+				.status(400)
+				.json({ message: "Invalid lead IDs provided." });
 		}
 
-		//fetch current leads to know each one
-		const existingLeads = await Lead.find(
+		const existingCampaignLeads = await CampaignLead.find(
 			{
 				_id: { $in: validIds },
 				campaignId: new mongoose.Types.ObjectId(campaignId),
-				isDeleted: { $ne: true },
+				isRemoved: { $ne: true },
 			},
-			{ _id: 1, assignedCaller: 1, stage: 1 }
+			{ _id: 1, leadId: 1, assignedCaller: 1, stage: 1 }
 		);
 
-		if (existingLeads.length === 0) {
+		if (existingCampaignLeads.length === 0) {
 			return res.status(404).json({ message: "No leads found." });
 		}
 
 		const now = new Date();
 		const callerObjectId = new mongoose.Types.ObjectId(callerId);
 
-		const bulkOps = existingLeads.map(lead => {
-			const callerFrom = lead.assignedCaller ?? null;
+		const leadsToUpdate = existingCampaignLeads.filter(cl => {
+			const current = cl.assignedCaller?.toString();
+			return current !== callerObjectId.toString();
+		});
+		const updatedLeadIds = leadsToUpdate.map(cl => cl.leadId);
+
+		if (leadsToUpdate.length === 0) {
+			return res.status(200).json({
+				success: false,
+				assigned: 0,
+				message: "Selected leads already assigned to this caller.",
+			});
+		}
+
+		const bulkOps = leadsToUpdate.map(campaignLead => {
+			const callerFrom = campaignLead.assignedCaller ?? null;
 			const callerChanged =
 				!callerFrom ||
 				callerFrom.toString() !== callerObjectId.toString();
@@ -1108,7 +1759,7 @@ export const assignCallerToLeads = async (req, res) => {
 						action,
 						callerFrom,
 						callerTo: callerObjectId,
-						stage: stage ?? lead.stage,
+						stage: stage ?? campaignLead.stage,
 						assignedBy: req.user._id,
 						timestamp: now,
 					},
@@ -1117,24 +1768,24 @@ export const assignCallerToLeads = async (req, res) => {
 
 			return {
 				updateOne: {
-					filter: { _id: lead._id },
+					filter: { _id: campaignLead._id },
 					update,
 				},
 			};
 		});
 
-		const result = await Lead.bulkWrite(bulkOps);
+		const result = await CampaignLead.bulkWrite(bulkOps);
 
-		await logActivity({
-			createdBy: req.user,
-			action: activityLogActions.LEAD_CALLER_ASSIGNED,
-			summary: `Caller assigned to ${result.modifiedCount} Leads`,
-			campaignId,
-			leadIds: validIds,
-			metadata: {
-				callerId,
-			},
-		});
+		if (updatedLeadIds.length > 0) {
+			await logCampaignActivity({
+				createdBy: req.user,
+				action: activityLogActions.LEAD_CALLER_ASSIGNED,
+				summary: `${updatedLeadIds.length} lead${updatedLeadIds.length > 1 ? "s" : ""} assigned to caller`,
+				campaignId,
+				leadIds: updatedLeadIds,
+				metadata: { callerId },
+			});
+		}
 
 		return res.status(200).json({
 			success: true,
@@ -1176,29 +1827,31 @@ export const moveLeadsToNextStage = async (req, res) => {
 			.map(id => new mongoose.Types.ObjectId(id));
 
 		if (validIds.length === 0) {
-			return res.status(400).json({
-				message: "Invalid lead IDs provided.",
-			});
+			return res
+				.status(400)
+				.json({ message: "Invalid lead IDs provided." });
 		}
 
-		const existingLeads = await Lead.find(
+		const existingCampaignLeads = await CampaignLead.find(
 			{
 				_id: { $in: validIds },
 				campaignId: new mongoose.Types.ObjectId(campaignId),
 				stage: currentStage,
-				isDeleted: { $ne: true },
+				isRemoved: { $ne: true },
 			},
-			{ _id: 1, assignedCaller: 1 }
+			{ _id: 1, leadId: 1, assignedCaller: 1 }
 		);
 
-		if (existingLeads.length === 0) {
+		if (existingCampaignLeads.length === 0) {
 			return res.status(404).json({ message: "No leads found." });
 		}
 
+		const actualLeadIds = existingCampaignLeads.map(cl => cl.leadId);
+
 		const now = new Date();
 
-		const bulkOps = existingLeads.map(lead => {
-			const callerFrom = lead.assignedCaller ?? null;
+		const bulkOps = existingCampaignLeads.map(campaignLead => {
+			const callerFrom = campaignLead.assignedCaller ?? null;
 
 			const update = {
 				$set: {
@@ -1224,25 +1877,22 @@ export const moveLeadsToNextStage = async (req, res) => {
 
 			return {
 				updateOne: {
-					filter: { _id: lead._id },
+					filter: { _id: campaignLead._id },
 					update,
 				},
 			};
 		});
 
-		const result = await Lead.bulkWrite(bulkOps);
+		const result = await CampaignLead.bulkWrite(bulkOps);
 
-		await logActivity({
+		await logCampaignActivity({
 			createdBy: req.user,
 			action: activityLogActions.LEAD_STAGE_CHANGED,
 			summary: `${result.modifiedCount} Leads moved from Stage ${currentStage} to Stage ${nextStage}`,
 			campaignId,
-			leadIds: validIds,
+			leadIds: actualLeadIds,
 			metadata: {
-				changedStage: {
-					from: currentStage,
-					to: nextStage,
-				},
+				changedStage: { from: currentStage, to: nextStage },
 				count: result.modifiedCount,
 			},
 		});
@@ -1285,29 +1935,31 @@ export const moveLeadsToPreviousStage = async (req, res) => {
 			.map(id => new mongoose.Types.ObjectId(id));
 
 		if (validIds.length === 0) {
-			return res.status(400).json({
-				message: "Invalid lead IDs provided.",
-			});
+			return res
+				.status(400)
+				.json({ message: "Invalid lead IDs provided." });
 		}
 
-		const existingLeads = await Lead.find(
+		const existingCampaignLeads = await CampaignLead.find(
 			{
 				_id: { $in: validIds },
 				campaignId: new mongoose.Types.ObjectId(campaignId),
 				stage: Number(currentStage),
-				isDeleted: { $ne: true },
+				isRemoved: { $ne: true },
 			},
-			{ _id: 1, assignedCaller: 1 }
+			{ _id: 1, leadId: 1, assignedCaller: 1 }
 		);
 
-		if (existingLeads.length === 0) {
+		if (existingCampaignLeads.length === 0) {
 			return res.status(404).json({ message: "No leads found." });
 		}
 
+		const actualLeadIds = existingCampaignLeads.map(cl => cl.leadId);
+
 		const now = new Date();
 
-		const bulkOps = existingLeads.map(lead => {
-			const callerFrom = lead.assignedCaller ?? null;
+		const bulkOps = existingCampaignLeads.map(campaignLead => {
+			const callerFrom = campaignLead.assignedCaller ?? null;
 
 			const update = {
 				$set: {
@@ -1333,25 +1985,22 @@ export const moveLeadsToPreviousStage = async (req, res) => {
 
 			return {
 				updateOne: {
-					filter: { _id: lead._id },
+					filter: { _id: campaignLead._id },
 					update,
 				},
 			};
 		});
 
-		const result = await Lead.bulkWrite(bulkOps);
+		const result = await CampaignLead.bulkWrite(bulkOps);
 
-		await logActivity({
+		await logCampaignActivity({
 			createdBy: req.user,
 			action: activityLogActions.LEAD_STAGE_CHANGED,
 			summary: `${result.modifiedCount} Leads moved back from Stage ${currentStage} to Stage ${prevStage}`,
 			campaignId,
-			leadIds: validIds,
+			leadIds: actualLeadIds,
 			metadata: {
-				changedStage: {
-					from: Number(currentStage),
-					to: prevStage,
-				},
+				changedStage: { from: Number(currentStage), to: prevStage },
 				count: result.modifiedCount,
 			},
 		});
@@ -1396,28 +2045,23 @@ export const updateLead = async (req, res) => {
 			placeOfTest,
 			interestedInEngineering,
 			bootCampAttended,
+			campaignId,
 		} = req.body;
 
-		if (!firstName?.trim()) {
+		if (!firstName?.trim())
 			return res.status(400).json({ message: "First name is required." });
-		}
-		if (firstName && firstName.length > 50) {
-			return res.status(400).json({
-				message: "First name cannot exceed 50 characters.",
-			});
-		}
-
-		if (middleName && middleName.length > 50) {
-			return res.status(400).json({
-				message: "Middle name cannot exceed 50 characters.",
-			});
-		}
-
-		if (lastName && lastName.length > 50) {
-			return res.status(400).json({
-				message: "Last name cannot exceed 50 characters.",
-			});
-		}
+		if (firstName.length > 50)
+			return res
+				.status(400)
+				.json({ message: "First name cannot exceed 50 characters." });
+		if (middleName && middleName.length > 50)
+			return res
+				.status(400)
+				.json({ message: "Middle name cannot exceed 50 characters." });
+		if (lastName && lastName.length > 50)
+			return res
+				.status(400)
+				.json({ message: "Last name cannot exceed 50 characters." });
 		if (!city?.trim())
 			return res.status(400).json({ message: "City is required." });
 		if (!classVal)
@@ -1432,174 +2076,180 @@ export const updateLead = async (req, res) => {
 			return res
 				.status(400)
 				.json({ message: "Contact person is required." });
-
 		if (
 			!studentMobile?.trim() &&
 			!parentMobile?.trim() &&
 			!whatsappNumber?.trim()
-		) {
-			return res.status(400).json({
-				message: "At least one mobile number is required.",
-			});
-		}
-
-		if (marksObtained < 0) {
-			return res.status(400).json({
-				message: "Marks cannot be negative.",
-			});
-		}
+		)
+			return res
+				.status(400)
+				.json({ message: "At least one mobile number is required." });
 
 		const oldLead = await Lead.findOne({
 			_id: leadId,
 			isDeleted: { $ne: true },
 		});
-
-		if (!oldLead) {
+		if (!oldLead)
 			return res.status(404).json({ message: "Lead not found." });
+
+		let oldCampaignLead = null;
+		if (campaignId && mongoose.Types.ObjectId.isValid(campaignId)) {
+			oldCampaignLead = await CampaignLead.findOne({
+				leadId: new mongoose.Types.ObjectId(leadId),
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				isRemoved: { $ne: true },
+			});
 		}
 
-		const oldCallerId = oldLead.assignedCaller?.toString() ?? null;
-		const newCallerId =
-			req.user.role === rolesValues.Caller
-				? oldCallerId
-				: callerId !== undefined
-					? callerId && mongoose.Types.ObjectId.isValid(callerId)
-						? callerId.toString()
-						: null
-					: oldCallerId;
-		const callerChanged = oldCallerId !== newCallerId;
+		const updatedLead = await Lead.findByIdAndUpdate(
+			leadId,
+			{
+				$set: {
+					firstName: firstName?.trim().toLowerCase(),
+					middleName: middleName?.trim().toLowerCase(),
+					lastName: lastName?.trim().toLowerCase(),
+					studentMobile,
+					parentMobile,
+					whatsappNumber,
+					city,
+					class: classVal,
+					stream,
+					schoolName,
+					contactPerson,
+					sourceOfLead:
+						req.user.role === rolesValues.Admin
+							? sourceOfLead
+							: oldLead.sourceOfLead,
+				},
+			},
+			{ new: true }
+		);
 
-		let callerHistoryEntry = null;
+		if (oldCampaignLead) {
+			const oldCallerId =
+				oldCampaignLead.assignedCaller?.toString() ?? null;
+			const newCallerId =
+				req.user.role === rolesValues.Caller
+					? oldCallerId
+					: callerId !== undefined
+						? callerId && mongoose.Types.ObjectId.isValid(callerId)
+							? callerId.toString()
+							: null
+						: oldCallerId;
 
-		if (callerChanged) {
-			let action;
-			if (!oldCallerId && newCallerId) {
-				action = "assigned";
-			} else if (oldCallerId && newCallerId) {
-				action = "reassigned";
-			} else if (oldCallerId && !newCallerId) {
-				action = "removed";
+			const callerChanged = oldCallerId !== newCallerId;
+
+			const campaignLeadUpdate = {
+				$set: {
+					marksObtained,
+					dateOfTest: dateOfTest || null,
+					placeOfTest,
+					interestedInEngineering,
+					bootCampAttended,
+					assignedCaller: newCallerId
+						? new mongoose.Types.ObjectId(newCallerId)
+						: null,
+				},
+			};
+
+			if (callerChanged) {
+				let action;
+				if (!oldCallerId && newCallerId) action = "assigned";
+				else if (oldCallerId && newCallerId) action = "reassigned";
+				else if (oldCallerId && !newCallerId) action = "removed";
+
+				campaignLeadUpdate.$push = {
+					callerHistory: {
+						action,
+						callerFrom: oldCallerId
+							? new mongoose.Types.ObjectId(oldCallerId)
+							: null,
+						callerTo: newCallerId
+							? new mongoose.Types.ObjectId(newCallerId)
+							: null,
+						stageFrom: oldCampaignLead.stage,
+						stageTo: oldCampaignLead.stage,
+						assignedBy: req.user._id,
+						timestamp: new Date(),
+					},
+				};
 			}
 
-			callerHistoryEntry = {
-				action,
-				callerFrom: oldCallerId
-					? new mongoose.Types.ObjectId(oldCallerId)
-					: null,
-				callerTo: newCallerId
-					? new mongoose.Types.ObjectId(newCallerId)
-					: null,
-				stage: oldLead.stage,
-				assignedBy: req.user._id,
-				timestamp: new Date(),
-			};
-		}
-
-		const updateData = {
-			firstName,
-			middleName,
-			lastName,
-			studentMobile,
-			parentMobile,
-			whatsappNumber,
-			city,
-			class: classVal,
-			stream,
-			schoolName,
-			sourceOfLead:
-				req.user.role === rolesValues.Admin
-					? sourceOfLead
-					: oldLead.sourceOfLead,
-			contactPerson,
-			marksObtained,
-			dateOfTest: dateOfTest || null,
-			placeOfTest,
-			interestedInEngineering,
-			bootCampAttended,
-			assignedCaller: newCallerId
-				? new mongoose.Types.ObjectId(newCallerId)
-				: null,
-		};
-
-		const updateQuery = { $set: updateData };
-
-		const pushObj = {};
-
-		if (callerHistoryEntry) {
-			pushObj.callerHistory = callerHistoryEntry;
-		}
-
-		if (Object.keys(pushObj).length > 0) {
-			updateQuery.$push = pushObj;
-		}
-
-		const updatedLead = await Lead.findOneAndUpdate(
-			{ _id: leadId, isDeleted: { $ne: true } },
-			updateQuery,
-			{ returnDocument: "after" }
-		)
-			.populate("assignedCaller", "firstName lastName")
-			.populate("remarks.updatedBy", "firstName lastName");
-
-		if (!updatedLead) {
-			return res.status(404).json({ message: "Lead not found." });
+			await CampaignLead.findByIdAndUpdate(
+				oldCampaignLead._id,
+				campaignLeadUpdate
+			);
 		}
 
 		const changedFields = detectLeadChanges(
-			oldLead,
+			{ ...oldLead.toObject(), ...(oldCampaignLead?.toObject() ?? {}) },
 			req.body,
-			callerChanged,
-			oldCallerId,
-			newCallerId
+			false,
+			null,
+			null
 		);
 
-		if (Object.keys(changedFields).length > 0) {
-			await logActivity({
+		const leadFields = [
+			"firstName",
+			"middleName",
+			"lastName",
+			"studentMobile",
+			"parentMobile",
+			"whatsappNumber",
+			"city",
+			"class",
+			"stream",
+			"schoolName",
+			"contactPerson",
+			"sourceOfLead",
+		];
+
+		const campaignFields = [
+			"marksObtained",
+			"dateOfTest",
+			"placeOfTest",
+			"interestedInEngineering",
+			"bootCampAttended",
+			"assignedCaller",
+		];
+
+		const leadChanges = Object.fromEntries(
+			Object.entries(changedFields).filter(([key]) =>
+				leadFields.includes(key)
+			)
+		);
+
+		const campaignChanges = Object.fromEntries(
+			Object.entries(changedFields).filter(([key]) =>
+				campaignFields.includes(key)
+			)
+		);
+
+		if (Object.keys(leadChanges).length > 0) {
+			await logLeadActivity({
+				createdBy: req.user,
+				action: leadActivityActions.LEAD_UPDATED,
+				summary:
+					`Lead ${updatedLead.firstName} ${updatedLead.lastName ?? ""} updated`.trim(),
+				leadId: updatedLead._id,
+				metadata: { changedFields: leadChanges },
+			});
+		}
+
+		if (Object.keys(campaignChanges).length > 0 && campaignId) {
+			await logCampaignActivity({
 				createdBy: req.user,
 				action: activityLogActions.LEAD_UPDATED,
 				summary:
 					`Lead ${updatedLead.firstName} ${updatedLead.lastName ?? ""} updated`.trim(),
-				campaignId: updatedLead.campaignId,
+				campaignId,
 				leadIds: [updatedLead._id],
-				metadata: {
-					changedFields,
-				},
+				metadata: { changedFields: campaignChanges },
 			});
 		}
 
-		const isAdmin = req.user.role !== rolesValues.Caller;
-
 		return res.status(200).json({
 			success: true,
-			data: {
-				_id: updatedLead._id,
-				firstName: updatedLead.firstName,
-				middleName: updatedLead.middleName,
-				lastName: updatedLead.lastName,
-				stage: updatedLead.stage,
-				leadStatus: updatedLead.leadStatus,
-				studentMobile: updatedLead.studentMobile,
-				parentMobile: updatedLead.parentMobile,
-				whatsappNumber: updatedLead.whatsappNumber,
-				city: updatedLead.city,
-				class: updatedLead.class,
-				stream: updatedLead.stream,
-				schoolName: updatedLead.schoolName,
-				contactPerson: updatedLead.contactPerson,
-				marksObtained: updatedLead.marksObtained,
-				dateOfTest: updatedLead.dateOfTest,
-				placeOfTest: updatedLead.placeOfTest,
-				interestedInEngineering: updatedLead.interestedInEngineering,
-				bootCampAttended: updatedLead.bootCampAttended,
-				lastCallDate: updatedLead.lastCallDate,
-				remarks: updatedLead.remarks,
-				createdAt: updatedLead.createdAt,
-				...(isAdmin && {
-					sourceOfLead: updatedLead.sourceOfLead,
-					assignedCaller: updatedLead.assignedCaller,
-					callerHistory: updatedLead.callerHistory,
-				}),
-			},
 			message: "Lead updated successfully.",
 		});
 	} catch (err) {
@@ -1618,6 +2268,7 @@ export const addCall = async (req, res) => {
 			return res.status(400).json({ message: "Invalid lead ID." });
 
 		const {
+			campaignId,
 			leadStatus,
 			remarks,
 			callPickedBy,
@@ -1633,30 +2284,27 @@ export const addCall = async (req, res) => {
 		if (!remarks?.trim())
 			return res.status(400).json({ message: "Remark is required." });
 
+		if (!campaignId || !mongoose.Types.ObjectId.isValid(campaignId))
+			return res
+				.status(400)
+				.json({ message: "Campaign ID is required." });
+
 		const lead = await Lead.findOne({
 			_id: leadId,
 			isDeleted: { $ne: true },
 		});
-
 		if (!lead) return res.status(404).json({ message: "Lead not found." });
 
-		const updateQuery = {
-			$push: {
-				remarks: {
-					message: remarks.trim(),
-					stage: lead.stage,
-					updatedBy: req.user._id,
-					timestamp: new Date(),
-				},
-			},
-		};
+		const campaignLead = await CampaignLead.findOne({
+			leadId: new mongoose.Types.ObjectId(leadId),
+			campaignId: new mongoose.Types.ObjectId(campaignId),
+			isRemoved: { $ne: true },
+		});
 
-		if (leadStatus !== undefined) {
-			updateQuery.$set = {
-				leadStatus: Number(leadStatus),
-				lastCallDate: new Date(),
-			};
-		}
+		if (!campaignLead)
+			return res
+				.status(404)
+				.json({ message: "Lead not found in this campaign." });
 
 		if (callRecordingUrl) {
 			const allowedExtensions = [
@@ -1672,25 +2320,42 @@ export const addCall = async (req, res) => {
 				".flac",
 				".wma",
 			];
-
 			const ext = path.extname(callRecordingUrl).toLowerCase();
-			const isValid = allowedExtensions.includes(ext);
-
-			if (!isValid) {
-				return res.status(400).json({
-					message: "Only audio files are allowed.",
-				});
+			if (!allowedExtensions.includes(ext)) {
+				return res
+					.status(400)
+					.json({ message: "Only audio files are allowed." });
 			}
 		}
 
-		await Lead.findByIdAndUpdate(leadId, updateQuery);
+		const campaignLeadUpdate = {
+			$push: {
+				remarks: {
+					message: remarks.trim(),
+					stage: campaignLead.stage,
+					updatedBy: req.user._id,
+					timestamp: new Date(),
+				},
+			},
+		};
+
+		if (leadStatus !== undefined) {
+			campaignLeadUpdate.$set = {
+				leadStatus: Number(leadStatus),
+				lastCallDate: new Date(),
+			};
+		}
+
+		await CampaignLead.findByIdAndUpdate(
+			campaignLead._id,
+			campaignLeadUpdate
+		);
 
 		const callLog = await CallLogs.create({
-			campaignId: lead.campaignId,
-			leadId: lead._id,
+			campaignLeadId: campaignLead._id,
 			callerId: req.user._id,
-			leadStatusAfterCall: Number(leadStatus ?? lead.leadStatus),
-			stage: lead.stage,
+			leadStatusAfterCall: Number(leadStatus ?? campaignLead.leadStatus),
+			stage: campaignLead.stage,
 			remarks: remarks.trim(),
 			callRecordingUrl: callRecordingUrl ?? null,
 			callDate: new Date(),
@@ -1703,17 +2368,17 @@ export const addCall = async (req, res) => {
 			nextAction: nextAction || null,
 		});
 
-		await logActivity({
+		await logCampaignActivity({
 			createdBy: req.user,
 			action: activityLogActions.CALL_LOG_ADDED,
 			summary:
 				`Call logged for ${lead.firstName} ${lead.lastName ?? ""}`.trim(),
-			campaignId: lead.campaignId,
+			campaignId,
 			leadIds: [lead._id],
 			metadata: {
 				callLogId: callLog._id,
-				leadStatusBefore: lead.leadStatus,
-				leadStatusAfter: Number(leadStatus ?? lead.leadStatus),
+				leadStatusBefore: campaignLead.leadStatus,
+				leadStatusAfter: Number(leadStatus ?? campaignLead.leadStatus),
 				hasRecording: !!callRecordingUrl,
 			},
 		});
@@ -1732,32 +2397,32 @@ export const addCall = async (req, res) => {
 
 export const deleteLead = async (req, res) => {
 	try {
-		const { id: leadId } = req.params;
+		const { id: campaignLeadId } = req.params;
 
-		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+		if (!mongoose.Types.ObjectId.isValid(campaignLeadId)) {
 			return res.status(400).json({ message: "Invalid lead ID." });
 		}
 
-		const lead = await Lead.findOneAndUpdate(
-			{ _id: leadId, isDeleted: { $ne: true } },
-			{ $set: { isDeleted: true } },
+		const campaignLead = await CampaignLead.findOneAndUpdate(
+			{ _id: campaignLeadId, isRemoved: { $ne: true } },
+			{ $set: { isRemoved: true } },
 			{ new: true }
 		);
 
-		if (!lead) {
+		if (!campaignLead) {
 			return res.status(404).json({ message: "Lead not found." });
 		}
 
-		await Campaign.findByIdAndUpdate(lead.campaignId, {
+		await Campaign.findByIdAndUpdate(campaignLead.campaignId, {
 			$inc: { leadCount: -1 },
 		});
 
-		await logActivity({
+		await logCampaignActivity({
 			createdBy: req.user,
 			action: activityLogActions.LEAD_DELETED,
-			summary: `Lead deleted`.trim(),
-			campaignId: lead.campaignId,
-			leadIds: [lead._id],
+			summary: `Lead removed from campaign`,
+			campaignId: campaignLead.campaignId,
+			leadIds: [campaignLead.leadId],
 		});
 
 		return res.status(200).json({
@@ -1795,26 +2460,35 @@ export const deleteLeads = async (req, res) => {
 				.status(400)
 				.json({ message: "Invalid lead IDs provided." });
 		}
-
-		const result = await Lead.updateMany(
+		const campaignLeads = await CampaignLead.find(
 			{
 				_id: { $in: validIds },
 				campaignId: new mongoose.Types.ObjectId(campaignId),
-				isDeleted: { $ne: true },
+				isRemoved: { $ne: true },
 			},
-			{ $set: { isDeleted: true } }
+			{ leadId: 1 }
+		);
+
+		const actualLeadIds = campaignLeads.map(cl => cl.leadId);
+		const result = await CampaignLead.updateMany(
+			{
+				_id: { $in: validIds },
+				campaignId: new mongoose.Types.ObjectId(campaignId),
+				isRemoved: { $ne: true },
+			},
+			{ $set: { isRemoved: true } }
 		);
 
 		await Campaign.findByIdAndUpdate(campaignId, {
 			$inc: { leadCount: -result.modifiedCount },
 		});
 
-		await logActivity({
+		await logCampaignActivity({
 			createdBy: req.user,
 			action: activityLogActions.LEAD_BULK_DELETED,
 			summary: `${result.modifiedCount} Leads deleted`,
 			campaignId,
-			leadIds: validIds,
+			leadIds: actualLeadIds,
 		});
 
 		return res.status(200).json({
@@ -1832,7 +2506,9 @@ export const deleteLeads = async (req, res) => {
 
 export const getRecordingUploadUrl = async (req, res) => {
 	try {
-		const { leadId, filename } = req.query;
+		const rawLeadId = req.query.leadId;
+		const leadId = Array.isArray(rawLeadId) ? rawLeadId[0] : rawLeadId;
+		const { filename } = req.query;
 
 		if (!leadId || !mongoose.Types.ObjectId.isValid(leadId)) {
 			return res.status(400).json({ message: "Invalid lead ID." });
@@ -1856,5 +2532,323 @@ export const getRecordingUploadUrl = async (req, res) => {
 	} catch (err) {
 		console.error("getRecordingUploadUrl error:", err);
 		res.status(500).json({ message: "Failed to generate upload URL." });
+	}
+};
+
+export const getLeadCampaigns = async (req, res) => {
+	try {
+		const { id: leadId } = req.params;
+		const { page = 1, limit = 5, search = "" } = req.query;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+			return res.status(400).json({ message: "Invalid lead ID." });
+		}
+
+		const numericPage = Math.max(1, Number(page));
+		const numericLimit = Math.max(1, Number(limit));
+		const skip = (numericPage - 1) * numericLimit;
+
+		const pipeline = [
+			{
+				$match: {
+					leadId: new mongoose.Types.ObjectId(leadId),
+					isRemoved: { $ne: true },
+				},
+			},
+
+			{
+				$lookup: {
+					from: "campaigns",
+					localField: "campaignId",
+					foreignField: "_id",
+					as: "campaign",
+				},
+			},
+			{ $unwind: "$campaign" },
+
+			{
+				$lookup: {
+					from: "users",
+					localField: "assignedCaller",
+					foreignField: "_id",
+					pipeline: [
+						{
+							$project: {
+								_id: 1,
+								firstName: 1,
+								lastName: 1,
+								email: 1,
+							},
+						},
+					],
+					as: "caller",
+				},
+			},
+
+			{
+				$addFields: {
+					assignedCaller: {
+						$cond: {
+							if: { $gt: [{ $size: "$caller" }, 0] },
+							then: { $arrayElemAt: ["$caller", 0] },
+							else: null,
+						},
+					},
+				},
+			},
+		];
+
+		if (search && search.trim()) {
+			const escaped = search
+				.trim()
+				.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+			pipeline.push({
+				$match: {
+					"campaign.campaignName": {
+						$regex: escaped,
+						$options: "i",
+					},
+				},
+			});
+		}
+
+		const countPipeline = [...pipeline, { $count: "total" }];
+
+		pipeline.push({ $sort: { "campaign.createdAt": -1 } });
+		pipeline.push({ $skip: skip });
+		pipeline.push({ $limit: numericLimit });
+
+		pipeline.push({
+			$project: {
+				_id: 0,
+
+				campaignId: "$campaign._id",
+				campaignName: "$campaign.campaignName",
+				campaignStatus: "$campaign.campaignStatus",
+
+				leadStage: "$stage",
+				leadStatus: "$leadStatus",
+
+				addedAt: "$createdAt",
+				sourceType: "$sourceType",
+
+				assignedCaller: {
+					$cond: {
+						if: { $ifNull: ["$assignedCaller", false] },
+						then: {
+							id: "$assignedCaller._id",
+							firstName: "$assignedCaller.firstName",
+							lastName: "$assignedCaller.lastName",
+							email: "$assignedCaller.email",
+						},
+						else: null,
+					},
+				},
+			},
+		});
+
+		const [data, countResult] = await Promise.all([
+			CampaignLead.aggregate(pipeline),
+			CampaignLead.aggregate(countPipeline),
+		]);
+
+		const total = countResult[0]?.total ?? 0;
+
+		return res.status(200).json({
+			success: true,
+			data,
+			pagination: {
+				total,
+				page: numericPage,
+				pages: Math.ceil(total / numericLimit),
+				limit: numericLimit,
+			},
+		});
+	} catch (err) {
+		console.error("getLeadCampaigns error:", err);
+		return res.status(500).json({
+			message: "Failed to fetch lead campaigns.",
+		});
+	}
+};
+
+export const deleteLeadAction = async (req, res) => {
+	try {
+		const { id: leadId } = req.params;
+		const { action, campaignIds } = req.body;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+			return res.status(400).json({ message: "Invalid lead ID." });
+		}
+
+		if (!["remove-from-campaigns", "delete-globally"].includes(action)) {
+			return res.status(400).json({
+				message:
+					'Invalid action. Must be "remove-from-campaigns" or "delete-globally".',
+			});
+		}
+
+		const leadObjectId = new mongoose.Types.ObjectId(leadId);
+
+		if (action === "remove-from-campaigns") {
+			if (!Array.isArray(campaignIds) || campaignIds.length === 0) {
+				return res.status(400).json({
+					message:
+						"campaignIds is required for remove-from-campaigns.",
+				});
+			}
+
+			const validCampaignObjectIds = campaignIds
+				.filter(id => mongoose.Types.ObjectId.isValid(id))
+				.map(id => new mongoose.Types.ObjectId(id));
+
+			if (validCampaignObjectIds.length === 0) {
+				return res
+					.status(400)
+					.json({ message: "No valid campaign IDs provided." });
+			}
+
+			const activeLinks = await CampaignLead.find(
+				{
+					leadId: leadObjectId,
+					campaignId: { $in: validCampaignObjectIds },
+					isRemoved: { $ne: true },
+				},
+				{ _id: 1, campaignId: 1 }
+			);
+
+			if (activeLinks.length === 0) {
+				return res.status(404).json({
+					message:
+						"Lead is not in any of the selected campaigns or already removed.",
+				});
+			}
+
+			const activeLinkIds = activeLinks.map(l => l._id);
+
+			await CampaignLead.updateMany(
+				{ _id: { $in: activeLinkIds } },
+				{ $set: { isRemoved: true } }
+			);
+
+			const affectedCampaignIds = activeLinks.map(l => l.campaignId);
+
+			const campaignCountMap = {};
+			for (const cId of affectedCampaignIds) {
+				const key = cId.toString();
+				campaignCountMap[key] = (campaignCountMap[key] ?? 0) + 1;
+			}
+
+			const bulkCampaignOps = Object.entries(campaignCountMap).map(
+				([cId, count]) => ({
+					updateOne: {
+						filter: { _id: new mongoose.Types.ObjectId(cId) },
+						update: { $inc: { leadCount: -count } },
+					},
+				})
+			);
+
+			if (bulkCampaignOps.length > 0) {
+				await Campaign.bulkWrite(bulkCampaignOps);
+			}
+
+			const activityLogs = affectedCampaignIds.map(campaignId => ({
+				createdBy: req.user._id,
+				action: activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN,
+				summary: "Lead removed from campaign",
+				campaignId,
+				leadIds: [leadObjectId],
+			}));
+
+			await CampaignActivity.insertMany(activityLogs);
+
+			return res.status(200).json({
+				success: true,
+				removed: activeLinks.length,
+				message: `Lead removed from ${activeLinks.length} campaign(s) successfully.`,
+			});
+		}
+
+		if (action === "delete-globally") {
+			const lead = await Lead.findOneAndUpdate(
+				{ _id: leadObjectId, isDeleted: { $ne: true } },
+				{ $set: { isDeleted: true } },
+				{ new: true }
+			);
+
+			if (!lead) {
+				return res
+					.status(404)
+					.json({ message: "Lead not found or already deleted." });
+			}
+
+			const activeLinks = await CampaignLead.find(
+				{
+					leadId: leadObjectId,
+					isRemoved: { $ne: true },
+				},
+				{ _id: 1, campaignId: 1 }
+			);
+
+			if (activeLinks.length > 0) {
+				const activeLinkIds = activeLinks.map(l => l._id);
+
+				await CampaignLead.updateMany(
+					{ _id: { $in: activeLinkIds } },
+					{ $set: { isRemoved: true } }
+				);
+
+				const campaignCountMap = {};
+				for (const link of activeLinks) {
+					const key = link.campaignId.toString();
+					campaignCountMap[key] = (campaignCountMap[key] ?? 0) + 1;
+				}
+
+				const bulkCampaignOps = Object.entries(campaignCountMap).map(
+					([cId, count]) => ({
+						updateOne: {
+							filter: { _id: new mongoose.Types.ObjectId(cId) },
+							update: { $inc: { leadCount: -count } },
+						},
+					})
+				);
+
+				await Campaign.bulkWrite(bulkCampaignOps);
+			}
+
+			if (activeLinks.length > 0) {
+				const activityLogs = activeLinks.map(link => ({
+					createdBy: req.user._id,
+					action: activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN,
+					summary: "Lead removed from campaign",
+					campaignId: link.campaignId,
+					leadIds: [leadObjectId],
+				}));
+
+				await CampaignActivity.insertMany(activityLogs);
+			}
+
+			await logLeadActivity({
+				createdBy: req.user,
+				action: leadActivityActions.LEAD_GLOBALLY_DELETED,
+				summary: `Lead permanently deleted from platform`,
+				leadId: leadObjectId,
+				metadata: {
+					totalCampaignsRemoved: activeLinks.length,
+					removedCampaignIds: activeLinks.map(l => l.campaignId),
+				},
+			});
+
+			return res.status(200).json({
+				success: true,
+				message: "Lead permanently deleted from the platform.",
+			});
+		}
+	} catch (err) {
+		console.error("deleteLeadAction error:", err);
+		res.status(500).json({
+			message: "Failed to delete lead. Please try again.",
+		});
 	}
 };

@@ -11,7 +11,8 @@ import authRoutes from "./routes/auth.js";
 import userRoutes from "./routes/user.js";
 import campaignRoutes from "./routes/campaign.js";
 import leadRoutes from "./routes/lead.js";
-import activityRoutes from "./routes/activity.js";
+import activityRoutes from "./routes/campaignActivity.js";
+import leadActivityRoutes from "./routes/leadActivity.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import reportRoutes from "./routes/report.js";
 
@@ -27,12 +28,12 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 
-// Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/campaigns", campaignRoutes);
 app.use("/api/lead", leadRoutes);
-app.use("/api/campaigns", activityRoutes);
+app.use("/api/campaign-activity", activityRoutes);
+app.use("/api/lead-activity", leadActivityRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/reports", reportRoutes);
 
