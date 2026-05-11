@@ -48,6 +48,13 @@ export const activityLogActions = {
 	LEAD_REMOVED_FROM_CAMPAIGN: 13,
 } as const;
 
+export const leadActivityActions = {
+	LEAD_UPLOADED: 1,
+	LEAD_UPDATED: 2,
+	LEAD_MOVED: 3,
+	LEAD_GLOBALLY_DELETED: 4,
+};
+
 export const callingStatusValues = {
 	New: 0,
 	ConnectedInterested: 5,

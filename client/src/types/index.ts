@@ -381,3 +381,42 @@ export type LeadCampaign = {
 		email: string;
 	};
 };
+
+export interface TimelineItem {
+	_id: string;
+	source: "lead" | "campaign";
+	action: number;
+	actionText: string;
+	summary: string;
+	createdAt: string;
+	createdBy?: {
+		_id: string;
+		firstName: string;
+		lastName?: string;
+		email?: string;
+		role?: string;
+	};
+	campaign?: {
+		_id: string;
+		campaignName: string;
+		campaignStatus: string;
+		campaignType: string;
+	} | null;
+	metadata?: Record<string, unknown>;
+}
+
+export interface LeadInfo {
+	_id: string;
+	firstName: string;
+	lastName?: string;
+	studentMobile?: string;
+	parentMobile?: string;
+	whatsappNumber?: string;
+}
+
+export interface UserOption {
+	_id: string;
+	firstName: string;
+	lastName?: string;
+	email?: string;
+}

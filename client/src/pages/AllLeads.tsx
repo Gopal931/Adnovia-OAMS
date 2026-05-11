@@ -1180,6 +1180,22 @@ function AllLeadsPage() {
 						Delete Lead
 					</Typography>
 				</MenuItem>
+				<MenuItem
+					onClick={() => {
+						setRowMenuAnchor(null);
+
+						if (!activeMenuRow) return;
+
+						navigate(`/leads/${activeMenuRow._id}/timeline`);
+					}}
+				>
+					<HistoryIcon
+						fontSize="small"
+						sx={{ mr: 1.5, color: "text.secondary" }}
+					/>
+
+					<Typography fontSize={14}>View Activity</Typography>
+				</MenuItem>
 			</Menu>
 			<Menu
 				anchorEl={actionsMenuAnchor}

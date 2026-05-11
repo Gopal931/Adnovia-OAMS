@@ -65,6 +65,9 @@ import type {
 } from "../types/index";
 import { useAuth } from "../contexts/AuthContext";
 import { usePageFilters } from "../hooks/usePageFilters";
+import FieldDiffRow from "../component/Activity/FieldDiffRow";
+import LeadCard from "../component/Activity/LeadCard";
+import UploadSummaryBar from "../component/Activity/UploadSummaryBar";
 
 const getMonthLabel = (year: number, month: number) =>
 	`${MONTH_NAMES[month - 1]} ${year}`;
@@ -142,59 +145,6 @@ const getLogCfg = (log: ActivityLog) => {
 	}
 	return base;
 };
-
-const FieldDiffRow = ({
-	label,
-	from,
-	to,
-}: {
-	label: string;
-	from: string | null;
-	to: string | null;
-}) => (
-	<Box sx={{ py: 1, borderBottom: "1px solid", borderColor: "divider" }}>
-		<Typography
-			variant="caption"
-			sx={{
-				color: "text.secondary",
-				fontWeight: 600,
-				display: "block",
-				mb: 0.5,
-			}}
-		>
-			{label}
-		</Typography>
-		<Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
-			<Typography
-				variant="caption"
-				sx={{
-					color: from ? "error.main" : "text.disabled",
-					textDecoration: from ? "line-through" : "none",
-					px: 1,
-					py: 0.25,
-					borderRadius: 0.75,
-					fontSize: 12,
-				}}
-			>
-				{from || "N/A"}
-			</Typography>
-			<ArrowForwardIcon sx={{ fontSize: 12, color: "text.disabled" }} />
-			<Typography
-				variant="caption"
-				sx={{
-					color: to ? "success.dark" : "text.disabled",
-					fontWeight: to ? 600 : 400,
-					px: 1,
-					py: 0.25,
-					borderRadius: 0.75,
-					fontSize: 12,
-				}}
-			>
-				{to || "N/A"}
-			</Typography>
-		</Stack>
-	</Box>
-);
 
 const CallerCard = ({
 	user,
@@ -365,116 +315,17 @@ const ActivityLeadsList = ({
 		<Stack spacing={0}>
 			<Stack spacing={0.75}>
 				{leads.map((lead, i) => {
-					const nameParts = (lead.name ?? "").trim().split(" ");
-					const firstName = nameParts[0] ?? "";
-					const lastName = nameParts[1] ?? "";
 					return (
-						<Box
+						<LeadCard
 							key={lead._id ?? i}
-							sx={{
-								display: "flex",
-								alignItems: "flex-start",
-								gap: 1.25,
-								border: "1px solid",
-								borderColor: lead.isFailed
-									? "error.light"
-									: "divider",
-								borderRadius: 1,
-								px: 1.25,
-								py: 1,
-								bgcolor: "background.paper",
-							}}
-						>
-							<Avatar
-								src={fallbackImage({
-									firstName,
-									lastName: lastName || firstName,
-								})}
-								sx={{
-									width: 30,
-									height: 30,
-									flexShrink: 0,
-									fontSize: 11,
-								}}
-							/>
-							<Box sx={{ minWidth: 0, flex: 1 }}>
-								<Stack
-									direction="row"
-									alignItems="center"
-									justifyContent="space-between"
-								>
-									<Typography
-										sx={{
-											fontSize: 12,
-											fontWeight: 700,
-											color: "text.primary",
-											overflow: "hidden",
-											textOverflow: "ellipsis",
-											whiteSpace: "nowrap",
-											textTransform: "capitalize",
-										}}
-									>
-										{lead.name}
-									</Typography>
-									{lead.stage != null && (
-										<Chip
-											label={`Stage ${lead.stage}`}
-											size="small"
-											sx={{
-												height: 16,
-												fontSize: 9,
-												fontWeight: 700,
-												bgcolor: "primary.light",
-												color: "primary.main",
-												borderRadius: "100px",
-												flexShrink: 0,
-											}}
-										/>
-									)}
-								</Stack>
-								{[
-									lead.studentMobile,
-									lead.parentMobile,
-									lead.whatsappNumber,
-								]
-									.filter(Boolean)
-									.map((num, idx) => (
-										<Typography
-											key={idx}
-											variant="caption"
-											component="div"
-											sx={{
-												color: "text.secondary",
-												lineHeight: 1.5,
-											}}
-											noWrap
-										>
-											<LocalPhoneOutlinedIcon
-												sx={{
-													fontSize: 11,
-													verticalAlign:
-														"text-bottom",
-													mr: 0.4,
-												}}
-											/>
-											{num}
-										</Typography>
-									))}
-								{lead.failedReason && (
-									<Typography
-										variant="caption"
-										sx={{
-											color: "error.main",
-											lineHeight: 1.4,
-											display: "block",
-										}}
-									>
-										{`Failed : `}
-										{lead.failedReason}
-									</Typography>
-								)}
-							</Box>
-						</Box>
+							name={lead.name}
+							studentMobile={lead.studentMobile}
+							parentMobile={lead.parentMobile}
+							whatsappNumber={lead.whatsappNumber}
+							failedReason={lead.failedReason}
+							isFailed={lead.isFailed}
+							size="small"
+						/>
 					);
 				})}
 			</Stack>
@@ -1623,10 +1474,6 @@ const renderers: Record<
 			  }
 			| undefined;
 
-		const nameParts = (lead?.name ?? "").trim().split(" ");
-		const firstName = nameParts[0] ?? "";
-		const lastName = nameParts[1] ?? "";
-
 		return (
 			<Box
 				sx={{
@@ -1673,73 +1520,12 @@ const renderers: Record<
 				</Box>
 
 				{lead && (
-					<Box
-						sx={{
-							display: "flex",
-							alignItems: "flex-start",
-							gap: 1.5,
-							px: 1.5,
-							py: 1.25,
-						}}
-					>
-						<Avatar
-							src={fallbackImage({
-								firstName,
-								lastName: lastName || firstName,
-							})}
-							sx={{
-								width: 36,
-								height: 36,
-								flexShrink: 0,
-								fontSize: 13,
-							}}
-						/>
-						<Box sx={{ minWidth: 0 }}>
-							<Typography
-								sx={{
-									fontSize: 13,
-									fontWeight: 700,
-									color: "text.primary",
-									lineHeight: 1.3,
-									mb: 0.25,
-									overflow: "hidden",
-									textOverflow: "ellipsis",
-									whiteSpace: "nowrap",
-									textTransform: "capitalize",
-								}}
-							>
-								{lead.name}
-							</Typography>
-							{[
-								lead.studentMobile,
-								lead.parentMobile,
-								lead.whatsappNumber,
-							]
-								.filter(Boolean)
-								.map((num, idx) => (
-									<Typography
-										key={idx}
-										variant="caption"
-										component="div"
-										sx={{
-											color: "text.secondary",
-											lineHeight: 1.6,
-										}}
-										noWrap
-									>
-										<LocalPhoneOutlinedIcon
-											sx={{
-												fontSize: 13,
-												color: "text.secondary",
-												verticalAlign: "text-bottom",
-												mr: 0.5,
-											}}
-										/>
-										{num}
-									</Typography>
-								))}
-						</Box>
-					</Box>
+					<LeadCard
+						name={lead.name}
+						studentMobile={lead.studentMobile}
+						parentMobile={lead.parentMobile}
+						whatsappNumber={lead.whatsappNumber}
+					/>
 				)}
 			</Box>
 		);
@@ -1754,10 +1540,6 @@ const renderers: Record<
 					stage?: number | null;
 			  }
 			| undefined;
-
-		const nameParts = (lead?.name ?? "").trim().split(" ");
-		const firstName = nameParts[0] ?? "";
-		const lastName = nameParts[1] ?? "";
 
 		if (!lead) {
 			return (
@@ -1816,73 +1598,12 @@ const renderers: Record<
 					)}
 				</Box>
 
-				<Box
-					sx={{
-						display: "flex",
-						alignItems: "flex-start",
-						gap: 1.5,
-						px: 1.5,
-						py: 1.25,
-					}}
-				>
-					<Avatar
-						src={fallbackImage({
-							firstName,
-							lastName: lastName || firstName,
-						})}
-						sx={{
-							width: 36,
-							height: 36,
-							flexShrink: 0,
-							fontSize: 13,
-						}}
-					/>
-					<Box sx={{ minWidth: 0 }}>
-						<Typography
-							sx={{
-								fontSize: 13,
-								fontWeight: 700,
-								color: "text.primary",
-								lineHeight: 1.3,
-								mb: 0.25,
-								overflow: "hidden",
-								textOverflow: "ellipsis",
-								whiteSpace: "nowrap",
-								textTransform: "capitalize",
-							}}
-						>
-							{lead.name}
-						</Typography>
-						{[
-							lead.studentMobile,
-							lead.parentMobile,
-							lead.whatsappNumber,
-						]
-							.filter(Boolean)
-							.map((num, idx) => (
-								<Typography
-									key={idx}
-									variant="caption"
-									component="div"
-									sx={{
-										color: "text.secondary",
-										lineHeight: 1.6,
-									}}
-									noWrap
-								>
-									<LocalPhoneOutlinedIcon
-										sx={{
-											fontSize: 13,
-											color: "text.secondary",
-											verticalAlign: "text-bottom",
-											mr: 0.5,
-										}}
-									/>
-									{num}
-								</Typography>
-							))}
-					</Box>
-				</Box>
+				<LeadCard
+					name={lead.name}
+					studentMobile={lead.studentMobile}
+					parentMobile={lead.parentMobile}
+					whatsappNumber={lead.whatsappNumber}
+				/>
 			</Box>
 		);
 	},
@@ -2493,8 +2214,9 @@ const MonthSection = ({
 											fontSize: 11,
 										}}
 									>
-										{log.createdBy?.firstName}{" "}
-										{log.createdBy?.lastName ?? ""}
+										{log.createdBy?.firstName
+											? `${log.createdBy.firstName} ${log.createdBy.lastName ?? ""}`
+											: "System"}
 									</Typography>
 								</Box>
 							</Box>
@@ -2547,7 +2269,6 @@ const DetailPanel = ({
 
 	const totalSaved = Number(renderLog?.metadata?.totalSaved ?? 0);
 	const totalFailed = Number(renderLog?.metadata?.totalFailed ?? 0);
-	const hasFailed = totalFailed > 0;
 	const isUploadAction =
 		renderLog?.action === activityLogActions.LEAD_BATCH_UPLOADED;
 	const isCallerAssignedAction =
@@ -2653,9 +2374,9 @@ const DetailPanel = ({
 											display: "block",
 										}}
 									>
-										By {log.createdBy?.firstName}{" "}
-										{log.createdBy?.lastName ?? ""}
-										{" at, "}
+										{log.createdBy?.firstName
+											? `By ${log.createdBy.firstName} ${log.createdBy.lastName ?? ""} at, `
+											: ""}
 										{formatDate(log.createdAt)}
 									</Typography>
 								</Box>
@@ -2680,170 +2401,12 @@ const DetailPanel = ({
 								flexShrink: 0,
 							}}
 						>
-							<Stack spacing={1}>
-								<Box
-									onClick={() =>
-										setActiveLeadType(prev =>
-											prev === "saved" ? null : "saved"
-										)
-									}
-									sx={{
-										px: 2,
-										py: 2,
-										borderRadius: 1,
-										border: "1px solid",
-										borderColor:
-											activeLeadType === "saved"
-												? "success.main"
-												: "success.light",
-										display: "flex",
-										alignItems: "center",
-										justifyContent: "space-between",
-										cursor: "pointer",
-										transition: "all 0.15s",
-										"&:hover": {
-											borderColor: "success.main",
-											bgcolor: "success.light",
-										},
-									}}
-								>
-									<Typography
-										sx={{ fontSize: 12, fontWeight: 500 }}
-									>
-										Uploaded Leads
-									</Typography>
-									<Stack
-										direction="row"
-										alignItems="center"
-										spacing={1}
-									>
-										<Typography
-											sx={{
-												fontSize: 13,
-												fontWeight: 700,
-												color: "success.dark",
-											}}
-										>
-											{totalSaved} lead
-											{totalSaved !== 1 ? "s" : ""}
-										</Typography>
-										<ExpandMoreIcon
-											sx={{
-												fontSize: 14,
-												color: "success.main",
-												transform:
-													activeLeadType === "saved"
-														? "rotate(180deg)"
-														: "none",
-												transition: "transform 0.2s",
-											}}
-										/>
-									</Stack>
-								</Box>
-
-								{hasFailed && (
-									<Box
-										onClick={() =>
-											setActiveLeadType(prev =>
-												prev === "failed"
-													? null
-													: "failed"
-											)
-										}
-										sx={{
-											px: 2,
-											py: 2,
-											borderRadius: 1,
-											border: "1px solid",
-											borderColor:
-												activeLeadType === "failed"
-													? "error.main"
-													: "error.light",
-											display: "flex",
-											alignItems: "center",
-											justifyContent: "space-between",
-											cursor: "pointer",
-											transition: "all 0.15s",
-											"&:hover": {
-												borderColor: "error.main",
-												bgcolor: "error.50",
-											},
-										}}
-									>
-										<Typography
-											sx={{
-												fontSize: 12,
-												fontWeight: 500,
-											}}
-										>
-											Failed to Upload
-										</Typography>
-										<Stack
-											direction="row"
-											alignItems="center"
-											spacing={1}
-										>
-											<Typography
-												sx={{
-													fontSize: 13,
-													fontWeight: 700,
-													color: "error.dark",
-												}}
-											>
-												{totalFailed} lead
-												{totalFailed !== 1 ? "s" : ""}
-											</Typography>
-											<ExpandMoreIcon
-												sx={{
-													fontSize: 14,
-													color: "error.main",
-													transform:
-														activeLeadType ===
-														"failed"
-															? "rotate(180deg)"
-															: "none",
-													transition:
-														"transform 0.2s",
-												}}
-											/>
-										</Stack>
-									</Box>
-								)}
-								{hasFailed && (
-									<Box
-										sx={{
-											px: 2,
-											py: 2,
-											borderRadius: 1,
-											border: "1px solid",
-											borderColor: "divider",
-											bgcolor: "background.default",
-											display: "flex",
-											alignItems: "center",
-											justifyContent: "space-between",
-										}}
-									>
-										<Typography
-											sx={{
-												fontSize: 12,
-												color: "text.secondary",
-												fontWeight: 500,
-											}}
-										>
-											Total Processed
-										</Typography>
-										<Typography
-											sx={{
-												fontSize: 13,
-												fontWeight: 700,
-												color: "text.primary",
-											}}
-										>
-											{totalSaved + totalFailed} leads
-										</Typography>
-									</Box>
-								)}
-							</Stack>
+							<UploadSummaryBar
+								totalSaved={totalSaved}
+								totalFailed={totalFailed}
+								activeLeadType={activeLeadType}
+								setActiveLeadType={setActiveLeadType}
+							/>
 						</Box>
 					)}
 
@@ -3187,20 +2750,18 @@ export default function ActivityPage() {
 	return (
 		<Box
 			sx={{
-				margin: "-30px",
-				width: "calc(100% + 48px)",
+				mx: "-15px",
+				mb: "-15px",
 				height: `calc(100vh - ${TOPBAR_HEIGHT}px)`,
-
 				display: "flex",
 				flexDirection: "column",
 				overflow: "hidden",
 				position: "relative",
 				paddingRight: selected ? "380px" : 0,
-				transition: "padding-right 0.25s ease",
 			}}
 		>
 			<Box sx={{ flexShrink: 0, bgcolor: "background.default" }}>
-				<Box sx={{ px: 6, pt: 3, pb: 2 }}>
+				<Box sx={{ px: 3 }}>
 					<Typography
 						variant="h6"
 						fontWeight={700}
@@ -3208,25 +2769,126 @@ export default function ActivityPage() {
 					>
 						{campaignName}
 					</Typography>
+					<Typography
+						variant="body2"
+						color="text.secondary"
+						sx={{ mt: 0.25, fontSize: 13 }}
+					>
+						View all campaign activities and actions of campaign
+					</Typography>
 				</Box>
 
 				<Box
 					sx={{
-						px: 6,
-						pb: 2,
-						display: "flex",
-						flexWrap: "wrap",
+						px: 3,
+						py: 1.5,
+						display: "grid",
+						gridTemplateColumns: {
+							xs: "1fr",
+							sm: "1fr 1fr",
+							md: "2fr 1.5fr 1fr 1fr auto",
+						},
 						gap: 1.5,
 						alignItems: "center",
 						borderBottom: "1px solid",
 						borderColor: "divider",
 					}}
 				>
-					<FormControl size="small" sx={{ flex: "1 1 180px" }}>
-						<InputLabel>Activity Type</InputLabel>
+					<FormControl size="small" fullWidth>
+						<InputLabel shrink>Activity Type</InputLabel>
 						<Select
 							value={actionFilter}
 							label="Activity Type"
+							displayEmpty
+							renderValue={selected => {
+								if (!selected)
+									return (
+										<span style={{ color: "#9CA3AF" }}>
+											All Activities
+										</span>
+									);
+								const option = [
+									{
+										label: "Campaign Created",
+										value: String(
+											activityLogActions.CAMPAIGN_CREATED
+										),
+									},
+									{
+										label: "Campaign Updated",
+										value: String(
+											activityLogActions.CAMPAIGN_UPDATED
+										),
+									},
+									{
+										label: "Status Changed",
+										value: String(
+											activityLogActions.CAMPAIGN_STATUS_CHANGED
+										),
+									},
+									{
+										label: "Callers Updated",
+										value: String(
+											activityLogActions.CAMPAIGN_CALLERS_UPDATED
+										),
+									},
+									{
+										label: "Leads Uploaded",
+										value: String(
+											activityLogActions.LEAD_BATCH_UPLOADED
+										),
+									},
+									{
+										label: "Lead Updated",
+										value: String(
+											activityLogActions.LEAD_UPDATED
+										),
+									},
+									{
+										label: "Lead Deleted",
+										value: String(
+											activityLogActions.LEAD_DELETED
+										),
+									},
+									{
+										label: "Bulk Deleted",
+										value: String(
+											activityLogActions.LEAD_BULK_DELETED
+										),
+									},
+									{
+										label: "Caller Assigned",
+										value: String(
+											activityLogActions.LEAD_CALLER_ASSIGNED
+										),
+									},
+									{
+										label: "Stage Changed",
+										value: String(
+											activityLogActions.LEAD_STAGE_CHANGED
+										),
+									},
+									{
+										label: "Lead Moved",
+										value: String(
+											activityLogActions.LEAD_MOVED
+										),
+									},
+									{
+										label: "Removed From Campaign",
+										value: String(
+											activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN
+										),
+									},
+									{
+										label: "Call Log Added",
+										value: String(
+											activityLogActions.CALL_LOG_ADDED
+										),
+									},
+								].find(o => o.value === selected);
+								return option?.label ?? selected;
+							}}
 							onChange={e =>
 								setFilters({ actionFilter: e.target.value })
 							}
@@ -3341,25 +3003,29 @@ export default function ActivityPage() {
 						isOptionEqualToValue={(option, value) =>
 							option._id === value._id
 						}
+						filterOptions={(options, { inputValue }) => {
+							if (!inputValue) return options;
+							return options.filter(opt =>
+								`${opt.firstName} ${opt.lastName || ""}`
+									.toLowerCase()
+									.includes(inputValue.toLowerCase())
+							);
+						}}
 						renderInput={params => (
-							<TextField
-								{...params}
-								label="Created By"
-								slotProps={{
-									input: {
-										...params.InputProps,
-									},
-								}}
-							/>
+							<TextField {...params} label="Created By" />
 						)}
-						sx={{ flex: "1 1 180px" }}
 						value={
 							createdByOptions.find(
 								c => c._id === createdByFilter
-							) || null
+							) || { _id: "", firstName: "All", lastName: "" }
 						}
 						onChange={(_, value) => {
 							setFilters({ createdByFilter: value?._id || "" });
+						}}
+						onInputChange={(_, value, reason) => {
+							if (reason === "clear" || value === "") {
+								setFilters({ createdByFilter: "" });
+							}
 						}}
 					/>
 
@@ -3375,7 +3041,6 @@ export default function ActivityPage() {
 							inputLabel: { shrink: true },
 							htmlInput: { max: endDate || getTodayDate },
 						}}
-						sx={{ flex: "1 1 150px" }}
 					/>
 
 					<TextField
@@ -3391,7 +3056,6 @@ export default function ActivityPage() {
 								max: getTodayDate,
 							},
 						}}
-						sx={{ flex: "1 1 150px" }}
 					/>
 
 					{(actionFilter ||

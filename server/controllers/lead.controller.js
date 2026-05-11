@@ -484,7 +484,7 @@ export const uploadLead = async (req, res) => {
 					await logCampaignActivity({
 						createdBy: req.user,
 						action: activityLogActions.LEAD_BATCH_UPLOADED,
-						summary: `${req.user.firstName} uploaded 0 leads`,
+						summary: `${req.user.firstName} tried uploading to "${campaign.campaignName}" — all ${totalFailed} lead${totalFailed !== 1 ? "s" : ""} failed`,
 						campaignId: new mongoose.Types.ObjectId(campaignId),
 						metadata: {
 							totalSaved: 0,
@@ -496,7 +496,7 @@ export const uploadLead = async (req, res) => {
 					await logLeadActivity({
 						createdBy: req.user,
 						action: leadActivityActions.LEAD_UPLOADED,
-						summary: `uploaded leads to global pool`,
+						summary: `${req.user.firstName} tried uploading ${totalFailed} lead${totalFailed !== 1 ? "s" : ""} to the platform — leads already exist`,
 						leadId: null,
 						metadata: {
 							uploadSessionId,
@@ -602,7 +602,7 @@ export const uploadLead = async (req, res) => {
 			await logCampaignActivity({
 				createdBy: req.user,
 				action: activityLogActions.LEAD_BATCH_UPLOADED,
-				summary: `${req.user.firstName} uploaded ${totalSaved} leads`,
+				summary: `${req.user.firstName} uploaded ${totalSaved} lead${totalSaved !== 1 ? "s" : ""} to "${campaign.campaignName}"`,
 				campaignId: queryId,
 				metadata: {
 					totalSaved,
@@ -640,20 +640,22 @@ export const uploadLead = async (req, res) => {
 				uploadSessionId,
 			});
 
-			await logLeadActivity({
-				createdBy: req.user,
-				action: leadActivityActions.LEAD_UPLOADED,
-				summary: isGlobal
-					? `uploaded leads to global pool`
-					: `uploaded leads to campaign`,
-				leadId: null,
-				metadata: {
-					uploadSessionId,
-					isGlobal,
-					totalCreated,
-					totalFailed,
-				},
-			});
+			if (totalCreated > 0 || totalFailed > 0) {
+				await logLeadActivity({
+					createdBy: req.user,
+					action: leadActivityActions.LEAD_UPLOADED,
+					summary: isGlobal
+						? `${req.user.firstName} added ${totalCreated} new lead${totalCreated !== 1 ? "s" : ""} to the platform${totalFailed > 0 ? ` (${totalFailed} failed)` : ""}`
+						: `${req.user.firstName} added ${totalCreated} new lead${totalCreated !== 1 ? "s" : ""} via "${campaign.campaignName}"${totalFailed > 0 ? ` (${totalFailed} failed)` : ""}`,
+					leadId: null,
+					metadata: {
+						uploadSessionId,
+						isGlobal,
+						totalCreated,
+						totalFailed,
+					},
+				});
+			}
 		}
 
 		const sessionUploaded = await getSessionUploadedCount(
@@ -2831,6 +2833,7 @@ export const deleteLeadAction = async (req, res) => {
 				leadId: leadObjectId,
 				metadata: {
 					totalCampaignsRemoved: activeLinks.length,
+					removedCampaignIds: activeLinks.map(l => l.campaignId),
 				},
 			});
 

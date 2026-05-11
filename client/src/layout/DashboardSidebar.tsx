@@ -351,7 +351,7 @@ export default function DashboardLayout({ children }: Props) {
 					sx={{
 						p: 2,
 						flex: 1,
-						overflow: "hidden",
+						overflow: "auto",
 						minHeight: 0,
 						display: "flex",
 						flexDirection: "column",

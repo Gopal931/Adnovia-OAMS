@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 import {
 	leadActivityActions,
 	leadActivityActionsNumToStr,
+	activityLogActions,
+	activityLogActionsNumToStr,
 } from "../constants/index.js";
 import { LeadActivity } from "../models/LeadActivity.js";
 import { Lead } from "../models/Lead.js";
@@ -9,19 +11,17 @@ import User from "../models/User.js";
 import { Campaign } from "../models/Campaign.js";
 import { Operation } from "../models/Operation.js";
 import { FailedLead } from "../models/FailedLead.js";
+import { CampaignActivity } from "../models/CampaignActivity.js";
 
 const getUserName = async id => {
 	if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
 	const user = await User.findById(id)
 		.select("firstName lastName email mobile countryCode")
 		.lean();
-
 	if (!user) return null;
-
 	const mobile = user.mobile
 		? `+${(user.countryCode ?? "91").replace(/^\+/, "")} ${user.mobile}`
 		: null;
-
 	return {
 		_id: user._id,
 		name: `${user.firstName} ${user.lastName ?? ""}`.trim(),
@@ -29,6 +29,14 @@ const getUserName = async id => {
 		mobile,
 	};
 };
+
+const mapLead = lead => ({
+	_id: lead._id,
+	name: `${lead.firstName} ${lead.lastName ?? ""}`.trim(),
+	studentMobile: lead.studentMobile ?? null,
+	parentMobile: lead.parentMobile ?? null,
+	whatsappNumber: lead.whatsappNumber ?? null,
+});
 
 const enrichLeadUploaded = async meta => ({
 	totalCreated: meta?.totalCreated ?? 0,
@@ -39,7 +47,6 @@ const enrichLeadUploaded = async meta => ({
 
 const enrichLeadUpdated = async meta => {
 	const enriched = { ...(meta ?? {}) };
-
 	if (enriched.changedFields?.assignedCaller) {
 		const { from: fromId, to: toId } =
 			enriched.changedFields.assignedCaller;
@@ -47,7 +54,6 @@ const enrichLeadUpdated = async meta => {
 			getUserName(fromId),
 			getUserName(toId),
 		]);
-
 		enriched.changedFields = {
 			...enriched.changedFields,
 			assignedCaller: {
@@ -56,13 +62,11 @@ const enrichLeadUpdated = async meta => {
 			},
 		};
 	}
-
 	return enriched;
 };
 
 const enrichLeadMoved = async meta => {
 	const enriched = { ...(meta ?? {}) };
-
 	if (
 		enriched.campaignId &&
 		mongoose.Types.ObjectId.isValid(enriched.campaignId)
@@ -70,7 +74,6 @@ const enrichLeadMoved = async meta => {
 		const campaign = await Campaign.findById(enriched.campaignId)
 			.select("campaignName campaignStatus campaignType")
 			.lean();
-
 		if (campaign) {
 			enriched.campaign = {
 				_id: campaign._id,
@@ -80,7 +83,6 @@ const enrichLeadMoved = async meta => {
 			};
 		}
 	}
-
 	return enriched;
 };
 
@@ -93,7 +95,6 @@ const enrichLeadGloballyDeleted = async (meta, log) => {
 				"firstName lastName studentMobile parentMobile whatsappNumber"
 			)
 			.lean();
-
 		enriched.lead = lead
 			? {
 					_id: lead._id,
@@ -103,6 +104,24 @@ const enrichLeadGloballyDeleted = async (meta, log) => {
 					whatsappNumber: lead.whatsappNumber ?? null,
 				}
 			: null;
+	}
+
+	const campaignIds = meta?.removedCampaignIds ?? [];
+	if (campaignIds.length > 0) {
+		const validIds = campaignIds.filter(id =>
+			mongoose.Types.ObjectId.isValid(String(id))
+		);
+		const campaigns = await Campaign.find({ _id: { $in: validIds } })
+			.select("campaignName campaignStatus campaignType")
+			.lean();
+		enriched.removedCampaigns = campaigns.map(c => ({
+			_id: c._id,
+			campaignName: c.campaignName,
+			campaignStatus: c.campaignStatus,
+			campaignType: c.campaignType,
+		}));
+	} else {
+		enriched.removedCampaigns = [];
 	}
 
 	return enriched;
@@ -115,61 +134,172 @@ const ENRICHMENT_MAP = {
 	[leadActivityActions.LEAD_GLOBALLY_DELETED]: enrichLeadGloballyDeleted,
 };
 
-const buildQuery = leadId => {
+const stripMetadataForList = (action, metadata = {}) => {
+	metadata = metadata ?? {};
+	switch (action) {
+		case leadActivityActions.LEAD_UPLOADED:
+			return {
+				totalCreated: Number(metadata.totalCreated ?? 0),
+				totalFailed: Number(metadata.totalFailed ?? 0),
+				isGlobal: !!metadata.isGlobal,
+			};
+		case leadActivityActions.LEAD_MOVED:
+			return {
+				totalMoved: Number(metadata.totalMoved ?? metadata.count ?? 0),
+				totalSkipped: Number(metadata.totalSkipped ?? 0),
+				campaignId: metadata.campaignId ?? null,
+			};
+		case leadActivityActions.LEAD_UPDATED:
+			return {
+				changedCount: metadata.changedFields
+					? Object.keys(metadata.changedFields).length
+					: 0,
+			};
+		case leadActivityActions.LEAD_GLOBALLY_DELETED:
+			return {
+				totalCampaignsRemoved: Number(
+					metadata.totalCampaignsRemoved ?? 0
+				),
+			};
+		default:
+			return metadata;
+	}
+};
+
+const stripCampaignMetadataForTimeline = (action, metadata = {}) => {
+	metadata = metadata ?? {};
+	switch (action) {
+		case activityLogActions.LEAD_MOVED:
+			return {};
+		case activityLogActions.LEAD_CALLER_ASSIGNED:
+			return { count: Number(metadata.count ?? 0) };
+		case activityLogActions.LEAD_STAGE_CHANGED:
+			return {
+				count: Number(metadata.count ?? 0),
+				changedStage: metadata.changedStage ?? null,
+			};
+		case activityLogActions.LEAD_UPDATED:
+			return {
+				changedCount: metadata.changedFields
+					? Object.keys(metadata.changedFields).length
+					: 0,
+			};
+		case activityLogActions.CALL_LOG_ADDED:
+			return {
+				hasRecording: !!metadata.hasRecording,
+				leadStatusBefore: metadata.leadStatusBefore ?? null,
+				leadStatusAfter: metadata.leadStatusAfter ?? null,
+			};
+		case activityLogActions.LEAD_DELETED:
+		case activityLogActions.LEAD_BULK_DELETED:
+		case activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN:
+			return {};
+		default:
+			return {};
+	}
+};
+
+const buildBaseQuery = ({
+	leadId,
+	action,
+	createdBy,
+	startDate,
+	endDate,
+	month,
+	year,
+} = {}) => {
 	const query = {};
 
 	if (leadId !== undefined) {
-		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+		if (!mongoose.Types.ObjectId.isValid(leadId)) return null;
+		query.leadId = new mongoose.Types.ObjectId(leadId);
+	}
+
+	if (action && !isNaN(Number(action))) {
+		query.action = Number(action);
+	}
+
+	if (createdBy && mongoose.Types.ObjectId.isValid(createdBy)) {
+		query.createdBy = new mongoose.Types.ObjectId(createdBy);
+	}
+
+	if (startDate || endDate) {
+		query.createdAt = {};
+		if (startDate) query.createdAt.$gte = new Date(startDate);
+		if (endDate) {
+			const end = new Date(endDate);
+			end.setHours(23, 59, 59, 999);
+			query.createdAt.$lte = end;
+		}
+	}
+
+	if (month && year) {
+		const numericMonth = Number(month);
+		const numericYear = Number(year);
+		if (
+			isNaN(numericMonth) ||
+			numericMonth < 1 ||
+			numericMonth > 12 ||
+			isNaN(numericYear) ||
+			numericYear < 1000 ||
+			numericYear > 9999
+		) {
 			return null;
 		}
-
-		query.leadId = new mongoose.Types.ObjectId(leadId);
+		query.createdAt = {
+			$gte: new Date(numericYear, numericMonth - 1, 1),
+			$lt: new Date(numericYear, numericMonth, 1),
+		};
 	}
 
 	return query;
 };
 
-const mapLead = lead => ({
-	_id: lead._id,
-	name: `${lead.firstName} ${lead.lastName ?? ""}`.trim(),
-	studentMobile: lead.studentMobile ?? null,
-	parentMobile: lead.parentMobile ?? null,
-	whatsappNumber: lead.whatsappNumber ?? null,
-});
-
 export const getLeadActivity = async (req, res) => {
 	try {
-		const { page = 1, limit = 20, month, year, leadId } = req.query;
+		const {
+			page = 1,
+			limit = 20,
+			month,
+			year,
+			leadId,
+			action,
+			createdBy,
+			startDate,
+			endDate,
+		} = req.query;
 
-		const query = buildQuery(leadId);
+		const query = buildBaseQuery({
+			leadId,
+			action,
+			createdBy,
+			startDate,
+			endDate,
+			month,
+			year,
+		});
+
 		if (query === null) {
-			return res.status(400).json({ message: "Invalid lead id" });
+			return res
+				.status(400)
+				.json({ message: "Invalid filter parameters" });
+		}
+
+		if (!action) {
+			query.$or = [
+				{ action: { $ne: leadActivityActions.LEAD_UPLOADED } },
+				{
+					action: leadActivityActions.LEAD_UPLOADED,
+					$or: [
+						{ "metadata.totalCreated": { $gt: 0 } },
+						{ "metadata.totalFailed": { $gt: 0 } },
+					],
+				},
+			];
 		}
 
 		const numericPage = Math.max(1, Number(page) || 1);
 		const numericLimit = Math.min(100, Math.max(1, Number(limit) || 20));
-
-		if (month && year) {
-			const numericMonth = Number(month);
-			const numericYear = Number(year);
-
-			if (
-				isNaN(numericMonth) ||
-				numericMonth < 1 ||
-				numericMonth > 12 ||
-				isNaN(numericYear) ||
-				numericYear < 1000 ||
-				numericYear > 9999
-			) {
-				return res
-					.status(400)
-					.json({ message: "Invalid month or year provided" });
-			}
-
-			const start = new Date(numericYear, numericMonth - 1, 1);
-			const end = new Date(numericYear, numericMonth, 1);
-			query.createdAt = { $gte: start, $lt: end };
-		}
 
 		const [logs, total] = await Promise.all([
 			LeadActivity.find(query)
@@ -181,10 +311,15 @@ export const getLeadActivity = async (req, res) => {
 			LeadActivity.countDocuments(query),
 		]);
 
-		const data = logs.map(log => ({
-			...log.toObject(),
-			actionText: leadActivityActionsNumToStr[log.action] ?? "Unknown",
-		}));
+		const data = logs.map(log => {
+			const raw = log.toObject();
+			return {
+				...raw,
+				metadata: stripMetadataForList(raw.action, raw.metadata),
+				actionText:
+					leadActivityActionsNumToStr[log.action] ?? "Unknown",
+			};
+		});
 
 		return res.status(200).json({
 			success: true,
@@ -219,8 +354,12 @@ export const getLeadActivityDetail = async (req, res) => {
 			if (!mongoose.Types.ObjectId.isValid(leadId)) {
 				return res.status(400).json({ message: "Invalid lead id" });
 			}
-
-			query.leadId = new mongoose.Types.ObjectId(leadId);
+			const leadObjId = new mongoose.Types.ObjectId(leadId);
+			query.$or = [
+				{ leadId: leadObjId },
+				{ "metadata.leadIds": leadObjId },
+				{ action: leadActivityActions.LEAD_UPLOADED },
+			];
 		}
 
 		const log = await LeadActivity.findOne(query)
@@ -275,7 +414,6 @@ export const getLeadActivityLeads = async (req, res) => {
 
 		if (log.action === leadActivityActions.LEAD_UPLOADED) {
 			const uploadSessionId = log.metadata?.uploadSessionId;
-
 			if (!uploadSessionId) {
 				return res.status(200).json({
 					success: true,
@@ -290,15 +428,20 @@ export const getLeadActivityLeads = async (req, res) => {
 			}
 
 			if (type === "failed") {
-				const failedQuery = { uploadSessionId };
-				const total = await FailedLead.countDocuments(failedQuery);
-				const failedLeads = await FailedLead.find(failedQuery)
-					.sort({ createdAt: -1 })
-					.skip((numericPage - 1) * numericLimit)
-					.limit(numericLimit)
-					.select("data failedReason")
-					.lean();
-
+				const failedQuery = {
+					uploadSessionId: new mongoose.Types.ObjectId(
+						uploadSessionId
+					),
+				};
+				const [total, failedLeads] = await Promise.all([
+					FailedLead.countDocuments(failedQuery),
+					FailedLead.find(failedQuery)
+						.sort({ createdAt: -1 })
+						.skip((numericPage - 1) * numericLimit)
+						.limit(numericLimit)
+						.select("data failedReason")
+						.lean(),
+				]);
 				return res.status(200).json({
 					success: true,
 					data: failedLeads.map(f => ({
@@ -319,7 +462,7 @@ export const getLeadActivityLeads = async (req, res) => {
 			}
 
 			const ops = await Operation.find({
-				uploadSessionId,
+				uploadSessionId: new mongoose.Types.ObjectId(uploadSessionId),
 				status: "completed",
 			})
 				.select("leadIds")
@@ -327,7 +470,6 @@ export const getLeadActivityLeads = async (req, res) => {
 
 			const allLeadIds = ops.flatMap(op => op.leadIds ?? []);
 			const total = allLeadIds.length;
-
 			if (total === 0) {
 				return res.status(200).json({
 					success: true,
@@ -345,7 +487,6 @@ export const getLeadActivityLeads = async (req, res) => {
 				(numericPage - 1) * numericLimit,
 				numericPage * numericLimit
 			);
-
 			const leads = await Lead.find({ _id: { $in: pageIds } })
 				.select(
 					"firstName lastName studentMobile parentMobile whatsappNumber"
@@ -367,7 +508,6 @@ export const getLeadActivityLeads = async (req, res) => {
 		if (log.action === leadActivityActions.LEAD_MOVED) {
 			const leadIds = log.metadata?.leadIds ?? [];
 			const total = leadIds.length;
-
 			if (total === 0) {
 				return res.status(200).json({
 					success: true,
@@ -380,18 +520,15 @@ export const getLeadActivityLeads = async (req, res) => {
 					},
 				});
 			}
-
 			const pageIds = leadIds.slice(
 				(numericPage - 1) * numericLimit,
 				numericPage * numericLimit
 			);
-
 			const leads = await Lead.find({ _id: { $in: pageIds } })
 				.select(
 					"firstName lastName studentMobile parentMobile whatsappNumber"
 				)
 				.lean();
-
 			return res.status(200).json({
 				success: true,
 				data: leads.map(mapLead),
@@ -420,13 +557,11 @@ export const getLeadActivityLeads = async (req, res) => {
 					},
 				});
 			}
-
 			const lead = await Lead.findById(log.leadId)
 				.select(
 					"firstName lastName studentMobile parentMobile whatsappNumber"
 				)
 				.lean();
-
 			return res.status(200).json({
 				success: true,
 				data: lead ? [mapLead(lead)] : [],
@@ -452,15 +587,32 @@ export const getLeadActivityLeads = async (req, res) => {
 
 export const getLeadActivityMonths = async (req, res) => {
 	try {
-		const { leadId } = req.query;
+		const { leadId, action, createdBy, startDate, endDate } = req.query;
 
-		const match = {};
-		if (leadId !== undefined) {
-			if (!mongoose.Types.ObjectId.isValid(leadId)) {
-				return res.status(400).json({ message: "Invalid lead id" });
-			}
+		const match = buildBaseQuery({
+			leadId,
+			action,
+			createdBy,
+			startDate,
+			endDate,
+		});
+		if (match === null) {
+			return res
+				.status(400)
+				.json({ message: "Invalid filter parameters" });
+		}
 
-			match.leadId = new mongoose.Types.ObjectId(leadId);
+		if (!action) {
+			match.$or = [
+				{ action: { $ne: leadActivityActions.LEAD_UPLOADED } },
+				{
+					action: leadActivityActions.LEAD_UPLOADED,
+					$or: [
+						{ "metadata.totalCreated": { $gt: 0 } },
+						{ "metadata.totalFailed": { $gt: 0 } },
+					],
+				},
+			];
 		}
 
 		const months = await LeadActivity.aggregate([
@@ -492,5 +644,205 @@ export const getLeadActivityMonths = async (req, res) => {
 		return res
 			.status(500)
 			.json({ message: "Failed to fetch lead activity months" });
+	}
+};
+
+export const getLeadTimeline = async (req, res) => {
+	try {
+		const { leadId } = req.params;
+
+		if (!mongoose.Types.ObjectId.isValid(leadId)) {
+			return res.status(400).json({ message: "Invalid lead id" });
+		}
+
+		const leadObjectId = new mongoose.Types.ObjectId(leadId);
+		const [lead, operation, campaignLogs, leadUpdateLogs] =
+			await Promise.all([
+				Lead.findById(leadObjectId)
+					.select(
+						"firstName lastName studentMobile parentMobile whatsappNumber sourceOfLead createdAt"
+					)
+					.lean(),
+				Operation.findOne({ leadIds: leadObjectId })
+					.sort({ createdAt: 1 })
+					.populate("uploadedBy", "firstName lastName email role")
+					.lean(),
+
+				CampaignActivity.find({
+					leadIds: leadObjectId,
+					action: {
+						$in: [
+							activityLogActions.LEAD_MOVED,
+							activityLogActions.LEAD_CALLER_ASSIGNED,
+							activityLogActions.LEAD_STAGE_CHANGED,
+							activityLogActions.LEAD_UPDATED,
+							activityLogActions.CALL_LOG_ADDED,
+							activityLogActions.LEAD_DELETED,
+							activityLogActions.LEAD_BULK_DELETED,
+							activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN,
+						],
+					},
+				})
+					.populate("createdBy", "firstName lastName email role")
+					.populate(
+						"campaignId",
+						"campaignName campaignStatus campaignType"
+					)
+					.lean(),
+				LeadActivity.find({
+					leadId: leadObjectId,
+					action: {
+						$in: [
+							leadActivityActions.LEAD_GLOBALLY_DELETED,
+							leadActivityActions.LEAD_MOVED,
+						],
+					},
+				})
+					.populate("createdBy", "firstName lastName email role")
+					.lean(),
+			]);
+
+		if (!lead) {
+			return res.status(404).json({ message: "Lead not found" });
+		}
+		let uploadCampaign = null;
+		if (operation?.campaignId) {
+			const alreadyPopulated =
+				operation.campaignId.campaignName !== undefined;
+
+			if (alreadyPopulated) {
+				uploadCampaign = operation.campaignId;
+			} else {
+				const rawId = operation.campaignId._id ?? operation.campaignId;
+				if (rawId && mongoose.Types.ObjectId.isValid(String(rawId))) {
+					uploadCampaign = await Campaign.findById(rawId)
+						.select("campaignName campaignStatus campaignType")
+						.lean();
+				}
+			}
+		}
+
+		const isGlobal = !uploadCampaign;
+
+		const timeline = [];
+		timeline.push({
+			_id: `create-${leadObjectId}`,
+			source: isGlobal ? "lead" : "campaign",
+			action: isGlobal
+				? leadActivityActions.LEAD_UPLOADED
+				: activityLogActions.LEAD_BATCH_UPLOADED,
+			actionText: "Lead Created",
+			summary: isGlobal
+				? "Lead created and added to global pool"
+				: `Lead created and added to "${uploadCampaign.campaignName}"`,
+
+			createdAt: lead.createdAt,
+			createdBy: operation?.uploadedBy ?? null,
+			campaign: uploadCampaign
+				? {
+						_id: uploadCampaign._id,
+						campaignName: uploadCampaign.campaignName,
+						campaignStatus: uploadCampaign.campaignStatus,
+						campaignType: uploadCampaign.campaignType,
+					}
+				: null,
+			metadata: {
+				isSynthetic: true,
+				isGlobal,
+				lead: {
+					name: `${lead.firstName} ${lead.lastName ?? ""}`.trim(),
+					studentMobile: lead.studentMobile ?? null,
+					parentMobile: lead.parentMobile ?? null,
+					whatsappNumber: lead.whatsappNumber ?? null,
+					sourceOfLead: lead.sourceOfLead ?? null,
+				},
+			},
+		});
+
+		for (const log of campaignLogs) {
+			const campaign = log.campaignId
+				? {
+						_id: log.campaignId._id ?? log.campaignId,
+						campaignName: log.campaignId.campaignName ?? null,
+						campaignStatus: log.campaignId.campaignStatus ?? null,
+						campaignType: log.campaignId.campaignType ?? null,
+					}
+				: null;
+
+			timeline.push({
+				_id: log._id,
+				source: "campaign",
+				action: log.action,
+				actionText: activityLogActionsNumToStr[log.action] ?? "Unknown",
+				summary:
+					log.action === activityLogActions.LEAD_BATCH_UPLOADED
+						? `Added to "${campaign?.campaignName ?? "campaign"}" via upload`
+						: log.action === activityLogActions.LEAD_MOVED
+							? `Added to "${campaign?.campaignName ?? "campaign"}"`
+							: log.action ===
+								  activityLogActions.LEAD_CALLER_ASSIGNED
+								? `Caller assigned in "${campaign?.campaignName ?? "campaign"}"`
+								: log.action ===
+									  activityLogActions.LEAD_STAGE_CHANGED
+									? `Stage changed in "${campaign?.campaignName ?? "campaign"}"`
+									: log.action ===
+										  activityLogActions.CALL_LOG_ADDED
+										? `Call logged in "${campaign?.campaignName ?? "campaign"}"`
+										: log.action ===
+													activityLogActions.LEAD_DELETED ||
+											  log.action ===
+													activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN
+											? `Removed from "${campaign?.campaignName ?? "campaign"}"`
+											: log.action ===
+												  activityLogActions.LEAD_UPDATED
+												? `Campaign fields updated in "${campaign?.campaignName ?? "campaign"}"`
+												: log.summary,
+				createdAt: log.createdAt,
+				createdBy: log.createdBy ?? null,
+				campaign,
+				metadata: stripCampaignMetadataForTimeline(
+					log.action,
+					log.metadata ?? {}
+				),
+			});
+		}
+
+		for (const log of leadUpdateLogs) {
+			timeline.push({
+				_id: log._id,
+				source: "lead",
+				action: log.action,
+				actionText:
+					leadActivityActionsNumToStr[log.action] ?? "Unknown",
+				summary: log.summary,
+				createdAt: log.createdAt,
+				createdBy: log.createdBy ?? null,
+				campaign: null,
+				metadata: {
+					changedCount: log.metadata?.changedFields
+						? Object.keys(log.metadata.changedFields).length
+						: 0,
+				},
+			});
+		}
+
+		timeline.sort(
+			(a, b) =>
+				new Date(b.createdAt).getTime() -
+				new Date(a.createdAt).getTime()
+		);
+
+		const capped = timeline.slice(0, 500);
+
+		return res.status(200).json({
+			success: true,
+			total: timeline.length,
+			data: capped,
+		});
+	} catch (err) {
+		console.error("getLeadTimeline error:", err);
+		return res
+			.status(500)
+			.json({ message: "Failed to fetch lead timeline" });
 	}
 };

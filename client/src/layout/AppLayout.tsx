@@ -18,6 +18,7 @@ import CampaignActivity from "../pages/CampaignActivity";
 import CampaignReports from "../pages/CampaignReports";
 import AllLeadsPage from "../pages/AllLeads";
 import LeadActivity from "../pages/LeadActivity";
+import LeadTimeline from "../pages/LeadTimeline";
 function AppLayout() {
 	const { user, loading } = useAuth();
 
@@ -107,6 +108,10 @@ function AppLayout() {
 								<Route
 									path="/lead-activity"
 									element={<LeadActivity />}
+								/>
+								<Route
+									path="/leads/:leadId/timeline"
+									element={<LeadTimeline />}
 								/>
 							</>
 						)}
