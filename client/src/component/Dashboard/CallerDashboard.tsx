@@ -12,11 +12,6 @@ import {
 	Grid,
 	IconButton,
 	Stack,
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableRow,
 	TextField,
 	Typography,
 } from "@mui/material";
@@ -52,6 +47,8 @@ import type {
 import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
 import { useNotification } from "../../contexts/NotificationContext";
 import { getErrorMessage } from "../common/index";
+import { Avatar } from "@mui/material";
+import { fallbackImage } from "../../utils";
 
 const getLeadName = (lead: RecentLead) =>
 	[lead.firstName, lead.middleName, lead.lastName]
@@ -182,8 +179,13 @@ const CallerDashboard = () => {
 	const [activeBar, setActiveBar] = useState<string | null>(null);
 	const [modalData, setModalData] = useState<{
 		label: string;
+		groupValue: number;
 		details: CallDetail[];
+		page: number;
+		totalPages: number;
+		total: number;
 	} | null>(null);
+	const [modalLoading, setModalLoading] = useState(false);
 	const theme = useTheme();
 	const { showNotification } = useNotification();
 	useEffect(() => {
@@ -277,12 +279,59 @@ const CallerDashboard = () => {
 		}
 	}, [chartMode, customFrom, customTo, customRangeReady, fetchChartData]);
 
+	const fetchModalDetails = useCallback(
+		async (groupValue: number, label: string, page: number) => {
+			setModalLoading(true);
+			try {
+				const params: Record<string, string | number> = {
+					mode: chartMode,
+					groupValue,
+					page,
+					limit: 10,
+				};
+				if (chartMode === "custom") {
+					params.from = customFrom;
+					params.to = customTo;
+				}
+				const res = await apiClient.get(
+					"/api/dashboard/caller-dashboard/calls-chart/details",
+					{ params }
+				);
+				const { details, total, totalPages } = res.data.data;
+				setModalData(prev => ({
+					label,
+					groupValue,
+					details:
+						page === 1
+							? details
+							: [...(prev?.details ?? []), ...details],
+					page,
+					totalPages,
+					total,
+				}));
+			} catch (error) {
+				showNotification(getErrorMessage(error), "error");
+			} finally {
+				setModalLoading(false);
+			}
+		},
+		[chartMode, customFrom, customTo, showNotification]
+	);
+
 	const handleBarClick = (data: { activeLabel?: string | number }) => {
 		if (!data?.activeLabel) return;
 		const pt = chartData.find(c => c.label === data.activeLabel);
-		if (!pt || pt.details.length === 0) return;
+		if (!pt) return;
 		setActiveBar(pt.label);
-		setModalData({ label: pt.label, details: pt.details });
+		setModalData({
+			label: pt.label,
+			groupValue: pt.groupValue,
+			details: [],
+			page: 1,
+			totalPages: 1,
+			total: 0,
+		});
+		fetchModalDetails(pt.groupValue, pt.label, 1);
 	};
 
 	const handleCloseModal = () => {
@@ -901,89 +950,177 @@ const CallerDashboard = () => {
 				onClose={handleCloseModal}
 				maxWidth="sm"
 				fullWidth
+				PaperProps={{
+					sx: {
+						borderRadius: { xs: 1, sm: 1 },
+						m: { xs: 1.5, sm: 3 },
+						width: { xs: "calc(100% - 60px)", sm: "100%" },
+						height: { xs: "85vh", sm: "80vh" },
+						minHeight: { xs: "85vh", sm: "80vh" },
+						maxHeight: { xs: "85vh", sm: "80vh" },
+						display: "flex",
+						flexDirection: "column",
+					},
+				}}
 			>
 				<DialogTitle
-					sx={{ fontWeight: 700, fontSize: 18, pb: 1, pr: 6 }}
+					sx={{
+						fontWeight: 700,
+						fontSize: { xs: 16, sm: 18 },
+						pb: 1,
+						pr: 6,
+						flexShrink: 0,
+						borderBottom: "1px solid",
+						borderColor: "divider",
+					}}
 				>
 					All Calls — {modalData?.label}
+					{modalData && modalData.total > 0 && (
+						<Typography
+							component="span"
+							variant="caption"
+							color="text.secondary"
+							sx={{ ml: 1, fontWeight: 400 }}
+						>
+							({modalData.total} total)
+						</Typography>
+					)}
 					<IconButton
 						size="small"
 						onClick={handleCloseModal}
-						sx={{
-							position: "absolute",
-							right: 16,
-							top: 14,
-						}}
+						sx={{ position: "absolute", right: 16, top: 14 }}
 					>
 						<CloseIcon fontSize="small" />
 					</IconButton>
 				</DialogTitle>
-				<DialogContent sx={{ pt: 0, pb: 2.5 }}>
-					<Table size="small">
-						<TableHead>
-							<TableRow>
-								{[
-									"Lead Name",
-									"Campaign",
-									"Status",
-									"Time",
-								].map(col => (
-									<TableCell
-										key={col}
-										sx={{
-											fontWeight: 600,
-											color: "text.secondary",
-											fontSize: 13,
-										}}
-									>
-										{col}
-									</TableCell>
-								))}
-							</TableRow>
-						</TableHead>
-						<TableBody>
+
+				<DialogContent
+					sx={{
+						pt: 1.5,
+						pb: 2.5,
+						px: { xs: 1.5, sm: 2.5 },
+						overflowY: "auto",
+						flex: 1,
+					}}
+					onScroll={(e: React.UIEvent<HTMLDivElement>) => {
+						const el = e.currentTarget;
+						if (
+							el.scrollTop + el.clientHeight >=
+								el.scrollHeight - 30 &&
+							!modalLoading &&
+							modalData &&
+							modalData.page < modalData.totalPages
+						) {
+							fetchModalDetails(
+								modalData.groupValue,
+								modalData.label,
+								modalData.page + 1
+							);
+						}
+					}}
+				>
+					{modalData?.details.length === 0 && modalLoading ? (
+						<Stack
+							alignItems="center"
+							justifyContent="center"
+							height="100%"
+						>
+							<CircularProgress size={28} />
+						</Stack>
+					) : (
+						<Stack spacing={1.5} mt={1}>
 							{modalData?.details.map((d, i) => (
-								<TableRow
+								<Box
 									key={i}
-									sx={{ "&:last-child td": { border: 0 } }}
+									sx={{
+										border: "1px solid",
+										borderColor: "divider",
+										borderRadius: 1,
+										p: { xs: 1.25, sm: 1.5 },
+										display: "flex",
+										alignItems: "center",
+										gap: { xs: 1, sm: 1.5 },
+									}}
 								>
-									<TableCell
-										sx={{ fontWeight: 600, fontSize: 13 }}
-									>
-										{d.leadName}
-									</TableCell>
-									<TableCell
+									<Avatar
+										src={fallbackImage({
+											firstName:
+												d.leadName?.split(" ")[0] ?? "",
+											lastName:
+												d.leadName?.split(" ")[1] ?? "",
+										})}
 										sx={{
-											color: "text.secondary",
-											fontSize: 13,
+											width: { xs: 32, sm: 36 },
+											height: { xs: 32, sm: 36 },
+											flexShrink: 0,
+										}}
+									/>
+									<Box sx={{ flex: 1, minWidth: 0 }}>
+										<Typography
+											fontWeight={700}
+											noWrap
+											sx={{
+												fontSize: { xs: 13, sm: 14 },
+											}}
+										>
+											{d.leadName}
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+											noWrap
+											display="block"
+											sx={{
+												fontSize: { xs: 11, sm: 12 },
+											}}
+										>
+											{d.campaign}
+										</Typography>
+									</Box>
+									<Box
+										sx={{
+											flexShrink: 0,
+											textAlign: "right",
 										}}
 									>
-										{d.campaign}
-									</TableCell>
-									<TableCell>
 										<Typography
-											variant="body2"
-											fontWeight={600}
-											color={
-												d.status === "Connected"
-													? "success.main"
-													: d.status === "Follow-up"
-														? "warning.main"
-														: "error.main"
-											}
+											fontWeight={700}
+											display="block"
+											sx={{
+												fontSize: { xs: 11, sm: 12 },
+												color:
+													d.status === "Connected"
+														? "success.main"
+														: d.status ===
+															  "Follow-up"
+															? "warning.main"
+															: "error.main",
+											}}
 										>
 											{callingStatusNumToStr[
 												d.actualStatus
 											] ?? d.status}
 										</Typography>
-									</TableCell>
-									<TableCell sx={{ fontSize: 13 }}>
-										{d.time}
-									</TableCell>
-								</TableRow>
+										<Typography
+											color="text.disabled"
+											sx={{
+												fontSize: { xs: 10, sm: 12 },
+											}}
+										>
+											{d.time}
+										</Typography>
+									</Box>
+								</Box>
 							))}
-						</TableBody>
-					</Table>
+
+							{modalLoading &&
+								(modalData?.details?.length ?? 0) > 0 && (
+									<Stack alignItems="center" py={1.5}>
+										<CircularProgress size={20} />
+									</Stack>
+								)}
+						</Stack>
+					)}
 				</DialogContent>
 			</Dialog>
 		</Box>

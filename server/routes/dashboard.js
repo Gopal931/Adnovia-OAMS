@@ -4,6 +4,8 @@ import {
 	getCallerCallsChart,
 	getAdminDashboard,
 	getAdminActivityChart,
+	getAdminActivityChartDetails,
+	getCallerCallsChartDetails,
 } from "../controllers/dashboard.controller.js";
 import { checkLogin, checkIsAdmin } from "../middleware/auth.js";
 
@@ -19,5 +21,15 @@ router.get(
 	checkIsAdmin,
 	getAdminActivityChart
 );
-
+router.get(
+	"/admin-dashboard/activity-chart/details",
+	checkLogin,
+	checkIsAdmin,
+	getAdminActivityChartDetails
+);
+router.get(
+	"/caller-dashboard/calls-chart/details",
+	checkLogin,
+	getCallerCallsChartDetails
+);
 export default router;

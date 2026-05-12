@@ -54,64 +54,6 @@ const formatCallTime = date =>
 		timeZone: "Asia/Kolkata",
 	});
 
-const buildChartData = (
-	rawData,
-	grouping,
-	rangeStart,
-	leadsMap,
-	campaignsMap
-) =>
-	rawData.map(item => {
-		const label = buildLabel(item._id, grouping, rangeStart);
-		const details = item.calls
-			.map(call => {
-				const lead = leadsMap[call.leadId?.toString()];
-				const campaign = campaignsMap[call.campaignId?.toString()];
-				const leadName = lead
-					? [lead.firstName, lead.middleName, lead.lastName]
-							.filter(Boolean)
-							.join(" ")
-					: "Unknown";
-				return {
-					leadName,
-					campaign: campaign?.campaignName ?? "Unknown",
-					status: CONNECTED_STATUSES.includes(
-						call.leadStatusAfterCall
-					)
-						? "Connected"
-						: FOLLOW_UP_STATUSES.includes(call.leadStatusAfterCall)
-							? "Follow-up"
-							: "Not Connected",
-					actualStatus: call.leadStatusAfterCall,
-					time: formatCallTime(call.callDate),
-				};
-			})
-			.sort(
-				(a, b) =>
-					new Date(`1970/01/01 ${a.time}`).getTime() -
-					new Date(`1970/01/01 ${b.time}`).getTime()
-			);
-		return {
-			label,
-			totalCalls: item.totalCalls,
-			connected: item.connected,
-			notConnected: item.notConnected,
-			followUps: item.followUps,
-			details,
-		};
-	});
-
-const calculateTotals = chartData =>
-	chartData.reduce(
-		(acc, d) => ({
-			total: acc.total + d.totalCalls,
-			connected: acc.connected + d.connected,
-			notConnected: acc.notConnected + d.notConnected,
-			followUps: acc.followUps + d.followUps,
-		}),
-		{ total: 0, connected: 0, notConnected: 0, followUps: 0 }
-	);
-
 const getCallerAssignedCampaigns = callerId =>
 	Campaign.countDocuments({
 		assignedToCaller: { $in: [callerId] },
@@ -419,15 +361,6 @@ export const getCallerCallsChart = async (req, res) => {
 							],
 						},
 					},
-
-					calls: {
-						$push: {
-							leadId: "$campaignLead.leadId",
-							campaignId: "$campaignLead.campaignId",
-							leadStatusAfterCall: "$leadStatusAfterCall",
-							callDate: "$callDate",
-						},
-					},
 				},
 			},
 
@@ -452,26 +385,23 @@ export const getCallerCallsChart = async (req, res) => {
 			});
 		}
 
-		const allLeadIds = rawData
-			.flatMap(d => d.calls.map(c => c.leadId))
-			.filter(Boolean);
-		const allCampaignIds = rawData
-			.flatMap(d => d.calls.map(c => c.campaignId))
-			.filter(Boolean);
+		const chartData = rawData.map(item => ({
+			label: buildLabel(item._id, grouping, start),
+			groupValue: item._id,
+			connected: item.connected,
+			notConnected: item.notConnected,
+			followUps: item.followUps,
+		}));
 
-		const [leadsMap, campaignsMap] = await Promise.all([
-			getLeadsMap(allLeadIds),
-			getCampaignsMap(allCampaignIds),
-		]);
-
-		const chartData = buildChartData(
-			rawData,
-			grouping,
-			start,
-			leadsMap,
-			campaignsMap
+		const totals = chartData.reduce(
+			(acc, d) => ({
+				total: acc.total + d.connected + d.notConnected + d.followUps,
+				connected: acc.connected + d.connected,
+				notConnected: acc.notConnected + d.notConnected,
+				followUps: acc.followUps + d.followUps,
+			}),
+			{ total: 0, connected: 0, notConnected: 0, followUps: 0 }
 		);
-		const totals = calculateTotals(chartData);
 
 		return res.status(200).json({
 			success: true,
@@ -1005,14 +935,6 @@ export const getAdminActivityChart = async (req, res) => {
 							],
 						},
 					},
-					calls: {
-						$push: {
-							leadId: "$campaignLead.leadId",
-							campaignId: "$campaignLead.campaignId",
-							leadStatusAfterCall: "$leadStatusAfterCall",
-							callDate: "$callDate",
-						},
-					},
 				},
 			},
 			{ $sort: { _id: 1 } },
@@ -1122,57 +1044,13 @@ export const getAdminActivityChart = async (req, res) => {
 			});
 		}
 
-		const allLeadIds = activityRaw
-			.flatMap(d => d.calls.map(c => c.leadId))
-			.filter(Boolean);
-		const allCampaignIds = activityRaw
-			.flatMap(d => d.calls.map(c => c.campaignId))
-			.filter(Boolean);
-
-		const [leadsMap, campaignsMap] = await Promise.all([
-			getLeadsMap(allLeadIds),
-			getCampaignsMap(allCampaignIds),
-		]);
-
-		const activityData = activityRaw.map(item => {
-			const details = item.calls
-				.map(call => {
-					const lead = leadsMap[call.leadId?.toString()];
-					const campaign = campaignsMap[call.campaignId?.toString()];
-					const leadName = lead
-						? [lead.firstName, lead.middleName, lead.lastName]
-								.filter(Boolean)
-								.join(" ")
-						: "Unknown";
-					return {
-						leadName,
-						campaign: campaign?.campaignName ?? "Unknown",
-						status: CONNECTED_STATUSES.includes(
-							call.leadStatusAfterCall
-						)
-							? "Connected"
-							: FOLLOW_UP_STATUSES.includes(
-										call.leadStatusAfterCall
-								  )
-								? "Follow-up"
-								: "Not Connected",
-						actualStatus: call.leadStatusAfterCall,
-						time: formatCallTime(call.callDate),
-					};
-				})
-				.sort(
-					(a, b) =>
-						new Date(`1970/01/01 ${a.time}`).getTime() -
-						new Date(`1970/01/01 ${b.time}`).getTime()
-				);
-			return {
-				label: buildActivityLabel(item._id),
-				connected: item.connected,
-				notConnected: item.notConnected,
-				followUps: item.followUps,
-				details,
-			};
-		});
+		const activityData = activityRaw.map(item => ({
+			label: buildActivityLabel(item._id),
+			groupValue: item._id,
+			connected: item.connected,
+			notConnected: item.notConnected,
+			followUps: item.followUps,
+		}));
 
 		let growthData;
 		if (mode === "month") {
@@ -1204,5 +1082,302 @@ export const getAdminActivityChart = async (req, res) => {
 		res.status(500).json({
 			message: "Failed to fetch activity chart data.",
 		});
+	}
+};
+
+export const getAdminActivityChartDetails = async (req, res) => {
+	try {
+		const {
+			mode = "today",
+			from,
+			to,
+			groupValue,
+			page = 1,
+			limit = 10,
+		} = req.query;
+
+		let start, end, grouping;
+
+		if (["today", "week", "month"].includes(mode)) {
+			const range = getAdminDateRange(mode);
+			start = range.start;
+			end = range.end;
+			if (mode === "today") grouping = "hour";
+			else if (mode === "week") grouping = "day";
+			else grouping = "month_week";
+		} else if (mode === "custom") {
+			if (!from || !to)
+				return res
+					.status(400)
+					.json({ message: "from and to required." });
+			start = new Date(from);
+			start.setHours(0, 0, 0, 0);
+			end = new Date(to);
+			end.setHours(23, 59, 59, 999);
+			if (isNaN(start.getTime()) || isNaN(end.getTime()))
+				return res.status(400).json({ message: "Invalid date." });
+			if (start > end)
+				return res
+					.status(400)
+					.json({ message: "from must be before to." });
+			grouping = getAdminGroupingMode(start, end);
+		} else {
+			return res.status(400).json({ message: "Invalid mode." });
+		}
+
+		const pageNum = Math.max(1, parseInt(page));
+		const limitNum = Math.min(50, Math.max(1, parseInt(limit)));
+		const skip = (pageNum - 1) * limitNum;
+		const gv = parseInt(groupValue);
+
+		const groupExpr =
+			grouping === "hour"
+				? { $hour: { date: "$callDate", timezone: "Asia/Kolkata" } }
+				: grouping === "day"
+					? {
+							$dayOfWeek: {
+								date: "$callDate",
+								timezone: "Asia/Kolkata",
+							},
+						}
+					: grouping === "month_week"
+						? {
+								$ceil: {
+									$divide: [
+										{
+											$dayOfMonth: {
+												date: "$callDate",
+												timezone: "Asia/Kolkata",
+											},
+										},
+										7,
+									],
+								},
+							}
+						: {
+								$week: {
+									date: "$callDate",
+									timezone: "Asia/Kolkata",
+								},
+							};
+
+		const basePipeline = [
+			{ $match: { callDate: { $gte: start, $lte: end } } },
+			{
+				$lookup: {
+					from: "campaignleads",
+					localField: "campaignLeadId",
+					foreignField: "_id",
+					as: "campaignLead",
+				},
+			},
+			{ $unwind: "$campaignLead" },
+			{ $match: { $expr: { $eq: [groupExpr, gv] } } },
+		];
+
+		const countResult = await CallLogs.aggregate([
+			...basePipeline,
+			{ $count: "total" },
+		]);
+		const total = countResult[0]?.total ?? 0;
+
+		const calls = await CallLogs.aggregate([
+			...basePipeline,
+			{ $sort: { callDate: 1 } },
+			{ $skip: skip },
+			{ $limit: limitNum },
+			{
+				$project: {
+					leadId: "$campaignLead.leadId",
+					campaignId: "$campaignLead.campaignId",
+					leadStatusAfterCall: 1,
+					callDate: 1,
+				},
+			},
+		]);
+
+		const allLeadIds = calls.map(c => c.leadId).filter(Boolean);
+		const allCampaignIds = calls.map(c => c.campaignId).filter(Boolean);
+
+		const [leadsMap, campaignsMap] = await Promise.all([
+			getLeadsMap(allLeadIds),
+			getCampaignsMap(allCampaignIds),
+		]);
+
+		const details = calls.map(call => {
+			const lead = leadsMap[call.leadId?.toString()];
+			const campaign = campaignsMap[call.campaignId?.toString()];
+			const leadName = lead
+				? [lead.firstName, lead.middleName, lead.lastName]
+						.filter(Boolean)
+						.join(" ")
+				: "Unknown";
+			return {
+				leadName,
+				campaign: campaign?.campaignName ?? "Unknown",
+				status: CONNECTED_STATUSES.includes(call.leadStatusAfterCall)
+					? "Connected"
+					: FOLLOW_UP_STATUSES.includes(call.leadStatusAfterCall)
+						? "Follow-up"
+						: "Not Connected",
+				actualStatus: call.leadStatusAfterCall,
+				time: formatCallTime(call.callDate),
+			};
+		});
+
+		return res.status(200).json({
+			success: true,
+			data: {
+				details,
+				total,
+				page: pageNum,
+				totalPages: Math.ceil(total / limitNum),
+				limit: limitNum,
+			},
+		});
+	} catch (err) {
+		console.error("getAdminActivityChartDetails error:", err);
+		res.status(500).json({ message: "Failed to fetch details." });
+	}
+};
+
+export const getCallerCallsChartDetails = async (req, res) => {
+	try {
+		const callerId = new mongoose.Types.ObjectId(req.user._id);
+		const {
+			mode = "today",
+			from,
+			to,
+			groupValue,
+			page = 1,
+			limit = 15,
+		} = req.query;
+
+		let start, end, grouping;
+
+		if (mode === "today" || mode === "week") {
+			const range = getCallerDateRange(mode);
+			start = range.start;
+			end = range.end;
+			grouping = mode === "today" ? "hour" : "day";
+		} else if (mode === "custom") {
+			if (!from || !to)
+				return res
+					.status(400)
+					.json({ message: "from and to required." });
+			start = new Date(from);
+			start.setHours(0, 0, 0, 0);
+			end = new Date(to);
+			end.setHours(23, 59, 59, 999);
+			if (isNaN(start.getTime()) || isNaN(end.getTime()))
+				return res.status(400).json({ message: "Invalid date." });
+			if (start > end)
+				return res
+					.status(400)
+					.json({ message: "from must be before to." });
+			grouping = getGroupingMode(start, end);
+		} else {
+			return res.status(400).json({ message: "Invalid mode." });
+		}
+
+		const pageNum = Math.max(1, parseInt(page));
+		const limitNum = Math.min(50, Math.max(1, parseInt(limit)));
+		const skip = (pageNum - 1) * limitNum;
+		const gv = parseInt(groupValue);
+
+		const groupExpr =
+			grouping === "hour"
+				? { $hour: { date: "$callDate", timezone: "Asia/Kolkata" } }
+				: grouping === "day"
+					? {
+							$dayOfWeek: {
+								date: "$callDate",
+								timezone: "Asia/Kolkata",
+							},
+						}
+					: {
+							$week: {
+								date: "$callDate",
+								timezone: "Asia/Kolkata",
+							},
+						};
+
+		const basePipeline = [
+			{ $match: { callerId, callDate: { $gte: start, $lte: end } } },
+			{
+				$lookup: {
+					from: "campaignleads",
+					localField: "campaignLeadId",
+					foreignField: "_id",
+					as: "campaignLead",
+				},
+			},
+			{ $unwind: "$campaignLead" },
+			{ $match: { $expr: { $eq: [groupExpr, gv] } } },
+		];
+
+		const countResult = await CallLogs.aggregate([
+			...basePipeline,
+			{ $count: "total" },
+		]);
+		const total = countResult[0]?.total ?? 0;
+
+		const calls = await CallLogs.aggregate([
+			...basePipeline,
+			{ $sort: { callDate: 1 } },
+			{ $skip: skip },
+			{ $limit: limitNum },
+			{
+				$project: {
+					leadId: "$campaignLead.leadId",
+					campaignId: "$campaignLead.campaignId",
+					leadStatusAfterCall: 1,
+					callDate: 1,
+				},
+			},
+		]);
+
+		const allLeadIds = calls.map(c => c.leadId).filter(Boolean);
+		const allCampaignIds = calls.map(c => c.campaignId).filter(Boolean);
+
+		const [leadsMap, campaignsMap] = await Promise.all([
+			getLeadsMap(allLeadIds),
+			getCampaignsMap(allCampaignIds),
+		]);
+
+		const details = calls.map(call => {
+			const lead = leadsMap[call.leadId?.toString()];
+			const campaign = campaignsMap[call.campaignId?.toString()];
+			const leadName = lead
+				? [lead.firstName, lead.middleName, lead.lastName]
+						.filter(Boolean)
+						.join(" ")
+				: "Unknown";
+			return {
+				leadName,
+				campaign: campaign?.campaignName ?? "Unknown",
+				status: CONNECTED_STATUSES.includes(call.leadStatusAfterCall)
+					? "Connected"
+					: FOLLOW_UP_STATUSES.includes(call.leadStatusAfterCall)
+						? "Follow-up"
+						: "Not Connected",
+				actualStatus: call.leadStatusAfterCall,
+				time: formatCallTime(call.callDate),
+			};
+		});
+
+		return res.status(200).json({
+			success: true,
+			data: {
+				details,
+				total,
+				page: pageNum,
+				totalPages: Math.ceil(total / limitNum),
+				limit: limitNum,
+			},
+		});
+	} catch (err) {
+		console.error("getCallerCallsChartDetails error:", err);
+		res.status(500).json({ message: "Failed to fetch details." });
 	}
 };

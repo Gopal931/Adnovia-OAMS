@@ -199,11 +199,11 @@ export type CallDetail = {
 
 export type ChartDataPoint = {
 	label: string;
+	groupValue: number;
 	totalCalls: number;
 	connected: number;
 	notConnected: number;
 	followUps: number;
-	details: CallDetail[];
 };
 
 export type ChartTotals = {
@@ -446,10 +446,10 @@ export interface LeadSource {
 
 export interface ActivityDataPoint {
 	label: string;
+	groupValue: number;
 	connected: number;
 	notConnected: number;
 	followUps: number;
-	details: CallDetail[];
 }
 
 export interface AdminDashData {
