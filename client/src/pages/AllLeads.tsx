@@ -139,6 +139,7 @@ function AllLeadsPage() {
 		useState(false);
 	const [actionsMenuAnchor, setActionsMenuAnchor] =
 		useState<null | HTMLElement>(null);
+	const campaignsFetchedRef = useRef(false);
 
 	const hasActiveFilters =
 		search !== "" ||
@@ -195,23 +196,6 @@ function AllLeadsPage() {
 		return () => clearTimeout(t);
 	}, [search]);
 
-	useEffect(() => {
-		const fetchCampaigns = async () => {
-			try {
-				const res = await apiClient.get(
-					"/api/campaigns/get-campaigns",
-					{
-						params: { page: 1, limit: 10 },
-					}
-				);
-				setCampaigns(res.data.data ?? []);
-			} catch (error) {
-				showNotification(getErrorMessage(error), "error");
-			}
-		};
-		fetchCampaigns();
-	}, []);
-
 	const fetchMoreCampaigns = useCallback(async () => {
 		if (isFetchingMore || !hasMoreCampaigns) return;
 
@@ -238,6 +222,22 @@ function AllLeadsPage() {
 	}, [campaignPage, isFetchingMore, hasMoreCampaigns]);
 
 	const campaignFilterKey = campaignFilter.join(",");
+
+	const handleCampaignDropdownOpen = useCallback(async () => {
+		if (campaignsFetchedRef.current) return;
+		campaignsFetchedRef.current = true;
+		try {
+			const res = await apiClient.get("/api/campaigns/get-campaigns", {
+				params: { page: 1, limit: 10 },
+			});
+			const data = res.data.data ?? [];
+			setCampaigns(data);
+			if (data.length < 10) setHasMoreCampaigns(false);
+		} catch (error) {
+			showNotification(getErrorMessage(error), "error");
+			campaignsFetchedRef.current = false;
+		}
+	}, [showNotification]);
 
 	const fetchLeads = useCallback(async () => {
 		setIsLoading(true);
@@ -816,6 +816,7 @@ function AllLeadsPage() {
 							size="small"
 							multiple
 							value={campaignFilter}
+							onOpen={handleCampaignDropdownOpen}
 							onChange={e => {
 								const val = e.target.value;
 								setFilters({
