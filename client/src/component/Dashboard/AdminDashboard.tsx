@@ -281,28 +281,76 @@ const AdminDashboard = () => {
 	const [pipelineLoading, setPipelineLoading] = useState(false);
 	const [modalData, setModalData] = useState<{
 		label: string;
+		groupValue: number;
 		details: CallDetail[];
+		page: number;
+		totalPages: number;
+		total: number;
 	} | null>(null);
+
+	const [modalLoading, setModalLoading] = useState(false);
 	const { showNotification } = useNotification();
 	const customRangeReady = mode !== "custom" || (customFrom && customTo);
 
 	const todayDate = new Date().toISOString().split("T")[0];
 
-	const handleBarClick = useCallback(
-		(data: { activeLabel?: string | number }) => {
-			if (
-				data?.activeLabel === undefined ||
-				data?.activeLabel === null ||
-				data.activeLabel === ""
-			)
-				return;
-			const pt = activityData.find(c => c.label === data.activeLabel);
-			if (!pt || !pt.details || pt.details.length === 0) return;
-			setModalData({ label: pt.label, details: pt.details });
+	const fetchModalDetails = useCallback(
+		async (groupValue: number, label: string, page: number) => {
+			setModalLoading(true);
+			try {
+				const params: Record<string, string | number> = {
+					mode,
+					groupValue,
+					page,
+					limit: 10,
+				};
+				if (mode === "custom") {
+					params.from = customFrom;
+					params.to = customTo;
+				}
+				const res = await apiClient.get(
+					"/api/dashboard/admin-dashboard/activity-chart/details",
+					{ params }
+				);
+				const { details, total, totalPages } = res.data.data;
+				setModalData(prev => ({
+					label,
+					groupValue,
+					details:
+						page === 1
+							? details
+							: [...(prev?.details ?? []), ...details],
+					page,
+					totalPages,
+					total,
+					loading: false,
+				}));
+			} catch (error) {
+				showNotification(getErrorMessage(error), "error");
+			} finally {
+				setModalLoading(false);
+			}
 		},
-		[activityData]
+		[mode, customFrom, customTo, showNotification]
 	);
 
+	const handleBarClick = useCallback(
+		(data: { activeLabel?: string | number }) => {
+			if (!data?.activeLabel) return;
+			const pt = activityData.find(c => c.label === data.activeLabel);
+			if (!pt) return;
+			setModalData({
+				label: pt.label,
+				groupValue: pt.groupValue,
+				details: [],
+				page: 1,
+				totalPages: 1,
+				total: 0,
+			});
+			fetchModalDetails(pt.groupValue, pt.label, 1);
+		},
+		[activityData, fetchModalDetails]
+	);
 	const handleCloseModal = () => {
 		setModalData(null);
 	};
@@ -1969,7 +2017,6 @@ const AdminDashboard = () => {
 														</Box>
 													</Box>
 
-													{/* Status Chip */}
 													<MuiTooltip
 														title={lead.statusLabel}
 													>
@@ -2160,6 +2207,8 @@ const AdminDashboard = () => {
 								borderRadius: { xs: 1, sm: 1 },
 								m: { xs: 1.5, sm: 3 },
 								width: { xs: "calc(100% - 60px)", sm: "100%" },
+								height: { xs: "85vh", sm: "80vh" },
+								minHeight: { xs: "85vh", sm: "80vh" },
 								maxHeight: { xs: "85vh", sm: "80vh" },
 								display: "flex",
 								flexDirection: "column",
@@ -2178,6 +2227,16 @@ const AdminDashboard = () => {
 							}}
 						>
 							All Calls — {modalData?.label}
+							{modalData && modalData.total > 0 && (
+								<Typography
+									component="span"
+									variant="caption"
+									color="text.secondary"
+									sx={{ ml: 1, fontWeight: 400 }}
+								>
+									({modalData.total} total)
+								</Typography>
+							)}
 							<IconButton
 								size="small"
 								onClick={handleCloseModal}
@@ -2199,122 +2258,160 @@ const AdminDashboard = () => {
 								overflowY: "auto",
 								flex: 1,
 							}}
+							onScroll={(e: React.UIEvent<HTMLDivElement>) => {
+								const el = e.currentTarget;
+								if (
+									el.scrollTop + el.clientHeight >=
+										el.scrollHeight - 30 &&
+									!modalLoading &&
+									modalData &&
+									modalData.page < modalData.totalPages
+								) {
+									fetchModalDetails(
+										modalData.groupValue,
+										modalData.label,
+										modalData.page + 1
+									);
+								}
+							}}
 						>
-							<Stack spacing={1.5} mt={3}>
-								{modalData?.details.map((d, i) => (
-									<Box
-										key={i}
-										sx={{
-											border: "1px solid",
-											borderColor: "divider",
-											borderRadius: 1,
-											p: { xs: 1.25, sm: 1.5 },
-											display: "flex",
-											alignItems: "center",
-											gap: { xs: 1, sm: 1.5 },
-										}}
-									>
-										<Avatar
-											src={fallbackImage({
-												firstName:
-													d.leadName?.split(" ")[0] ??
-													"",
-												lastName:
-													d.leadName?.split(" ")[1] ??
-													"",
-											})}
+							{modalData?.details.length === 0 && modalLoading ? (
+								<Stack
+									alignItems="center"
+									justifyContent="center"
+									py={6}
+								>
+									<CircularProgress size={28} />
+								</Stack>
+							) : (
+								<Stack spacing={1.5} mt={1}>
+									{modalData?.details.map((d, i) => (
+										<Box
+											key={i}
 											sx={{
-												width: { xs: 32, sm: 36 },
-												height: { xs: 32, sm: 36 },
-												flexShrink: 0,
+												border: "1px solid",
+												borderColor: "divider",
+												borderRadius: 1,
+												p: { xs: 1.25, sm: 1.5 },
+												display: "flex",
+												alignItems: "center",
+												gap: { xs: 1, sm: 1.5 },
 											}}
-										/>
-
-										<Box sx={{ flex: 1, minWidth: 0 }}>
-											<MuiTooltip
-												title={d.leadName}
-												placement="top"
+										>
+											<Avatar
+												src={fallbackImage({
+													firstName:
+														d.leadName?.split(
+															" "
+														)[0] ?? "",
+													lastName:
+														d.leadName?.split(
+															" "
+														)[1] ?? "",
+												})}
+												sx={{
+													width: { xs: 32, sm: 36 },
+													height: { xs: 32, sm: 36 },
+													flexShrink: 0,
+												}}
+											/>
+											<Box sx={{ flex: 1, minWidth: 0 }}>
+												<MuiTooltip
+													title={d.leadName}
+													placement="top"
+												>
+													<Typography
+														fontWeight={700}
+														noWrap
+														sx={{
+															fontSize: {
+																xs: 13,
+																sm: 14,
+															},
+														}}
+													>
+														{d.leadName}
+													</Typography>
+												</MuiTooltip>
+												<MuiTooltip
+													title={d.campaign}
+													placement="bottom"
+												>
+													<Typography
+														variant="caption"
+														color="text.secondary"
+														noWrap
+														display="block"
+														sx={{
+															fontSize: {
+																xs: 11,
+																sm: 12,
+															},
+														}}
+													>
+														{d.campaign}
+													</Typography>
+												</MuiTooltip>
+											</Box>
+											<Box
+												sx={{
+													flexShrink: 0,
+													textAlign: "right",
+													maxWidth: {
+														xs: 90,
+														sm: 130,
+													},
+												}}
 											>
 												<Typography
 													fontWeight={700}
-													noWrap
-													sx={{
-														fontSize: {
-															xs: 13,
-															sm: 14,
-														},
-													}}
-												>
-													{d.leadName}
-												</Typography>
-											</MuiTooltip>
-											<MuiTooltip
-												title={d.campaign}
-												placement="bottom"
-											>
-												<Typography
-													variant="caption"
-													color="text.secondary"
-													noWrap
 													display="block"
 													sx={{
 														fontSize: {
 															xs: 11,
 															sm: 12,
 														},
+														color:
+															d.status ===
+															"Connected"
+																? "success.main"
+																: d.status ===
+																	  "Follow-up"
+																	? "warning.main"
+																	: "error.main",
+														whiteSpace: "normal",
+														wordBreak: "break-word",
+														lineHeight: 1.3,
 													}}
 												>
-													{d.campaign}
+													{callingStatusNumToStr[
+														d.actualStatus
+													] ?? d.status}
 												</Typography>
-											</MuiTooltip>
+												<Typography
+													color="text.disabled"
+													sx={{
+														fontSize: {
+															xs: 10,
+															sm: 12,
+														},
+													}}
+												>
+													{d.time}
+												</Typography>
+											</Box>
 										</Box>
+									))}
 
-										<Box
-											sx={{
-												flexShrink: 0,
-												textAlign: "right",
-												maxWidth: { xs: 90, sm: 130 },
-											}}
-										>
-											<Typography
-												fontWeight={700}
-												display="block"
-												sx={{
-													fontSize: {
-														xs: 11,
-														sm: 12,
-													},
-													color:
-														d.status === "Connected"
-															? "success.main"
-															: d.status ===
-																  "Follow-up"
-																? "warning.main"
-																: "error.main",
-													whiteSpace: "normal",
-													wordBreak: "break-word",
-													lineHeight: 1.3,
-												}}
-											>
-												{callingStatusNumToStr[
-													d.actualStatus
-												] ?? d.status}
-											</Typography>
-											<Typography
-												color="text.disabled"
-												sx={{
-													fontSize: {
-														xs: 10,
-														sm: 12,
-													},
-												}}
-											>
-												{d.time}
-											</Typography>
-										</Box>
-									</Box>
-								))}
-							</Stack>
+									{modalLoading &&
+										(modalData?.details?.length ?? 0) >
+											0 && (
+											<Stack alignItems="center" py={1.5}>
+												<CircularProgress size={20} />
+											</Stack>
+										)}
+								</Stack>
+							)}
 						</DialogContent>
 					</Dialog>
 				</>
