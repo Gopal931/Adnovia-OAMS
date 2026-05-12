@@ -576,13 +576,24 @@ const getAdminStagePipeline = (dateFilter, campaignFilter) =>
 		{
 			$match: {
 				isRemoved: { $ne: true },
-
-				createdAt: {
+				...(campaignFilter ? { campaignId: campaignFilter } : {}),
+			},
+		},
+		{
+			$lookup: {
+				from: "campaigns",
+				localField: "campaignId",
+				foreignField: "_id",
+				as: "campaign",
+			},
+		},
+		{ $unwind: "$campaign" },
+		{
+			$match: {
+				"campaign.createdAt": {
 					$gte: dateFilter.createdAt.$gte,
 					$lte: dateFilter.createdAt.$lte,
 				},
-
-				...(campaignFilter ? { campaignId: campaignFilter } : {}),
 			},
 		},
 		{ $group: { _id: "$stage", count: { $sum: 1 } } },
@@ -594,7 +605,20 @@ const getAdminLeadsByStatus = dateFilter =>
 		{
 			$match: {
 				isRemoved: { $ne: true },
-				createdAt: {
+			},
+		},
+		{
+			$lookup: {
+				from: "campaigns",
+				localField: "campaignId",
+				foreignField: "_id",
+				as: "campaign",
+			},
+		},
+		{ $unwind: "$campaign" },
+		{
+			$match: {
+				"campaign.createdAt": {
 					$gte: dateFilter.createdAt.$gte,
 					$lte: dateFilter.createdAt.$lte,
 				},
