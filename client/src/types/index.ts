@@ -473,3 +473,133 @@ export interface GrowthDataPoint {
 	label: string;
 	value: number;
 }
+
+export interface LeadCardProps {
+	name: string;
+	email?: string | null;
+	studentMobile?: string | null;
+	parentMobile?: string | null;
+	whatsappNumber?: string | null;
+	stage?: number | null;
+	failedReason?: string;
+	isFailed?: boolean;
+	size?: "small" | "medium";
+}
+
+export interface UploadSummaryBarProps {
+	totalSaved: number;
+	totalFailed: number;
+	activeLeadType: "saved" | "failed" | null;
+	setActiveLeadType: React.Dispatch<
+		React.SetStateAction<"saved" | "failed" | null>
+	>;
+}
+
+//Campaign Reports
+export type CampaignType = "Bootcamp" | "Admission";
+
+export type FilterType = "All" | CampaignType;
+
+export interface ApiCampaign {
+	_id: string;
+	campaignName: string;
+	campaignType: CampaignType;
+	campaignStatus: "Active" | "Inactive";
+	leadCount: number;
+}
+
+export interface CampaignOption {
+	_id: string;
+	campaignName: string;
+	campaignType: FilterType;
+}
+
+export interface CallerInfo {
+	_id: string;
+	firstName: string;
+	lastName: string;
+}
+
+export interface SummaryStats {
+	totalLeads: number;
+	dialled: number;
+	connected: number;
+	interested: number;
+	hot: number;
+	warm: number;
+	admitted: number;
+	hasBootcamp: boolean;
+	hasAdmission: boolean;
+}
+
+export interface BootcampMemberRow {
+	callerId: string;
+	caller: CallerInfo;
+	dialled: number;
+	connected: number;
+	interested: number;
+	notInterested: number;
+}
+
+export interface AdmissionMemberRow {
+	callerId: string;
+	caller: CallerInfo;
+	dialled: number;
+	connected: number;
+	hot: number;
+	warm: number;
+	cold: number;
+	followUp: number;
+}
+
+export interface PaginatedRows<T> {
+	rows: T[];
+	total: number;
+	page: number;
+	pages: number;
+}
+
+export interface MemberPerfData {
+	bootcamp: PaginatedRows<BootcampMemberRow>;
+	admission: PaginatedRows<AdmissionMemberRow>;
+}
+
+export interface BootcampOverall {
+	totalLeads: number;
+	dialled: number;
+	connected: number;
+	interested: number;
+	notInterested: number;
+}
+
+export interface AdmissionOverall {
+	totalLeads: number;
+	dialled: number;
+	connected: number;
+	hot: number;
+	warm: number;
+	cold: number;
+	followUp: number;
+	admitted: number;
+}
+
+export interface OverallData {
+	bootcamp: BootcampOverall | null;
+	admission: AdmissionOverall | null;
+}
+
+export interface LeadStatusData {
+	hot: number;
+	warm: number;
+	cold: number;
+	followUp: number;
+	wrongNumber: number;
+	notDialled: number;
+}
+
+export interface LeadStatusItem {
+	label: string;
+	count: number;
+	color: string;
+	bgColor: string;
+}

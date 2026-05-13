@@ -14,11 +14,6 @@ import {
 	Select,
 	Stack,
 	Tab,
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableRow,
 	Tabs,
 	TextField,
 	Typography,
@@ -39,115 +34,39 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import apiClient from "../config/axios";
 import { useNotification } from "../contexts/NotificationContext";
-import { getErrorMessage } from "../component/common/index";
+import { getErrorMessage, getTodayDate } from "../component/common/index";
 import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
+import type {
+	CampaignType,
+	FilterType,
+	ApiCampaign,
+	CampaignOption,
+	CallerInfo,
+	SummaryStats,
+	BootcampMemberRow,
+	AdmissionMemberRow,
+	PaginatedRows,
+	MemberPerfData,
+	BootcampOverall,
+	AdmissionOverall,
+	OverallData,
+	LeadStatusData,
+	LeadStatusItem,
+} from "../types";
+import { usePageFilters } from "../hooks/usePageFilters";
 
-type CampaignType = "Bootcamp" | "Admission";
-type FilterType = "All" | CampaignType;
-
-interface ApiCampaign {
-	_id: string;
-	campaignName: string;
-	campaignType: CampaignType;
-	campaignStatus: "Active" | "Inactive";
-	leadCount: number;
-}
-
-interface CampaignOption {
-	_id: string;
-	campaignName: string;
-	campaignType: FilterType;
-}
-
-interface CallerInfo {
-	_id: string;
-	firstName: string;
-	lastName: string;
-}
-
-interface SummaryStats {
-	totalLeads: number;
-	dialled: number;
-	connected: number;
-	interested: number;
-	hot: number;
-	warm: number;
-	admitted: number;
-	hasBootcamp: boolean;
-	hasAdmission: boolean;
-}
-
-interface BootcampMemberRow {
-	callerId: string;
-	caller: CallerInfo;
-	dialled: number;
-	connected: number;
-	interested: number;
-	notInterested: number;
-}
-
-interface AdmissionMemberRow {
-	callerId: string;
-	caller: CallerInfo;
-	dialled: number;
-	connected: number;
-	hot: number;
-	warm: number;
-	cold: number;
-	followUp: number;
-}
-
-interface PaginatedRows<T> {
-	rows: T[];
-	total: number;
-	page: number;
-	pages: number;
-}
-
-interface MemberPerfData {
-	bootcamp: PaginatedRows<BootcampMemberRow>;
-	admission: PaginatedRows<AdmissionMemberRow>;
-}
-
-interface BootcampOverall {
-	totalLeads: number;
-	dialled: number;
-	connected: number;
-	interested: number;
-	notInterested: number;
-}
-
-interface AdmissionOverall {
-	totalLeads: number;
-	dialled: number;
-	connected: number;
-	hot: number;
-	warm: number;
-	cold: number;
-	followUp: number;
-	admitted: number;
-}
-
-interface OverallData {
-	bootcamp: BootcampOverall | null;
-	admission: AdmissionOverall | null;
-}
-
-interface LeadStatusData {
-	hot: number;
-	warm: number;
-	cold: number;
-	followUp: number;
-	wrongNumber: number;
-	notDialled: number;
-}
-
-interface LeadStatusItem {
-	label: string;
-	count: number;
-	color: string;
-	bgColor: string;
-}
+const defaultReportFilters = {
+	draftCampaign: null as CampaignOption | null,
+	draftType: "All" as FilterType,
+	draftFromDate: "",
+	draftToDate: "",
+	appliedCampaignId: "all",
+	appliedType: "All" as FilterType,
+	appliedFromDate: "",
+	appliedToDate: "",
+	hasApplied: false,
+	activeTab: 0,
+};
 
 const LEAD_STATUS_CONFIG: {
 	label: string;
@@ -179,37 +98,8 @@ const LEAD_STATUS_CONFIG: {
 ];
 
 const PAGE_SIZE = 10;
-
 const fullName = (c: CallerInfo) => `${c.firstName} ${c.lastName}`;
 const pct = (n: number, d: number) => (d === 0 ? 0 : Math.round((n / d) * 100));
-const getTodayIso = () => {
-	const now = new Date();
-	return new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-		.toISOString()
-		.slice(0, 10);
-};
-
-const TH_LEFT: object = {
-	fontSize: 11,
-	fontWeight: 700,
-	textTransform: "uppercase",
-	letterSpacing: "0.06em",
-	color: "text.secondary",
-	py: 1.5,
-	px: 2.5,
-	bgcolor: "#FAFAFA",
-	borderBottom: "1px solid",
-	borderColor: "divider",
-	whiteSpace: "nowrap",
-};
-const TH_CENTER: object = { ...TH_LEFT, textAlign: "center" };
-const TD_LEFT: object = {
-	fontSize: 13,
-	py: 1.75,
-	px: 2.5,
-	color: "text.primary",
-};
-const TD_CENTER: object = { ...TD_LEFT, textAlign: "center" };
 
 function StatCard({
 	label,
@@ -230,7 +120,7 @@ function StatCard({
 			sx={{
 				flex: 1,
 				minWidth: 0,
-				p: "16px 20px",
+				p: { xs: "12px 14px", sm: "16px 20px" },
 				borderRadius: 1,
 				border: "1px solid",
 				borderColor: "divider",
@@ -241,8 +131,8 @@ function StatCard({
 		>
 			<Box
 				sx={{
-					width: 46,
-					height: 46,
+					width: { xs: 38, sm: 46 },
+					height: { xs: 38, sm: 46 },
 					borderRadius: "12px",
 					bgcolor: `${color}18`,
 					color,
@@ -269,7 +159,7 @@ function StatCard({
 				</Typography>
 				<Typography
 					sx={{
-						fontSize: 26,
+						fontSize: { xs: 20, sm: 26 },
 						fontWeight: 700,
 						color,
 						lineHeight: 1,
@@ -305,7 +195,7 @@ function OverallStatCard({
 			sx={{
 				flex: 1,
 				minWidth: 0,
-				p: "14px 16px",
+				p: { xs: "10px 12px", sm: "14px 16px" },
 				borderRadius: 1,
 				border: "1px solid",
 				borderColor: "divider",
@@ -317,7 +207,7 @@ function OverallStatCard({
 		>
 			<Typography
 				sx={{
-					fontSize: 10,
+					fontSize: { xs: 9, sm: 10 },
 					fontWeight: 700,
 					textTransform: "uppercase",
 					letterSpacing: "0.06em",
@@ -559,43 +449,46 @@ function BootcampMemberTable({
 			open={open}
 			onToggle={onToggle}
 		>
-			<DataGrid
-				rows={data?.rows ?? []}
-				columns={columns}
-				getRowId={row => row.callerId}
-				rowCount={data?.total ?? 0}
-				paginationMode="server"
-				paginationModel={{ page, pageSize: PAGE_SIZE }}
-				onPaginationModelChange={model => onPageChange(model.page)}
-				pageSizeOptions={[PAGE_SIZE]}
-				loading={loading}
-				disableRowSelectionOnClick
-				disableColumnMenu
-				autoHeight
-				sx={{
-					border: 0,
-					"& .MuiDataGrid-columnSeparator": { display: "none" },
-					"& .MuiDataGrid-cell": {
-						display: "flex",
-						alignItems: "center",
-					},
-				}}
-				slots={{
-					noRowsOverlay: () => (
-						<NoRowsOverlay
-							icon={GroupOutlinedIcon}
-							primaryMessage="No callers found"
-							secondaryMessage="No callers are assigned to these bootcamp campaigns."
-						/>
-					),
-				}}
-				slotProps={{
-					loadingOverlay: {
-						variant: "circular-progress",
-						noRowsVariant: "circular-progress",
-					},
-				}}
-			/>
+			<Box sx={{ overflowX: "auto" }}>
+				<DataGrid
+					rows={data?.rows ?? []}
+					columns={columns}
+					getRowId={row => row.callerId}
+					rowCount={data?.total ?? 0}
+					paginationMode="server"
+					paginationModel={{ page, pageSize: PAGE_SIZE }}
+					onPaginationModelChange={model => onPageChange(model.page)}
+					pageSizeOptions={[PAGE_SIZE]}
+					loading={loading}
+					disableRowSelectionOnClick
+					disableColumnMenu
+					autoHeight
+					sx={{
+						border: 0,
+						minWidth: 520,
+						"& .MuiDataGrid-columnSeparator": { display: "none" },
+						"& .MuiDataGrid-cell": {
+							display: "flex",
+							alignItems: "center",
+						},
+					}}
+					slots={{
+						noRowsOverlay: () => (
+							<NoRowsOverlay
+								icon={GroupOutlinedIcon}
+								primaryMessage="No callers found"
+								secondaryMessage="No callers are assigned to these bootcamp campaigns."
+							/>
+						),
+					}}
+					slotProps={{
+						loadingOverlay: {
+							variant: "circular-progress",
+							noRowsVariant: "circular-progress",
+						},
+					}}
+				/>
+			</Box>
 		</TableCard>
 	);
 }
@@ -700,43 +593,46 @@ function AdmissionMemberTable({
 			open={open}
 			onToggle={onToggle}
 		>
-			<DataGrid
-				rows={data?.rows ?? []}
-				columns={columns}
-				getRowId={row => row.callerId}
-				rowCount={data?.total ?? 0}
-				paginationMode="server"
-				paginationModel={{ page, pageSize: PAGE_SIZE }}
-				onPaginationModelChange={model => onPageChange(model.page)}
-				pageSizeOptions={[PAGE_SIZE]}
-				loading={loading}
-				disableRowSelectionOnClick
-				disableColumnMenu
-				autoHeight
-				sx={{
-					border: 0,
-					"& .MuiDataGrid-columnSeparator": { display: "none" },
-					"& .MuiDataGrid-cell": {
-						display: "flex",
-						alignItems: "center",
-					},
-				}}
-				slots={{
-					noRowsOverlay: () => (
-						<NoRowsOverlay
-							icon={GroupOutlinedIcon}
-							primaryMessage="No callers found"
-							secondaryMessage="No callers are assigned to these admission campaigns."
-						/>
-					),
-				}}
-				slotProps={{
-					loadingOverlay: {
-						variant: "circular-progress",
-						noRowsVariant: "circular-progress",
-					},
-				}}
-			/>
+			<Box sx={{ overflowX: "auto" }}>
+				<DataGrid
+					rows={data?.rows ?? []}
+					columns={columns}
+					getRowId={row => row.callerId}
+					rowCount={data?.total ?? 0}
+					paginationMode="server"
+					paginationModel={{ page, pageSize: PAGE_SIZE }}
+					onPaginationModelChange={model => onPageChange(model.page)}
+					pageSizeOptions={[PAGE_SIZE]}
+					loading={loading}
+					disableRowSelectionOnClick
+					disableColumnMenu
+					autoHeight
+					sx={{
+						border: 0,
+						minWidth: 700,
+						"& .MuiDataGrid-columnSeparator": { display: "none" },
+						"& .MuiDataGrid-cell": {
+							display: "flex",
+							alignItems: "center",
+						},
+					}}
+					slots={{
+						noRowsOverlay: () => (
+							<NoRowsOverlay
+								icon={GroupOutlinedIcon}
+								primaryMessage="No callers found"
+								secondaryMessage="No callers are assigned to these admission campaigns."
+							/>
+						),
+					}}
+					slotProps={{
+						loadingOverlay: {
+							variant: "circular-progress",
+							noRowsVariant: "circular-progress",
+						},
+					}}
+				/>
+			</Box>
 		</TableCard>
 	);
 }
@@ -761,10 +657,20 @@ function BootcampOverallTable({ data }: { data: BootcampOverall }) {
 				}}
 			>
 				<Typography sx={{ fontSize: 14, fontWeight: 700 }}>
-					Campaign overview
+					Bootcamp Campaign overview
 				</Typography>
 			</Box>
-			<Box sx={{ p: 2, display: "flex", gap: 1.5 }}>
+			<Box
+				sx={{
+					p: 2,
+					display: "grid",
+					gridTemplateColumns: {
+						xs: "repeat(2, 1fr)",
+						sm: "repeat(5, 1fr)",
+					},
+					gap: 1.5,
+				}}
+			>
 				<OverallStatCard
 					label="Total leads"
 					value={data.totalLeads}
@@ -823,7 +729,18 @@ function AdmissionOverallTable({ data }: { data: AdmissionOverall }) {
 					Admission campaign overview
 				</Typography>
 			</Box>
-			<Box sx={{ px: 2, pt: 2, display: "flex", gap: 1.5 }}>
+			<Box
+				sx={{
+					px: 2,
+					pt: 2,
+					display: "grid",
+					gridTemplateColumns: {
+						xs: "repeat(2, 1fr)",
+						sm: "repeat(4, 1fr)",
+					},
+					gap: 1.5,
+				}}
+			>
 				<OverallStatCard
 					label="Total leads"
 					value={data.totalLeads}
@@ -863,7 +780,18 @@ function AdmissionOverallTable({ data }: { data: AdmissionOverall }) {
 					Lead qualification
 				</Typography>
 			</Box>
-			<Box sx={{ px: 2, pb: 2, display: "flex", gap: 1.5 }}>
+			<Box
+				sx={{
+					px: 2,
+					pb: 2,
+					display: "grid",
+					gridTemplateColumns: {
+						xs: "repeat(2, 1fr)",
+						sm: "repeat(4, 1fr)",
+					},
+					gap: 1.5,
+				}}
+			>
 				<OverallStatCard
 					label="Hot leads"
 					value={data.hot}
@@ -904,12 +832,6 @@ function LeadStatusPage({ data }: { data: LeadStatusData | null }) {
 	}));
 
 	const total = rows.reduce((s, r) => s + r.count, 0);
-	const priority = rows.filter(r =>
-		["Hot leads", "Warm leads", "Cold leads", "Follow-up"].includes(r.label)
-	);
-	const others = rows.filter(r =>
-		["Wrong number", "Not dialled"].includes(r.label)
-	);
 
 	return (
 		<Stack gap={2.5}>
@@ -931,19 +853,6 @@ function LeadStatusPage({ data }: { data: LeadStatusData | null }) {
 					<Typography sx={{ fontSize: 15, fontWeight: 700 }}>
 						Lead qualification distribution
 					</Typography>
-					<Chip
-						label={`${total} total leads`}
-						size="small"
-						sx={{
-							fontWeight: 600,
-							fontSize: 12,
-							bgcolor: "grey.100",
-							color: "text.secondary",
-							height: 26,
-							borderRadius: "8px",
-							px: 0.5,
-						}}
-					/>
 				</Stack>
 				<Stack gap={2.25}>
 					{rows.map(row => {
@@ -980,19 +889,7 @@ function LeadStatusPage({ data }: { data: LeadStatusData | null }) {
 											{row.label}
 										</Typography>
 									</Stack>
-									<Stack
-										direction="row"
-										alignItems="center"
-										gap={1.5}
-									>
-										<Typography
-											sx={{
-												fontSize: 12,
-												color: "text.disabled",
-											}}
-										>
-											{share}%
-										</Typography>
+									<Stack direction="row" alignItems="center">
 										<Chip
 											label={row.count}
 											size="small"
@@ -1057,141 +954,6 @@ function LeadStatusPage({ data }: { data: LeadStatusData | null }) {
 					))}
 				</Stack>
 			</Paper>
-
-			<Stack direction={{ xs: "column", md: "row" }} gap={2}>
-				<Paper
-					elevation={0}
-					sx={{
-						flex: 1,
-						border: "1px solid",
-						borderColor: "divider",
-						borderRadius: 1,
-						overflow: "hidden",
-					}}
-				>
-					<Box
-						sx={{
-							px: 2.5,
-							py: 2,
-							borderBottom: "1px solid",
-							borderColor: "divider",
-						}}
-					>
-						<Typography sx={{ fontSize: 14, fontWeight: 700 }}>
-							Priority breakdown
-						</Typography>
-					</Box>
-					<Table>
-						<TableHead>
-							<TableRow>
-								<TableCell sx={TH_LEFT}>Category</TableCell>
-								<TableCell sx={TH_CENTER}>Count</TableCell>
-								<TableCell sx={TH_CENTER}>Share</TableCell>
-							</TableRow>
-						</TableHead>
-						<TableBody>
-							{priority.map(row => (
-								<TableRow
-									key={row.label}
-									hover
-									sx={{ "&:last-child td": { border: 0 } }}
-								>
-									<TableCell sx={TD_LEFT}>
-										<Chip
-											label={row.label}
-											size="small"
-											sx={{
-												bgcolor: row.bgColor,
-												color: row.color,
-												fontWeight: 600,
-												fontSize: 11,
-												height: 22,
-												borderRadius: "6px",
-											}}
-										/>
-									</TableCell>
-									<TableCell
-										sx={{ ...TD_CENTER, fontWeight: 700 }}
-									>
-										{row.count}
-									</TableCell>
-									<TableCell sx={TD_CENTER}>
-										<Typography
-											sx={{
-												fontSize: 12,
-												color: "text.secondary",
-											}}
-										>
-											{pct(row.count, total)}%
-										</Typography>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</Paper>
-
-				<Paper
-					elevation={0}
-					sx={{
-						flex: 1,
-						border: "1px solid",
-						borderColor: "divider",
-						borderRadius: 1,
-						overflow: "hidden",
-					}}
-				>
-					<Box
-						sx={{
-							px: 2.5,
-							py: 2,
-							borderBottom: "1px solid",
-							borderColor: "divider",
-						}}
-					>
-						<Typography sx={{ fontSize: 14, fontWeight: 700 }}>
-							Unreachable & pending
-						</Typography>
-					</Box>
-					<Table>
-						<TableHead>
-							<TableRow>
-								<TableCell sx={TH_LEFT}>Category</TableCell>
-								<TableCell sx={TH_CENTER}>Count</TableCell>
-								<TableCell sx={TH_CENTER}>Share</TableCell>
-							</TableRow>
-						</TableHead>
-						<TableBody>
-							{others.map(row => (
-								<TableRow
-									key={row.label}
-									hover
-									sx={{ "&:last-child td": { border: 0 } }}
-								>
-									<TableCell sx={TD_LEFT}>
-										{row.label}
-									</TableCell>
-									<TableCell
-										sx={{ ...TD_CENTER, fontWeight: 700 }}
-									>
-										{row.count}
-									</TableCell>
-									<TableCell sx={TD_CENTER}>
-										<Typography
-											sx={{
-												fontSize: 12,
-												color: "text.secondary",
-											}}
-										>
-											{pct(row.count, total)}%
-										</Typography>
-									</TableCell>
-								</TableRow>
-							))}
-						</TableBody>
-					</Table>
-				</Paper>
-			</Stack>
 		</Stack>
 	);
 }
@@ -1199,14 +961,56 @@ function LeadStatusPage({ data }: { data: LeadStatusData | null }) {
 export default function CampaignReports() {
 	const [searchParams] = useSearchParams();
 	const { showNotification } = useNotification();
-	const todayIso = getTodayIso();
 	const urlCampaignId = searchParams.get("campaignId");
 
 	const [campaigns, setCampaigns] = useState<ApiCampaign[]>([]);
 	const [campaignsLoading, setCampaignsLoading] = useState(true);
 	const [campaignSearch, setCampaignSearch] = useState("");
 	const [debouncedSearch, setDebouncedSearch] = useState("");
-	const [inputDisplayValue, setInputDisplayValue] = useState("");
+	const {
+		filters: reportFilters,
+		setFilters: setReportFilters,
+		resetFilters: resetReportFilters,
+	} = usePageFilters("campaign-reports", defaultReportFilters);
+
+	const draftCampaign = reportFilters.draftCampaign as CampaignOption | null;
+	const draftType = reportFilters.draftType as FilterType;
+	const draftFromDate = reportFilters.draftFromDate as string;
+	const draftToDate = reportFilters.draftToDate as string;
+	const appliedCampaignId = reportFilters.appliedCampaignId as string;
+	const appliedType = reportFilters.appliedType as FilterType;
+	const appliedFromDate = reportFilters.appliedFromDate as string;
+	const appliedToDate = reportFilters.appliedToDate as string;
+	const hasApplied = reportFilters.hasApplied as boolean;
+	const activeTab = reportFilters.activeTab as number;
+
+	const setDraftCampaign = (v: CampaignOption | null) =>
+		setReportFilters({ draftCampaign: v });
+	const setDraftType = (v: FilterType) => setReportFilters({ draftType: v });
+	const setDraftFromDate = (v: string) =>
+		setReportFilters({ draftFromDate: v });
+	const setDraftToDate = (v: string) => setReportFilters({ draftToDate: v });
+	const setAppliedCampaignId = (v: string) =>
+		setReportFilters({ appliedCampaignId: v });
+	const setAppliedType = (v: FilterType) =>
+		setReportFilters({ appliedType: v });
+	const setAppliedFromDate = (v: string) =>
+		setReportFilters({ appliedFromDate: v });
+	const setAppliedToDate = (v: string) =>
+		setReportFilters({ appliedToDate: v });
+	const setHasApplied = (v: boolean) => setReportFilters({ hasApplied: v });
+	const setActiveTab = (v: number) => setReportFilters({ activeTab: v });
+
+	const [inputDisplayValue, setInputDisplayValue] = useState(
+		() => draftCampaign?.campaignName ?? ""
+	);
+
+	const hasAnyFilter =
+		draftCampaign !== null ||
+		draftType !== "All" ||
+		draftFromDate !== "" ||
+		draftToDate !== "";
+
 	const [campaignPage, setCampaignPage] = useState(1);
 	const [hasMoreCampaigns, setHasMoreCampaigns] = useState(true);
 
@@ -1218,7 +1022,8 @@ export default function CampaignReports() {
 	);
 
 	const [statsLoading, setStatsLoading] = useState(false);
-	const [memberLoading, setMemberLoading] = useState(false);
+	const [bootcampLoading, setBootcampLoading] = useState(false);
+	const [admissionLoading, setAdmissionLoading] = useState(false);
 	const [overallLoading, setOverallLoading] = useState(false);
 	const [statusLoading, setStatusLoading] = useState(false);
 
@@ -1227,27 +1032,7 @@ export default function CampaignReports() {
 
 	const [bootcampOpen, setBootcampOpen] = useState(false);
 	const [admissionOpen, setAdmissionOpen] = useState(false);
-
-	const [draftCampaign, setDraftCampaign] = useState<CampaignOption | null>(
-		null
-	);
-	const [draftType, setDraftType] = useState<FilterType>("All");
-	const [draftFromDate, setDraftFromDate] = useState("");
-	const [draftToDate, setDraftToDate] = useState("");
-
-	const [appliedCampaignId, setAppliedCampaignId] = useState("all");
-	const [appliedType, setAppliedType] = useState<FilterType>("All");
-	const [appliedFromDate, setAppliedFromDate] = useState("");
-	const [appliedToDate, setAppliedToDate] = useState("");
-	const [hasApplied, setHasApplied] = useState(false);
-	const [activeTab, setActiveTab] = useState(0);
 	const [autoApplied, setAutoApplied] = useState(false);
-
-	const hasAnyFilter =
-		draftCampaign !== null ||
-		draftType !== "All" ||
-		draftFromDate !== "" ||
-		draftToDate !== "";
 
 	const CAMPAIGN_OPTIONS: CampaignOption[] = useMemo(
 		() => [
@@ -1308,7 +1093,8 @@ export default function CampaignReports() {
 			bPage: number,
 			aPage: number
 		) => {
-			setMemberLoading(true);
+			setBootcampLoading(true);
+			setAdmissionLoading(true);
 			try {
 				const res = await apiClient.get(
 					"/api/reports/member-performance",
@@ -1316,6 +1102,8 @@ export default function CampaignReports() {
 						params: {
 							...buildParams(campaignId, type, fromDate, toDate),
 							page: Math.max(bPage, aPage) + 1,
+							bootcampPage: bPage + 1,
+							admissionPage: aPage + 1,
 							limit: PAGE_SIZE,
 						},
 					}
@@ -1327,7 +1115,8 @@ export default function CampaignReports() {
 			} catch (err) {
 				showNotification(getErrorMessage(err), "error");
 			} finally {
-				setMemberLoading(false);
+				setBootcampLoading(false);
+				setAdmissionLoading(false);
 			}
 		},
 		[buildParams, showNotification]
@@ -1405,7 +1194,22 @@ export default function CampaignReports() {
 				setHasMoreCampaigns(page < totalPages);
 
 				if (page === 1 && urlCampaignId && !autoApplied) {
-					const found = list.find(c => c._id === urlCampaignId);
+					let found = list.find(c => c._id === urlCampaignId);
+
+					if (!found) {
+						const campaignRes = await apiClient.get(
+							`/api/campaigns/${urlCampaignId}`
+						);
+						found = campaignRes.data.data;
+						if (found) {
+							setCampaigns(prev =>
+								prev.some(c => c._id === found!._id)
+									? prev
+									: [found!, ...prev]
+							);
+						}
+					}
+
 					if (found) {
 						const opt: CampaignOption = {
 							_id: found._id,
@@ -1437,8 +1241,12 @@ export default function CampaignReports() {
 								0,
 								0
 							),
-						]).catch(() => {
-							// errors already handled inside each fetch function
+						]).catch(err => {
+							console.error(
+								"Auto-apply failed for campaign:",
+								found._id,
+								err
+							);
 						});
 					}
 				}
@@ -1460,7 +1268,7 @@ export default function CampaignReports() {
 	useEffect(() => {
 		if (campaignPage > 1)
 			fetchCampaigns(debouncedSearch, campaignPage, true);
-	}, [campaignPage]);
+	}, [campaignPage, debouncedSearch]);
 
 	const onTabChange = useCallback(
 		(_: React.SyntheticEvent, v: number) => {
@@ -1502,6 +1310,41 @@ export default function CampaignReports() {
 		]
 	);
 
+	useEffect(() => {
+		if (!hasApplied) return;
+
+		if (activeTab === 0) {
+			fetchStats(
+				appliedCampaignId,
+				appliedType,
+				appliedFromDate,
+				appliedToDate
+			);
+
+			fetchMemberPerf(
+				appliedCampaignId,
+				appliedType,
+				appliedFromDate,
+				appliedToDate,
+				bootcampPage,
+				admissionPage
+			);
+		}
+
+		if (activeTab === 1) {
+			fetchOverall(
+				appliedCampaignId,
+				appliedType,
+				appliedFromDate,
+				appliedToDate
+			);
+		}
+
+		if (activeTab === 2) {
+			fetchLeadStatus(appliedCampaignId, appliedType);
+		}
+	}, []);
+
 	const onCampaignChange = (
 		_: SyntheticEvent,
 		value: CampaignOption | null
@@ -1522,13 +1365,13 @@ export default function CampaignReports() {
 	};
 
 	const onFromDateChange = (v: string) => {
-		const clamped = !v || v > todayIso ? todayIso : v;
+		const clamped = !v || v > getTodayDate ? getTodayDate : v;
 		setDraftFromDate(clamped);
 		if (draftToDate && clamped > draftToDate) setDraftToDate(clamped);
 	};
 
 	const onToDateChange = (v: string) => {
-		const clamped = !v || v > todayIso ? todayIso : v;
+		const clamped = !v || v > getTodayDate ? getTodayDate : v;
 		if (draftFromDate && clamped < draftFromDate) {
 			setDraftToDate(draftFromDate);
 			return;
@@ -1588,6 +1431,7 @@ export default function CampaignReports() {
 		setMemberPerf(null);
 		setOverallData(null);
 		setLeadStatusData(null);
+		resetReportFilters();
 	};
 
 	const onBootcampPageChange = (page: number) => {
@@ -1636,7 +1480,8 @@ export default function CampaignReports() {
 		return types.length === 1 ? types[0] : "All";
 	}, [selectedCampaign, appliedType, visibleCampaigns]);
 
-	const initialLoading = statsLoading || memberLoading;
+	const initialLoading =
+		statsLoading || (bootcampLoading && admissionLoading && !memberPerf);
 
 	const TAB_LABELS = ["Member performance", "Overall report", "Lead status"];
 
@@ -1665,17 +1510,19 @@ export default function CampaignReports() {
 					clearOnEscape
 					size="small"
 					sx={{ flex: 2, minWidth: 0 }}
-					ListboxProps={{
-						onScroll: (e: React.SyntheticEvent) => {
-							const el = e.currentTarget;
-							if (
-								!campaignsLoading &&
-								hasMoreCampaigns &&
-								el.scrollTop + el.clientHeight >=
-									el.scrollHeight - 40
-							) {
-								setCampaignPage(p => p + 1);
-							}
+					slotProps={{
+						listbox: {
+							onScroll: (e: React.SyntheticEvent) => {
+								const el = e.currentTarget as HTMLUListElement;
+								if (
+									!campaignsLoading &&
+									hasMoreCampaigns &&
+									el.scrollTop + el.clientHeight >=
+										el.scrollHeight - 40
+								) {
+									setCampaignPage(p => p + 1);
+								}
+							},
 						},
 					}}
 					renderOption={(props, option) => (
@@ -1738,39 +1585,50 @@ export default function CampaignReports() {
 					onChange={onTypeChange}
 					displayEmpty
 					disabled={!!draftCampaign && draftCampaign._id !== "all"}
-					sx={{ flex: 1, minWidth: 120 }}
+					sx={{ flex: 1, minWidth: 0 }}
 				>
 					<MenuItem value="All">All types</MenuItem>
 					<MenuItem value="Bootcamp">Bootcamp</MenuItem>
 					<MenuItem value="Admission">Admission</MenuItem>
 				</Select>
 
-				<TextField
-					size="small"
-					type="date"
-					label="From date"
-					value={draftFromDate}
-					onChange={e => onFromDateChange(e.target.value)}
-					InputLabelProps={{ shrink: true }}
-					inputProps={{ max: todayIso }}
-					sx={{ flex: 1, minWidth: 150 }}
-				/>
-				<TextField
-					size="small"
-					type="date"
-					label="To date"
-					value={draftToDate}
-					onChange={e => onToDateChange(e.target.value)}
-					InputLabelProps={{ shrink: true }}
-					inputProps={{
-						max: todayIso,
-						min: draftFromDate || undefined,
-					}}
-					sx={{ flex: 1, minWidth: 150 }}
-				/>
+				<Stack direction="row" gap={2} sx={{ flex: 1.5, minWidth: 0 }}>
+					<TextField
+						size="small"
+						type="date"
+						label="From date"
+						value={draftFromDate}
+						onChange={e => onFromDateChange(e.target.value)}
+						slotProps={{
+							inputLabel: { shrink: true },
+							htmlInput: { max: draftToDate || getTodayDate },
+						}}
+						sx={{ flex: 1, minWidth: 0 }}
+					/>
+					<TextField
+						size="small"
+						type="date"
+						label="To date"
+						value={draftToDate}
+						onChange={e => onToDateChange(e.target.value)}
+						slotProps={{
+							inputLabel: { shrink: true },
+							htmlInput: {
+								min: draftFromDate,
+								max: getTodayDate,
+							},
+						}}
+						sx={{ flex: 1, minWidth: 0 }}
+					/>
+				</Stack>
 
 				{hasAnyFilter && (
-					<Stack direction="row" gap={1.25} flexShrink={0}>
+					<Stack
+						direction="row"
+						gap={1.25}
+						flexShrink={0}
+						sx={{ width: { xs: "100%", lg: "auto" } }}
+					>
 						<Button
 							variant="contained"
 							onClick={applyFilters}
@@ -1781,6 +1639,7 @@ export default function CampaignReports() {
 								px: 2.5,
 								fontWeight: 600,
 								boxShadow: "none",
+								flex: { xs: 1, lg: "none" },
 							}}
 						>
 							Apply
@@ -1794,6 +1653,7 @@ export default function CampaignReports() {
 								borderRadius: 1,
 								px: 2.5,
 								fontWeight: 600,
+								flex: { xs: 1, lg: "none" },
 							}}
 						>
 							Reset
@@ -1854,20 +1714,21 @@ export default function CampaignReports() {
 					</Box>
 				</Box>
 			) : initialLoading ? (
-				// Full page spinner only on first apply — subsequent tab loads show inline
 				<Box sx={{ py: 10, display: "flex", justifyContent: "center" }}>
 					<CircularProgress size={36} />
 				</Box>
 			) : (
 				<>
-					{/* ── Stat cards ── */}
 					{summaryStats &&
 						(effectiveType === "All" ? (
 							<Stack gap={1.5} mb={2.5}>
 								<Box
 									sx={{
 										display: "grid",
-										gridTemplateColumns: "repeat(3, 1fr)",
+										gridTemplateColumns: {
+											xs: "repeat(2, 1fr)",
+											sm: "repeat(3, 1fr)",
+										},
 										gap: 1.5,
 									}}
 								>
@@ -1882,14 +1743,12 @@ export default function CampaignReports() {
 										value={summaryStats.dialled}
 										color="#2563EB"
 										icon={<PhoneOutlinedIcon />}
-										sub="this period"
 									/>
 									<StatCard
 										label="Connected"
 										value={summaryStats.connected}
 										color="#059669"
 										icon={<CallMadeOutlinedIcon />}
-										sub={`${pct(summaryStats.connected, summaryStats.dialled)}% connect rate`}
 									/>
 								</Box>
 								{summaryStats.hasAdmission && (
@@ -1909,8 +1768,10 @@ export default function CampaignReports() {
 										<Box
 											sx={{
 												display: "grid",
-												gridTemplateColumns:
-													"repeat(3, 1fr)",
+												gridTemplateColumns: {
+													xs: "repeat(2, 1fr)",
+													sm: "repeat(3, 1fr)",
+												},
 												gap: 1.5,
 											}}
 										>
@@ -1940,7 +1801,17 @@ export default function CampaignReports() {
 							<Box
 								sx={{
 									display: "grid",
-									gridTemplateColumns: `repeat(${effectiveType === "Bootcamp" ? 4 : 6}, 1fr)`,
+									gridTemplateColumns:
+										effectiveType === "Bootcamp"
+											? {
+													xs: "repeat(2, 1fr)",
+													sm: "repeat(4, 1fr)",
+												}
+											: {
+													xs: "repeat(2, 1fr)",
+													sm: "repeat(3, 1fr)",
+													lg: "repeat(6, 1fr)",
+												},
 									gap: 1.5,
 									mb: 2.5,
 								}}
@@ -1956,14 +1827,12 @@ export default function CampaignReports() {
 									value={summaryStats.dialled}
 									color="#2563EB"
 									icon={<PhoneOutlinedIcon />}
-									sub="this period"
 								/>
 								<StatCard
 									label="Connected"
 									value={summaryStats.connected}
 									color="#059669"
 									icon={<CallMadeOutlinedIcon />}
-									sub={`${pct(summaryStats.connected, summaryStats.dialled)}% connect rate`}
 								/>
 								{effectiveType === "Admission" ? (
 									<>
@@ -1992,7 +1861,6 @@ export default function CampaignReports() {
 										value={summaryStats.interested}
 										color="#DC2626"
 										icon={<StarBorderOutlinedIcon />}
-										sub={`${pct(summaryStats.interested, summaryStats.connected)}% of connected`}
 									/>
 								)}
 							</Box>
@@ -2008,14 +1876,17 @@ export default function CampaignReports() {
 						<Tabs
 							value={activeTab}
 							onChange={onTabChange}
+							variant="scrollable"
+							scrollButtons={false}
 							sx={{
 								"& .MuiTab-root": {
 									textTransform: "none",
-									fontSize: 13.5,
+									fontSize: { xs: 12, sm: 13.5 },
 									fontWeight: 500,
 									minHeight: 44,
 									px: 0,
-									mr: 3.5,
+									mr: { xs: 2, sm: 3.5 },
+									minWidth: "auto",
 								},
 								"& .Mui-selected": { fontWeight: 700 },
 								"& .MuiTabs-indicator": {
@@ -2032,7 +1903,7 @@ export default function CampaignReports() {
 
 					<Stack gap={2.5}>
 						{activeTab === 0 &&
-							(memberLoading ? (
+							(initialLoading ? (
 								<TabLoader />
 							) : (
 								<>
@@ -2047,7 +1918,7 @@ export default function CampaignReports() {
 													memberPerf?.bootcamp ?? null
 												}
 												page={bootcampPage}
-												loading={memberLoading}
+												loading={bootcampLoading}
 												onPageChange={
 													onBootcampPageChange
 												}
@@ -2070,7 +1941,7 @@ export default function CampaignReports() {
 													null
 												}
 												page={admissionPage}
-												loading={memberLoading}
+												loading={admissionLoading}
 												onPageChange={
 													onAdmissionPageChange
 												}
@@ -2119,7 +1990,6 @@ export default function CampaignReports() {
 								</>
 							))}
 
-						{/* Tab 3 — Lead status */}
 						{activeTab === 2 &&
 							(statusLoading ? (
 								<TabLoader />

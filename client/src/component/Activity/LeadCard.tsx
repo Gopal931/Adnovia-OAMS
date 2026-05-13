@@ -2,18 +2,7 @@ import { Box, Avatar, Typography } from "@mui/material";
 import LocalPhoneOutlinedIcon from "@mui/icons-material/LocalPhoneOutlined";
 import { fallbackImage } from "../../utils/index";
 import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
-
-interface LeadCardProps {
-	name: string;
-	email?: string | null;
-	studentMobile?: string | null;
-	parentMobile?: string | null;
-	whatsappNumber?: string | null;
-	stage?: number | null;
-	failedReason?: string;
-	isFailed?: boolean;
-	size?: "small" | "medium";
-}
+import type { LeadCardProps } from "../../types/index";
 
 const LeadCard = ({
 	name,

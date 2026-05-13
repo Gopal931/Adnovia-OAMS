@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { Campaign } from "../models/Campaign.js";
-import { Lead } from "../models/Lead.js";
+import { CampaignLead } from "../models/CampaignLead.js";
 import { CallLogs } from "../models/CallLogs.js";
 import User from "../models/User.js";
 import {
@@ -34,16 +34,15 @@ const resolveCampaigns = async (campaignId, type, req) => {
 	}
 
 	return Campaign.find(q)
-		.select("_id campaignName campaignType leadCount assignedToCaller")
+		.select("_id campaignName campaignType assignedToCaller")
 		.lean();
 };
 
 const buildCallDateFilter = (fromDate, toDate) => {
 	if (!fromDate && !toDate) return {};
 	const range = {};
-	if (fromDate) range.$gte = new Date(fromDate);
-	if (toDate)
-		range.$lte = new Date(new Date(toDate).setHours(23, 59, 59, 999));
+	if (fromDate) range.$gte = new Date(fromDate + "T00:00:00.000Z");
+	if (toDate) range.$lte = new Date(toDate + "T23:59:59.999Z");
 	return { callDate: range };
 };
 
@@ -57,13 +56,97 @@ const getAssignedCallerIds = campaigns => {
 	return [...set];
 };
 
+const buildCampaignLeadMatch = (campaignIds, extra = {}) => ({
+	campaignId: { $in: campaignIds },
+	isRemoved: { $ne: true },
+	...extra,
+});
+
+const buildCallLogCampaignPipeline = ({
+	campaignIds,
+	callerIds = [],
+	dateFilter = {},
+	groupByCaller = false,
+}) => [
+	{
+		$match: {
+			...dateFilter,
+			...(callerIds.length ? { callerId: { $in: callerIds } } : {}),
+		},
+	},
+	{
+		$lookup: {
+			from: CampaignLead.collection.name,
+			localField: "campaignLeadId",
+			foreignField: "_id",
+			as: "campaignLead",
+		},
+	},
+	{ $unwind: "$campaignLead" },
+	{
+		$match: {
+			"campaignLead.campaignId": { $in: campaignIds },
+			"campaignLead.isRemoved": { $ne: true },
+		},
+	},
+	{
+		$group: {
+			_id: groupByCaller ? "$callerId" : null,
+			dialled: { $sum: 1 },
+			connected: {
+				$sum: {
+					$cond: [
+						{
+							$in: [
+								"$leadStatusAfterCall",
+								CONNECTED_CALL_STATUSES,
+							],
+						},
+						1,
+						0,
+					],
+				},
+			},
+		},
+	},
+];
+
+const getCampaignLeadTotal = async campaignIds => {
+	if (!campaignIds.length) return 0;
+
+	return CampaignLead.countDocuments(buildCampaignLeadMatch(campaignIds));
+};
+
+const getFilteredLeadIds = async (campaignIds, dateFilter) => {
+	if (!Object.keys(dateFilter).length) return null;
+	if (!campaignIds.length) return [];
+
+	const calledLeadIds = await CallLogs.distinct("campaignLeadId", dateFilter);
+	if (!calledLeadIds.length) return [];
+
+	return CampaignLead.distinct("_id", {
+		_id: { $in: calledLeadIds },
+		campaignId: { $in: campaignIds },
+		isRemoved: { $ne: true },
+	});
+};
+
 export const getMemberPerformance = async (req, res) => {
 	try {
 		const { campaignId, type, fromDate, toDate } = req.query;
 
 		const page = Math.max(1, Number(req.query.page) || 1);
+		const bootcampPageNumber = Math.max(
+			1,
+			Number(req.query.bootcampPage) || page
+		);
+		const admissionPageNumber = Math.max(
+			1,
+			Number(req.query.admissionPage) || page
+		);
 		const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
-		const skip = (page - 1) * limit;
+		const bootcampSkip = (bootcampPageNumber - 1) * limit;
+		const admissionSkip = (admissionPageNumber - 1) * limit;
 
 		const campaigns = await resolveCampaigns(campaignId, type, req);
 		if (!campaigns.length) {
@@ -94,6 +177,21 @@ export const getMemberPerformance = async (req, res) => {
 			id => new mongoose.Types.ObjectId(id)
 		);
 
+		const [bootcampFilteredLeadIds, admissionFilteredLeadIds] =
+			await Promise.all([
+				getFilteredLeadIds(bootcampIds, dateFilter),
+				getFilteredLeadIds(admissionIds, dateFilter),
+			]);
+
+		const bootcampLeadIdMatch =
+			bootcampFilteredLeadIds !== null
+				? { _id: { $in: bootcampFilteredLeadIds } }
+				: {};
+		const admissionLeadIdMatch =
+			admissionFilteredLeadIds !== null
+				? { _id: { $in: admissionFilteredLeadIds } }
+				: {};
+
 		const [
 			bootcampCallStats,
 			bootcampLeadStats,
@@ -101,45 +199,23 @@ export const getMemberPerformance = async (req, res) => {
 			admissionLeadStats,
 		] = await Promise.all([
 			bootcampCallerObjIds.length
-				? CallLogs.aggregate([
-						{
-							$match: {
-								campaignId: { $in: bootcampIds },
-								callerId: { $in: bootcampCallerObjIds },
-								...dateFilter,
-							},
-						},
-						{
-							$group: {
-								_id: "$callerId",
-								dialled: { $sum: 1 },
-								connected: {
-									$sum: {
-										$cond: [
-											{
-												$in: [
-													"$leadStatusAfterCall",
-													CONNECTED_CALL_STATUSES,
-												],
-											},
-											1,
-											0,
-										],
-									},
-								},
-							},
-						},
-					])
+				? CallLogs.aggregate(
+						buildCallLogCampaignPipeline({
+							campaignIds: bootcampIds,
+							callerIds: bootcampCallerObjIds,
+							dateFilter,
+							groupByCaller: true,
+						})
+					)
 				: Promise.resolve([]),
 
 			bootcampCallerObjIds.length
-				? Lead.aggregate([
+				? CampaignLead.aggregate([
 						{
-							$match: {
-								campaignId: { $in: bootcampIds },
-								isDeleted: { $ne: true },
+							$match: buildCampaignLeadMatch(bootcampIds, {
 								assignedCaller: { $in: bootcampCallerObjIds },
-							},
+								...bootcampLeadIdMatch,
+							}),
 						},
 						{
 							$group: {
@@ -178,45 +254,23 @@ export const getMemberPerformance = async (req, res) => {
 				: Promise.resolve([]),
 
 			admissionCallerObjIds.length
-				? CallLogs.aggregate([
-						{
-							$match: {
-								campaignId: { $in: admissionIds },
-								callerId: { $in: admissionCallerObjIds },
-								...dateFilter,
-							},
-						},
-						{
-							$group: {
-								_id: "$callerId",
-								dialled: { $sum: 1 },
-								connected: {
-									$sum: {
-										$cond: [
-											{
-												$in: [
-													"$leadStatusAfterCall",
-													CONNECTED_CALL_STATUSES,
-												],
-											},
-											1,
-											0,
-										],
-									},
-								},
-							},
-						},
-					])
+				? CallLogs.aggregate(
+						buildCallLogCampaignPipeline({
+							campaignIds: admissionIds,
+							callerIds: admissionCallerObjIds,
+							dateFilter,
+							groupByCaller: true,
+						})
+					)
 				: Promise.resolve([]),
 
 			admissionCallerObjIds.length
-				? Lead.aggregate([
+				? CampaignLead.aggregate([
 						{
-							$match: {
-								campaignId: { $in: admissionIds },
-								isDeleted: { $ne: true },
+							$match: buildCampaignLeadMatch(admissionIds, {
 								assignedCaller: { $in: admissionCallerObjIds },
-							},
+								...admissionLeadIdMatch,
+							}),
 						},
 						{
 							$group: {
@@ -324,8 +378,14 @@ export const getMemberPerformance = async (req, res) => {
 			b.hot !== a.hot ? b.hot - a.hot : b.dialled - a.dialled
 		);
 
-		const bootcampPage = allBootcampRows.slice(skip, skip + limit);
-		const admissionPage = allAdmissionRows.slice(skip, skip + limit);
+		const bootcampPage = allBootcampRows.slice(
+			bootcampSkip,
+			bootcampSkip + limit
+		);
+		const admissionPage = allAdmissionRows.slice(
+			admissionSkip,
+			admissionSkip + limit
+		);
 
 		const [bootcampWithCallers, admissionWithCallers] = await Promise.all([
 			populateCallers(bootcampPage),
@@ -338,13 +398,13 @@ export const getMemberPerformance = async (req, res) => {
 				bootcamp: {
 					rows: bootcampWithCallers,
 					total: allBootcampCallerIds.length,
-					page,
+					page: bootcampPageNumber,
 					pages: Math.ceil(allBootcampCallerIds.length / limit),
 				},
 				admission: {
 					rows: admissionWithCallers,
 					total: allAdmissionCallerIds.length,
-					page,
+					page: admissionPageNumber,
 					pages: Math.ceil(allAdmissionCallerIds.length / limit),
 				},
 			},
@@ -379,50 +439,45 @@ export const getOverallReport = async (req, res) => {
 		const admissionIds = admissionCampaigns.map(c => c._id);
 		const dateFilter = buildCallDateFilter(fromDate, toDate);
 
+		const [bootcampFilteredLeadIds, admissionFilteredLeadIds] =
+			await Promise.all([
+				getFilteredLeadIds(bootcampIds, dateFilter),
+				getFilteredLeadIds(admissionIds, dateFilter),
+			]);
+
+		const bootcampLeadIdMatch =
+			bootcampFilteredLeadIds !== null
+				? { _id: { $in: bootcampFilteredLeadIds } }
+				: {};
+		const admissionLeadIdMatch =
+			admissionFilteredLeadIds !== null
+				? { _id: { $in: admissionFilteredLeadIds } }
+				: {};
+
 		const [
 			bootcampCallAgg,
 			bootcampLeadAgg,
 			admissionCallAgg,
 			admissionLeadAgg,
+			bootcampTotalLeads,
+			admissionTotalLeads,
 		] = await Promise.all([
 			bootcampIds.length
-				? CallLogs.aggregate([
-						{
-							$match: {
-								campaignId: { $in: bootcampIds },
-								...dateFilter,
-							},
-						},
-						{
-							$group: {
-								_id: null,
-								dialled: { $sum: 1 },
-								connected: {
-									$sum: {
-										$cond: [
-											{
-												$in: [
-													"$leadStatusAfterCall",
-													CONNECTED_CALL_STATUSES,
-												],
-											},
-											1,
-											0,
-										],
-									},
-								},
-							},
-						},
-					])
+				? CallLogs.aggregate(
+						buildCallLogCampaignPipeline({
+							campaignIds: bootcampIds,
+							dateFilter,
+						})
+					)
 				: Promise.resolve([]),
 
 			bootcampIds.length
-				? Lead.aggregate([
+				? CampaignLead.aggregate([
 						{
-							$match: {
-								campaignId: { $in: bootcampIds },
-								isDeleted: { $ne: true },
-							},
+							$match: buildCampaignLeadMatch(
+								bootcampIds,
+								bootcampLeadIdMatch
+							),
 						},
 						{
 							$group: {
@@ -461,43 +516,21 @@ export const getOverallReport = async (req, res) => {
 				: Promise.resolve([]),
 
 			admissionIds.length
-				? CallLogs.aggregate([
-						{
-							$match: {
-								campaignId: { $in: admissionIds },
-								...dateFilter,
-							},
-						},
-						{
-							$group: {
-								_id: null,
-								dialled: { $sum: 1 },
-								connected: {
-									$sum: {
-										$cond: [
-											{
-												$in: [
-													"$leadStatusAfterCall",
-													CONNECTED_CALL_STATUSES,
-												],
-											},
-											1,
-											0,
-										],
-									},
-								},
-							},
-						},
-					])
+				? CallLogs.aggregate(
+						buildCallLogCampaignPipeline({
+							campaignIds: admissionIds,
+							dateFilter,
+						})
+					)
 				: Promise.resolve([]),
 
 			admissionIds.length
-				? Lead.aggregate([
+				? CampaignLead.aggregate([
 						{
-							$match: {
-								campaignId: { $in: admissionIds },
-								isDeleted: { $ne: true },
-							},
+							$match: buildCampaignLeadMatch(
+								admissionIds,
+								admissionLeadIdMatch
+							),
 						},
 						{
 							$group: {
@@ -576,16 +609,9 @@ export const getOverallReport = async (req, res) => {
 						},
 					])
 				: Promise.resolve([]),
+			getCampaignLeadTotal(bootcampIds),
+			getCampaignLeadTotal(admissionIds),
 		]);
-
-		const bootcampTotalLeads = bootcampCampaigns.reduce(
-			(s, c) => s + (c.leadCount ?? 0),
-			0
-		);
-		const admissionTotalLeads = admissionCampaigns.reduce(
-			(s, c) => s + (c.leadCount ?? 0),
-			0
-		);
 
 		const bootcamp = bootcampIds.length
 			? {
@@ -641,12 +667,9 @@ export const getLeadStatusReport = async (req, res) => {
 
 		const campaignIds = campaigns.map(c => c._id);
 
-		const [agg] = await Lead.aggregate([
+		const [agg] = await CampaignLead.aggregate([
 			{
-				$match: {
-					campaignId: { $in: campaignIds },
-					isDeleted: { $ne: true },
-				},
+				$match: buildCampaignLeadMatch(campaignIds),
 			},
 			{
 				$group: {
@@ -773,42 +796,22 @@ export const getSummaryStats = async (req, res) => {
 			.filter(c => c.campaignType === "Admission")
 			.map(c => c._id);
 		const dateFilter = buildCallDateFilter(fromDate, toDate);
-		const totalLeads = campaigns.reduce(
-			(s, c) => s + (c.leadCount ?? 0),
-			0
-		);
 
-		const [callAgg, leadAgg] = await Promise.all([
-			CallLogs.aggregate([
-				{ $match: { campaignId: { $in: allIds }, ...dateFilter } },
-				{
-					$group: {
-						_id: null,
-						dialled: { $sum: 1 },
-						connected: {
-							$sum: {
-								$cond: [
-									{
-										$in: [
-											"$leadStatusAfterCall",
-											CONNECTED_CALL_STATUSES,
-										],
-									},
-									1,
-									0,
-								],
-							},
-						},
-					},
-				},
-			]),
+		const filteredLeadIds = await getFilteredLeadIds(allIds, dateFilter);
+		const leadIdMatch =
+			filteredLeadIds !== null ? { _id: { $in: filteredLeadIds } } : {};
 
-			Lead.aggregate([
+		const [callAgg, leadAgg, totalLeads] = await Promise.all([
+			CallLogs.aggregate(
+				buildCallLogCampaignPipeline({
+					campaignIds: allIds,
+					dateFilter,
+				})
+			),
+
+			CampaignLead.aggregate([
 				{
-					$match: {
-						campaignId: { $in: allIds },
-						isDeleted: { $ne: true },
-					},
+					$match: buildCampaignLeadMatch(allIds, leadIdMatch),
 				},
 				{
 					$group: {
@@ -862,6 +865,7 @@ export const getSummaryStats = async (req, res) => {
 					},
 				},
 			]),
+			getCampaignLeadTotal(allIds),
 		]);
 
 		return res.status(200).json({

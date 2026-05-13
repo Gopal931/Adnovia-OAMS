@@ -8,8 +8,8 @@ import {
 	FOLLOW_UP_CALL_STATUSES as FOLLOW_UP_STATUSES,
 	CHART_HOUR_LABELS as HOUR_LABELS,
 	CHART_DAY_LABELS as DAY_LABELS,
-	HOT_LEAD_STATUSES,
 	WARM_LEAD_STATUSES,
+	HOT_LEAD_STATUSES,
 	COLD_LEAD_STATUSES,
 } from "../constants/index.js";
 import User from "../models/User.js";
@@ -559,22 +559,55 @@ const getAdminLeadsByStatus = dateFilter =>
 	]);
 
 const getAdminRecentLeads = () =>
-	Lead.find(
-		{ isDeleted: { $ne: true } },
+	CampaignLead.aggregate([
 		{
-			firstName: 1,
-			middleName: 1,
-			lastName: 1,
-			schoolName: 1,
-			class: 1,
-			sourceOfLead: 1,
-			leadStatus: 1,
-			createdAt: 1,
-		}
-	)
-		.sort({ createdAt: -1 })
-		.limit(5)
-		.lean();
+			$match: {
+				isRemoved: { $ne: true },
+			},
+		},
+
+		{
+			$lookup: {
+				from: "leads",
+				localField: "leadId",
+				foreignField: "_id",
+				as: "lead",
+			},
+		},
+
+		{
+			$unwind: "$lead",
+		},
+
+		{
+			$match: {
+				"lead.isDeleted": { $ne: true },
+			},
+		},
+
+		{
+			$project: {
+				firstName: "$lead.firstName",
+				middleName: "$lead.middleName",
+				lastName: "$lead.lastName",
+				schoolName: "$lead.schoolName",
+				class: "$lead.class",
+				sourceOfLead: "$lead.sourceOfLead",
+				leadStatus: 1,
+				createdAt: "$lead.createdAt",
+			},
+		},
+
+		{
+			$sort: {
+				createdAt: -1,
+			},
+		},
+
+		{
+			$limit: 5,
+		},
+	]);
 
 const getAdminTopCallers = callDateFilter =>
 	CallLogs.aggregate([
@@ -1217,7 +1250,8 @@ export const getAdminActivityChartDetails = async (req, res) => {
 				campaign: campaign?.campaignName ?? "Unknown",
 				status: CONNECTED_STATUSES.includes(call.leadStatusAfterCall)
 					? "Connected"
-					: FOLLOW_UP_STATUSES.includes(call.leadStatusAfterCall)
+					: FOLLOW_UP_STATUSES.includes(call.leadStatusAfterCall) ||
+						  call.leadStatusAfterCall === 15
 						? "Follow-up"
 						: "Not Connected",
 				actualStatus: call.leadStatusAfterCall,
@@ -1358,7 +1392,8 @@ export const getCallerCallsChartDetails = async (req, res) => {
 				campaign: campaign?.campaignName ?? "Unknown",
 				status: CONNECTED_STATUSES.includes(call.leadStatusAfterCall)
 					? "Connected"
-					: FOLLOW_UP_STATUSES.includes(call.leadStatusAfterCall)
+					: FOLLOW_UP_STATUSES.includes(call.leadStatusAfterCall) ||
+						  call.leadStatusAfterCall === 15
 						? "Follow-up"
 						: "Not Connected",
 				actualStatus: call.leadStatusAfterCall,

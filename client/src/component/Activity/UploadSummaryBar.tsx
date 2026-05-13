@@ -1,14 +1,6 @@
 import { Box, Stack, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-
-interface UploadSummaryBarProps {
-	totalSaved: number;
-	totalFailed: number;
-	activeLeadType: "saved" | "failed" | null;
-	setActiveLeadType: React.Dispatch<
-		React.SetStateAction<"saved" | "failed" | null>
-	>;
-}
+import type { UploadSummaryBarProps } from "../../types/index";
 
 const UploadSummaryBar = ({
 	totalSaved,
