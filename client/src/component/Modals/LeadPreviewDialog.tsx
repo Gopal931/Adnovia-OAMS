@@ -63,7 +63,7 @@ const boolDisplay = (val?: boolean) => {
 		: { text: "No", color: "error.main" as const };
 };
 
-const CALL_LOGS_PER_PAGE = 5;
+const CALL_LOGS_PER_PAGE = 10;
 const CALLER_HISTORY_PER_PAGE = 5;
 
 const SectionLabel = ({
@@ -1058,23 +1058,22 @@ const CallLogsTab = ({
 	hasMore: boolean;
 	onLoadMore: () => void;
 }) => {
-	const scrollRef = useRef<HTMLDivElement>(null);
 	const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+	const [openIndex, setOpenIndex] = useState<number | null>(null);
+	const sentinelRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
-		const handleScroll = () => {
-			if (!scrollRef.current || loading || !hasMore) return;
-			const { scrollTop, scrollHeight, clientHeight } = scrollRef.current;
-			if (scrollTop + clientHeight >= scrollHeight - 100) {
-				onLoadMore();
-			}
-		};
+		if (!sentinelRef.current || loading || !hasMore) return;
 
-		const ref = scrollRef.current;
-		if (ref) {
-			ref.addEventListener("scroll", handleScroll);
-			return () => ref.removeEventListener("scroll", handleScroll);
-		}
+		const observer = new IntersectionObserver(
+			([entry]) => {
+				if (entry?.isIntersecting && !loading && hasMore) onLoadMore();
+			},
+			{ rootMargin: "100px 0px", threshold: 0.1 }
+		);
+
+		observer.observe(sentinelRef.current);
+		return () => observer.disconnect();
 	}, [loading, hasMore, onLoadMore]);
 
 	if (callLogs.length === 0 && !loading) {
@@ -1119,116 +1118,123 @@ const CallLogsTab = ({
 	}
 
 	return (
-		<Box sx={{ px: 3, py: 2.5 }}>
-			<Box
-				ref={scrollRef}
-				sx={{
-					overflowY: "auto",
-					height: { xs: "60vh", sm: "auto" },
-					pr: { xs: 0, sm: 1 },
-				}}
-			>
-				<Stack spacing={2}>
-					{callLogs.map((log, i) => {
-						const callerFirst = log.callerId?.firstName;
-						const callerLast = log.callerId?.lastName;
-						const callerName = log.callerId
-							? [callerFirst, callerLast]
-									.filter(Boolean)
-									.join(" ")
-							: "Unknown";
-						const statusLabel =
-							callingStatusNumToStr[log.leadStatusAfterCall] ??
-							"-";
-						const statusColor = leadStatusColor(
-							log.leadStatusAfterCall
-						);
+		<Box sx={{ px: { xs: 1.5, sm: 3 }, py: 2.5 }}>
+			<Stack spacing={0}>
+				{callLogs.map((log, i) => {
+					const callerFirst = log.callerId?.firstName;
+					const callerLast = log.callerId?.lastName;
+					const callerName = log.callerId
+						? [callerFirst, callerLast].filter(Boolean).join(" ")
+						: "Unknown";
+					const statusLabel =
+						callingStatusNumToStr[log.leadStatusAfterCall] ?? "-";
+					const statusColor = leadStatusColor(
+						log.leadStatusAfterCall
+					);
+					const isOpen = openIndex === i;
 
-						const detailFields = [
-							{
-								label: "Call Picked By",
-								value: log.callPickedBy,
-							},
-							{
-								label: "Fee Discussion",
-								value: log.feeDiscussion,
-							},
-							{
-								label: "Program Details",
-								value: log.programDetails,
-							},
-							{ label: "Next Action", value: log.nextAction },
-							{
-								label: "Scope of Degree",
-								value: log.scopeOfDegree,
-							},
-							{
-								label: "Campus Location",
-								value: log.campusLocation,
-							},
-							{
-								label: "USPs Explained",
-								value: log.uspsExplained,
-							},
-						].filter(f => Boolean(f.value));
+					const detailFields = [
+						{ label: "Call Picked By", value: log.callPickedBy },
+						{ label: "Fee Discussion", value: log.feeDiscussion },
+						{ label: "Program Details", value: log.programDetails },
+						{ label: "Next Action", value: log.nextAction },
+						{ label: "Scope of Degree", value: log.scopeOfDegree },
+						{ label: "Campus Location", value: log.campusLocation },
+						{ label: "USPs Explained", value: log.uspsExplained },
+					].filter(f => Boolean(f.value));
 
-						return (
+					return (
+						<Box
+							key={log._id ?? i}
+							sx={{ display: "flex", gap: { xs: 1, sm: 1.5 } }}
+						>
 							<Box
-								key={log._id ?? i}
 								sx={{
-									borderRadius: 1,
-									border: "1px solid",
-									borderColor: "divider",
-									overflow: "hidden",
-									bgcolor: "background.paper",
+									display: "flex",
+									flexDirection: "column",
+									alignItems: "center",
+									width: { xs: 28, sm: 36 },
+									flexShrink: 0,
+									pt: 1,
 								}}
 							>
-								<Box sx={{ px: 2, pt: 2, pb: 2 }}>
-									<Stack
-										direction="row"
-										alignItems="flex-start"
-										justifyContent="space-between"
-										mb={1.25}
-										flexWrap="wrap"
-										gap={0.75}
-									>
-										<Stack
-											direction="row"
-											alignItems="center"
-											spacing={1}
-										>
-											<Avatar
-												src={fallbackImage({
-													firstName:
-														callerFirst ?? "",
-													lastName:
-														callerLast ??
-														callerFirst ??
-														"",
-												})}
-												sx={{ width: 32, height: 32 }}
-											/>
-											<Box>
-												<Typography
-													variant="body2"
-													fontWeight={700}
-													sx={{
-														textTransform:
-															"capitalize",
-													}}
-												>
-													{callerName}
-												</Typography>
-											</Box>
-										</Stack>
+								<Avatar
+									src={fallbackImage({
+										firstName: callerFirst ?? "",
+										lastName:
+											callerLast ?? callerFirst ?? "",
+									})}
+									sx={{
+										width: { xs: 26, sm: 30 },
+										height: { xs: 26, sm: 30 },
+										flexShrink: 0,
+										fontSize: { xs: 11, sm: 13 },
+									}}
+								/>
+								{i < callLogs.length - 1 && (
+									<Box
+										sx={{
+											width: "2px",
+											flex: 1,
+											bgcolor: "divider",
+											mt: 0.75,
+											mb: 0,
+											minHeight: 16,
+										}}
+									/>
+								)}
+							</Box>
 
+							<Box
+								sx={{
+									flex: 1,
+									mb: 2,
+									border: "1px solid",
+									borderColor: "divider",
+									borderRadius: 1,
+									overflow: "hidden",
+									bgcolor: "background.paper",
+									minWidth: 0,
+								}}
+							>
+								<Box
+									onClick={() =>
+										setOpenIndex(isOpen ? null : i)
+									}
+									sx={{
+										display: "flex",
+										alignItems: "flex-start",
+										px: { xs: 1, sm: 1.5 },
+										py: 1.25,
+										cursor: "pointer",
+										gap: 0.75,
+										"&:hover": { bgcolor: "action.hover" },
+									}}
+								>
+									<Box sx={{ flex: 1, minWidth: 0 }}>
+										<Typography
+											variant="body2"
+											fontWeight={700}
+											sx={{
+												textTransform: "capitalize",
+												overflow: "hidden",
+												textOverflow: "ellipsis",
+												whiteSpace: "nowrap",
+												maxWidth: "100%",
+												fontSize: { xs: 12, sm: 14 },
+											}}
+											title={callerName}
+										>
+											{callerName}
+										</Typography>
 										<Stack
 											direction="row"
 											alignItems="center"
-											spacing={1}
 											flexWrap="wrap"
+											gap={0.5}
+											mt={0.4}
 										>
-											{log.stage ? (
+											{log.stage && (
 												<Chip
 													label={stageLabel(
 														log.stage
@@ -1236,141 +1242,160 @@ const CallLogsTab = ({
 													size="small"
 													variant="outlined"
 													sx={{
-														height: 22,
-														color: "text.secondary",
+														height: 18,
 														"& .MuiChip-label": {
-															px: 0.8,
-															fontSize: 11,
+															px: 0.6,
+															fontSize: 10,
 														},
 													}}
 												/>
-											) : null}
+											)}
 											<Chip
 												label={statusLabel}
 												color={statusColor}
 												size="small"
 												sx={{
-													fontSize: 11,
-													height: 22,
+													height: 18,
+													"& .MuiChip-label": {
+														px: 0.6,
+														fontSize: 10,
+													},
 												}}
 											/>
 											<Typography
 												variant="caption"
 												color="text.secondary"
-												noWrap
+												sx={{
+													fontSize: {
+														xs: 10,
+														sm: 12,
+													},
+												}}
 											>
 												{formatDateTime(log.callDate)}
 											</Typography>
 										</Stack>
-									</Stack>
+									</Box>
+
+									<Box sx={{ flexShrink: 0, mt: 0.25 }}>
+										<ExpandMoreIcon
+											sx={{
+												fontSize: { xs: 16, sm: 18 },
+												color: "text.secondary",
+												transform: isOpen
+													? "rotate(180deg)"
+													: "rotate(0deg)",
+												transition: "transform 0.2s",
+											}}
+										/>
+									</Box>
+								</Box>
+
+								<Collapse in={isOpen}>
+									<Divider />
 									<Box
 										sx={{
-											mb:
-												detailFields.length > 0
-													? 1.5
-													: 0,
+											px: { xs: 1, sm: 1.5 },
+											py: 1.5,
+											display: "flex",
+											flexDirection: "column",
+											gap: 1,
 										}}
 									>
 										<CallDetailTag
 											label="Remarks"
 											value={log.remarks || "N/A"}
 										/>
+										{detailFields.map(f => (
+											<CallDetailTag
+												key={f.label}
+												label={f.label}
+												value={f.value}
+											/>
+										))}
 									</Box>
-									{detailFields.length > 0 && (
+
+									{log.callRecordingUrl && (
 										<Box
 											sx={{
-												display: "grid",
-												gridTemplateColumns: "1fr",
-												gap: 1,
+												mx: { xs: 1, sm: 1.5 },
+												mb: 1.5,
+												p: 1.25,
+												borderRadius: 1,
+												bgcolor:
+													"rgba(25,118,210,0.04)",
+												border: "1px solid",
+												borderColor:
+													"rgba(25,118,210,0.2)",
 											}}
 										>
-											{detailFields.map(f => (
-												<CallDetailTag
-													key={f.label}
-													label={f.label}
-													value={f.value}
+											<Stack
+												direction="row"
+												alignItems="center"
+												gap={0.75}
+												mb={0.75}
+											>
+												<HeadphonesOutlinedIcon
+													sx={{
+														fontSize: 13,
+														color: "primary.main",
+													}}
 												/>
-											))}
-										</Box>
-									)}
-								</Box>
-
-								{log.callRecordingUrl && (
-									<Box
-										sx={{
-											mx: 2,
-											mb: 2,
-											p: 1.5,
-											borderRadius: 1,
-											bgcolor: "rgba(25,118,210,0.04)",
-											border: "1px solid",
-											borderColor: "rgba(25,118,210,0.2)",
-										}}
-									>
-										<Stack
-											direction="row"
-											alignItems="center"
-											gap={0.75}
-											mb={1}
-										>
-											<HeadphonesOutlinedIcon
-												sx={{
-													fontSize: 14,
-													color: "primary.main",
+												<Typography
+													variant="caption"
+													fontWeight={700}
+													color="primary.main"
+													sx={{
+														textTransform:
+															"uppercase",
+														fontSize: "0.62rem",
+														letterSpacing: 0.8,
+													}}
+												>
+													Call Recording
+												</Typography>
+											</Stack>
+											<audio
+												controls
+												src={log.callRecordingUrl}
+												style={{
+													width: "100%",
+													height: 36,
+												}}
+												onPlay={e => {
+													const cur = e.currentTarget;
+													if (
+														currentAudioRef.current &&
+														currentAudioRef.current !==
+															cur
+													)
+														currentAudioRef.current.pause();
+													currentAudioRef.current =
+														cur;
 												}}
 											/>
-											<Typography
-												variant="caption"
-												fontWeight={700}
-												color="primary.main"
-												sx={{
-													textTransform: "uppercase",
-													fontSize: "0.62rem",
-													letterSpacing: 0.8,
-												}}
-											>
-												Call Recording
-											</Typography>
-										</Stack>
-										<audio
-											controls
-											src={log.callRecordingUrl}
-											style={{
-												width: "100%",
-												height: 36,
-											}}
-											onPlay={e => {
-												const currentAudio =
-													e.currentTarget;
-												if (
-													currentAudioRef.current &&
-													currentAudioRef.current !==
-														currentAudio
-												) {
-													currentAudioRef.current.pause();
-												}
-												currentAudioRef.current =
-													currentAudio;
-											}}
-										/>
-									</Box>
-								)}
+										</Box>
+									)}
+								</Collapse>
 							</Box>
-						);
-					})}
-					{loading && (
-						<Box
-							sx={{
-								display: "flex",
-								justifyContent: "center",
-								py: 2,
-							}}
-						>
-							<CircularProgress size={24} />
 						</Box>
-					)}
-				</Stack>
-			</Box>
+					);
+				})}
+
+				{hasMore && <Box ref={sentinelRef} sx={{ height: 1 }} />}
+
+				{loading && (
+					<Box
+						sx={{
+							display: "flex",
+							justifyContent: "center",
+							py: 2,
+						}}
+					>
+						<CircularProgress size={24} />
+					</Box>
+				)}
+			</Stack>
 		</Box>
 	);
 };

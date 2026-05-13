@@ -349,6 +349,45 @@ function CampaignLeads() {
 			},
 		},
 		{
+			field: "callLogs",
+			headerName: "Add Call Logs",
+			width: 110,
+			sortable: false,
+			filterable: false,
+			disableColumnMenu: true,
+			align: "center",
+			headerAlign: "center",
+			renderCell: params => (
+				<Box
+					sx={{
+						width: "100%",
+						height: "100%",
+						display: "flex",
+						alignItems: "center",
+						justifyContent: "center",
+					}}
+				>
+					<Tooltip title="Add Call Log">
+						<IconButton
+							size="small"
+							color="primary"
+							onClick={e => {
+								e.stopPropagation();
+
+								setActiveMenuRow(params.row);
+
+								setEditLeadMode("call-log");
+
+								setEditLeadOpen(true);
+							}}
+						>
+							<AddIcCallOutlinedIcon fontSize="small" />
+						</IconButton>
+					</Tooltip>
+				</Box>
+			),
+		},
+		{
 			field: "city",
 			headerName: "City",
 			flex: 1,
@@ -472,45 +511,6 @@ function CampaignLeads() {
 					},
 				]
 			: []),
-		{
-			field: "callLogs",
-			headerName: "Add Call Logs",
-			width: 110,
-			sortable: false,
-			filterable: false,
-			disableColumnMenu: true,
-			align: "center",
-			headerAlign: "center",
-			renderCell: params => (
-				<Box
-					sx={{
-						width: "100%",
-						height: "100%",
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "center",
-					}}
-				>
-					<Tooltip title="Add Call Log">
-						<IconButton
-							size="small"
-							color="primary"
-							onClick={e => {
-								e.stopPropagation();
-
-								setActiveMenuRow(params.row);
-
-								setEditLeadMode("call-log");
-
-								setEditLeadOpen(true);
-							}}
-						>
-							<AddIcCallOutlinedIcon fontSize="small" />
-						</IconButton>
-					</Tooltip>
-				</Box>
-			),
-		},
 		{
 			field: "actions",
 			headerName: "Actions",
