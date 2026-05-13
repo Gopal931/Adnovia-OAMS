@@ -126,9 +126,8 @@ export const NOT_CONNECTED_CALL_STATUSES = [
 ];
 
 export const FOLLOW_UP_CALL_STATUSES = [
-	callingStatusValues.ConnectedNeedsFollowUp,
-	callingStatusValues.CallBackLater,
-	callingStatusValues.FollowUpScheduled,
+	callingStatusValues.CallBackLater, // 45
+	callingStatusValues.FollowUpScheduled, // 50
 ];
 
 export const CHART_HOUR_LABELS = [
@@ -177,13 +176,9 @@ export const HOT_LEAD_STATUSES = [
 
 export const WARM_LEAD_STATUSES = [
 	callingStatusValues.ConnectedNeedsFollowUp, // 15
-	callingStatusValues.CallBackLater, // 45
-	callingStatusValues.FollowUpScheduled, // 50
 ];
 
 export const COLD_LEAD_STATUSES = [
-	callingStatusValues.New, // 0
 	callingStatusValues.RingingNoAnswer, // 30
 	callingStatusValues.SwitchedOff, // 35
-	callingStatusValues.WrongNumber, // 40
 ];
