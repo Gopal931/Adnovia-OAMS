@@ -133,12 +133,14 @@ const EditLeadDialog = ({
 		useState<CampaignAssignedCaller | null>(null);
 	const [confirmCallLogOpen, setConfirmCallLogOpen] = useState(false);
 	const [confirmEditLeadOpen, setConfirmEditLeadOpen] = useState(false);
+	const [fetchingLead, setFetchingLead] = useState(false);
 
 	useEffect(() => {
 		if (!open || !leadId) return;
 
 		const fetchLead = async () => {
 			try {
+				setFetchingLead(true);
 				const res = await apiClient.get(`/api/lead/${leadId}`, {
 					params: { campaignId },
 				});
@@ -194,6 +196,8 @@ const EditLeadDialog = ({
 				);
 			} catch (err) {
 				console.error("Error fetching lead:", err);
+			} finally {
+				setFetchingLead(false);
 			}
 		};
 
@@ -207,18 +211,19 @@ const EditLeadDialog = ({
 		if (!callForm.remarks?.trim()) errs.remarks = "Remark is required";
 
 		if (STATUS_CONNECTED.includes(status)) {
-			if (!callForm.callPickedBy?.trim()) errs.callPickedBy = "Required";
+			if (!callForm.callPickedBy?.trim())
+				errs.callPickedBy = "CallPickedBy is Required";
 			if (!callForm.nextAction?.trim())
-				errs.nextAction = "Next action required";
+				errs.nextAction = "Next action is required";
 		}
 
 		if (STATUS_INTERESTED.includes(status)) {
 			if (!callForm.feeDiscussion?.trim())
-				errs.feeDiscussion = "Fee details required";
+				errs.feeDiscussion = "Fee details is required";
 			if (!callForm.programDetails?.trim())
-				errs.programDetails = "Program details required";
+				errs.programDetails = "Program details is required";
 			if (!callForm.uspsExplained?.trim())
-				errs.uspsExplained = "Mention USPs discussed";
+				errs.uspsExplained = "USPs discussed is required";
 		}
 
 		setCallErrors(errs);
@@ -443,812 +448,921 @@ const EditLeadDialog = ({
 				</Box>
 
 				<DialogContent sx={{ px: 3, py: 3 }}>
-					{isCallLog && (
-						<Stack spacing={2.5}>
-							<Box>
-								<Typography
-									variant="body2"
-									fontWeight={600}
-									mb={0.75}
-								>
-									Calling Status
-								</Typography>
-								<TextField
-									select
-									fullWidth
-									size="small"
-									value={callForm.leadStatus}
-									onChange={e =>
-										handleCallChange(
-											"leadStatus",
-											e.target.value
-										)
-									}
-									slotProps={{
-										select: {
-											renderValue: value => (
-												<Chip
-													label={
-														callingStatusNumToStr[
-															Number(value)
-														] ?? value
-													}
-													size="small"
-													color={leadStatusColor(
-														Number(value)
-													)}
-													sx={{
-														fontWeight: 600,
-														height: 24,
-													}}
-												/>
-											),
-											MenuProps: {
-												PaperProps: {
-													sx: {
-														maxHeight: 260,
-														overflowY: "auto",
+					{fetchingLead ? (
+						<Box
+							sx={{
+								minHeight: 400,
+								display: "flex",
+								alignItems: "center",
+								justifyContent: "center",
+							}}
+						>
+							<CircularProgress />
+						</Box>
+					) : (
+						<>
+							{isCallLog && (
+								<Stack spacing={2.5}>
+									<Box>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											mb={0.75}
+										>
+											Calling Status
+										</Typography>
+										<TextField
+											select
+											fullWidth
+											size="small"
+											value={callForm.leadStatus}
+											onChange={e =>
+												handleCallChange(
+													"leadStatus",
+													e.target.value
+												)
+											}
+											slotProps={{
+												select: {
+													renderValue: value => (
+														<Chip
+															label={
+																callingStatusNumToStr[
+																	Number(
+																		value
+																	)
+																] ?? value
+															}
+															size="small"
+															color={leadStatusColor(
+																Number(value)
+															)}
+															sx={{
+																fontWeight: 600,
+																height: 24,
+															}}
+														/>
+													),
+													MenuProps: {
+														PaperProps: {
+															sx: {
+																maxHeight: 260,
+																overflowY:
+																	"auto",
+															},
+														},
 													},
 												},
-											},
-										},
-									}}
-								>
-									{Object.entries(callingStatusNumToStr).map(
-										([num, label]) => (
-											<MenuItem key={num} value={num}>
-												<Chip
-													label={label}
-													size="small"
-													color={leadStatusColor(
-														Number(num)
-													)}
-													sx={{
-														fontWeight: 500,
-														height: 22,
-														pointerEvents: "none",
-													}}
-												/>
-											</MenuItem>
-										)
+											}}
+										>
+											{Object.entries(
+												callingStatusNumToStr
+											).map(([num, label]) => (
+												<MenuItem key={num} value={num}>
+													<Chip
+														label={label}
+														size="small"
+														color={leadStatusColor(
+															Number(num)
+														)}
+														sx={{
+															fontWeight: 500,
+															height: 22,
+															pointerEvents:
+																"none",
+														}}
+													/>
+												</MenuItem>
+											))}
+										</TextField>
+									</Box>
+
+									{isConnected && (
+										<TextField
+											label="Call Picked By"
+											required
+											fullWidth
+											size="small"
+											value={callForm.callPickedBy}
+											error={!!callErrors.callPickedBy}
+											helperText={callErrors.callPickedBy}
+											onChange={e =>
+												handleCallChange(
+													"callPickedBy",
+													e.target.value
+												)
+											}
+										/>
 									)}
-								</TextField>
-							</Box>
-
-							{isConnected && (
-								<TextField
-									label="Call Picked By"
-									fullWidth
-									size="small"
-									value={callForm.callPickedBy}
-									error={!!callErrors.callPickedBy}
-									helperText={callErrors.callPickedBy}
-									onChange={e =>
-										handleCallChange(
-											"callPickedBy",
-											e.target.value
-										)
-									}
-								/>
-							)}
-							{isInterested && (
-								<Stack
-									direction={{ xs: "column", sm: "row" }}
-									spacing={2}
-								>
-									<TextField
-										label="Scope of the Degree"
-										fullWidth
-										size="small"
-										value={callForm.scopeOfDegree}
-										onChange={e =>
-											handleCallChange(
-												"scopeOfDegree",
-												e.target.value
-											)
-										}
-									/>
-								</Stack>
-							)}
-							{isInterested && (
-								<TextField
-									label="Program Details"
-									fullWidth
-									size="small"
-									value={callForm.programDetails}
-									error={!!callErrors.programDetails}
-									helperText={callErrors.programDetails}
-									onChange={e =>
-										handleCallChange(
-											"programDetails",
-											e.target.value
-										)
-									}
-								/>
-							)}
-							{isInterested && (
-								<TextField
-									label="Campus Location"
-									fullWidth
-									size="small"
-									value={callForm.campusLocation}
-									onChange={e =>
-										handleCallChange(
-											"campusLocation",
-											e.target.value
-										)
-									}
-								/>
-							)}
-
-							{isConnected && (
-								<TextField
-									label="Next Action"
-									fullWidth
-									size="small"
-									value={callForm.nextAction}
-									error={!!callErrors.nextAction}
-									helperText={callErrors.nextAction}
-									onChange={e =>
-										handleCallChange(
-											"nextAction",
-											e.target.value
-										)
-									}
-								/>
-							)}
-							{isInterested && (
-								<TextField
-									label="USPs Explained"
-									fullWidth
-									multiline
-									rows={2}
-									size="small"
-									value={callForm.uspsExplained}
-									error={!!callErrors.uspsExplained}
-									helperText={callErrors.uspsExplained}
-									onChange={e =>
-										handleCallChange(
-											"uspsExplained",
-											e.target.value
-										)
-									}
-								/>
-							)}
-							{isInterested && (
-								<TextField
-									label="Fee Discussion"
-									multiline
-									rows={2}
-									fullWidth
-									size="small"
-									value={callForm.feeDiscussion}
-									error={!!callErrors.feeDiscussion}
-									helperText={callErrors.feeDiscussion}
-									onChange={e =>
-										handleCallChange(
-											"feeDiscussion",
-											e.target.value
-										)
-									}
-								/>
-							)}
-
-							<Box>
-								<Typography
-									variant="body2"
-									fontWeight={600}
-									mb={0.75}
-								>
-									Remark{" "}
-									<Typography component="span" color="error">
-										*
-									</Typography>
-								</Typography>
-								<TextField
-									fullWidth
-									size="small"
-									multiline
-									rows={4}
-									placeholder="What happened on the call? Add notes here..."
-									value={callForm.remarks}
-									error={!!callErrors.remarks}
-									helperText={
-										callErrors.remarks ||
-										`${callForm.remarks.length}/1000`
-									}
-									onChange={e => {
-										if (e.target.value.length <= 1000)
-											handleCallChange(
-												"remarks",
-												e.target.value
-											);
-									}}
-								/>
-							</Box>
-
-							<Box>
-								<Stack
-									direction="row"
-									alignItems="center"
-									spacing={0.75}
-									mb={0.75}
-								>
-									<HeadphonesOutlinedIcon
-										sx={{
-											fontSize: 16,
-											color: "text.secondary",
-										}}
-									/>
-									<Typography
-										variant="body2"
-										fontWeight={600}
-									>
-										Call Recording
-									</Typography>
-									<Typography
-										variant="caption"
-										color="text.secondary"
-									>
-										(optional)
-									</Typography>
-								</Stack>
-								<Box
-									component="label"
-									sx={{
-										display: "flex",
-										flexDirection: "column",
-										alignItems: "center",
-										justifyContent: "center",
-										gap: 0.5,
-										border: "1.5px dashed",
-										borderColor: recordingFile
-											? "success.main"
-											: "divider",
-										borderRadius: 1.5,
-										p: 2.5,
-										cursor: "pointer",
-										bgcolor: "background.paper",
-										transition: "border-color 0.15s ease",
-										"&:hover": {
-											borderColor: "primary.main",
-										},
-									}}
-								>
-									<input
-										type="file"
-										accept=".mp3,.wav,.m4a,.aac,.ogg,.webm,.opus,.3gp,.amr,.flac,.wma"
-										hidden
-										onChange={e => {
-											const file = e.target.files?.[0];
-											if (file) setRecordingFile(file);
-											e.target.value = "";
-										}}
-									/>
-									{recordingFile ? (
-										<>
-											<CheckCircleOutlineIcon
-												sx={{
-													fontSize: 22,
-													color: "success.main",
-												}}
+									{isInterested && (
+										<Stack
+											direction={{
+												xs: "column",
+												sm: "row",
+											}}
+											spacing={2}
+										>
+											<TextField
+												label="Scope of the Degree"
+												fullWidth
+												size="small"
+												value={callForm.scopeOfDegree}
+												onChange={e =>
+													handleCallChange(
+														"scopeOfDegree",
+														e.target.value
+													)
+												}
 											/>
+										</Stack>
+									)}
+									{isInterested && (
+										<TextField
+											label="Program Details"
+											required
+											fullWidth
+											size="small"
+											value={callForm.programDetails}
+											error={!!callErrors.programDetails}
+											helperText={
+												callErrors.programDetails
+											}
+											onChange={e =>
+												handleCallChange(
+													"programDetails",
+													e.target.value
+												)
+											}
+										/>
+									)}
+									{isInterested && (
+										<TextField
+											label="Campus Location"
+											fullWidth
+											size="small"
+											value={callForm.campusLocation}
+											onChange={e =>
+												handleCallChange(
+													"campusLocation",
+													e.target.value
+												)
+											}
+										/>
+									)}
+
+									{isConnected && (
+										<TextField
+											label="Next Action"
+											required
+											fullWidth
+											size="small"
+											value={callForm.nextAction}
+											error={!!callErrors.nextAction}
+											helperText={callErrors.nextAction}
+											onChange={e =>
+												handleCallChange(
+													"nextAction",
+													e.target.value
+												)
+											}
+										/>
+									)}
+									{isInterested && (
+										<TextField
+											label="USPs discussed"
+											required
+											fullWidth
+											multiline
+											rows={2}
+											size="small"
+											value={callForm.uspsExplained}
+											error={!!callErrors.uspsExplained}
+											helperText={
+												callErrors.uspsExplained
+											}
+											onChange={e =>
+												handleCallChange(
+													"uspsExplained",
+													e.target.value
+												)
+											}
+										/>
+									)}
+									{isInterested && (
+										<TextField
+											label="Fee Discussion"
+											required
+											multiline
+											rows={2}
+											fullWidth
+											size="small"
+											value={callForm.feeDiscussion}
+											error={!!callErrors.feeDiscussion}
+											helperText={
+												callErrors.feeDiscussion
+											}
+											onChange={e =>
+												handleCallChange(
+													"feeDiscussion",
+													e.target.value
+												)
+											}
+										/>
+									)}
+
+									<Box>
+										<Typography
+											variant="body2"
+											fontWeight={600}
+											mb={0.75}
+										>
+											Remark{" "}
 											<Typography
-												variant="body2"
-												fontWeight={600}
-												color="success.main"
-												noWrap
+												component="span"
+												color="error"
 											>
-												{recordingFile.name}
+												*
 											</Typography>
-											<audio
-												controls
-												src={URL.createObjectURL(
-													recordingFile
-												)}
-												style={{
-													width: "100%",
-													height: 36,
-													marginTop: 8,
-												}}
-											/>
-										</>
-									) : (
-										<>
-											<FileUploadOutlinedIcon
+										</Typography>
+										<TextField
+											fullWidth
+											size="small"
+											multiline
+											rows={4}
+											placeholder="What happened on the call? Add notes here..."
+											value={callForm.remarks}
+											error={!!callErrors.remarks}
+											helperText={
+												callErrors.remarks ||
+												`${callForm.remarks.length}/1000`
+											}
+											onChange={e => {
+												if (
+													e.target.value.length <=
+													1000
+												)
+													handleCallChange(
+														"remarks",
+														e.target.value
+													);
+											}}
+										/>
+									</Box>
+
+									<Box>
+										<Stack
+											direction="row"
+											alignItems="center"
+											spacing={0.75}
+											mb={0.75}
+										>
+											<HeadphonesOutlinedIcon
 												sx={{
-													fontSize: 22,
+													fontSize: 16,
 													color: "text.secondary",
 												}}
 											/>
 											<Typography
 												variant="body2"
 												fontWeight={600}
-												color="text.primary"
 											>
-												Upload call recording
+												Call Recording
 											</Typography>
-										</>
-									)}
-								</Box>
-								{recordingFile && (
-									<Button
-										size="small"
-										color="error"
-										variant="text"
-										sx={{
-											mt: 0.5,
-											p: 0,
-											minWidth: 0,
-											fontSize: 12,
-										}}
-										onClick={() => setRecordingFile(null)}
-									>
-										Remove
-									</Button>
-								)}
-							</Box>
-						</Stack>
-					)}
-
-					{!isCallLog && (
-						<Stack spacing={3}>
-							<Box>
-								<SectionLabel
-									icon={
-										<PersonOutlineIcon
-											sx={{ fontSize: 15 }}
-										/>
-									}
-									title="Name Info"
-								/>
-								<Stack
-									direction={{ xs: "column", sm: "row" }}
-									spacing={2}
-								>
-									<TextField
-										label="First Name"
-										fullWidth
-										required
-										size="small"
-										value={leadForm.firstName}
-										error={!!leadErrors.firstName}
-										helperText={
-											leadErrors.firstName ||
-											`${leadForm.firstName.length}/50`
-										}
-										slotProps={{
-											htmlInput: { maxLength: 50 },
-										}}
-										onChange={e =>
-											handleLeadChange(
-												"firstName",
-												e.target.value
-											)
-										}
-									/>
-									<TextField
-										label="Middle Name"
-										fullWidth
-										size="small"
-										value={leadForm.middleName}
-										helperText={`${leadForm.middleName.length}/50`}
-										slotProps={{
-											htmlInput: { maxLength: 50 },
-										}}
-										onChange={e =>
-											handleLeadChange(
-												"middleName",
-												e.target.value
-											)
-										}
-									/>
-									<TextField
-										label="Last Name"
-										fullWidth
-										size="small"
-										value={leadForm.lastName}
-										helperText={`${leadForm.lastName.length}/50`}
-										slotProps={{
-											htmlInput: { maxLength: 50 },
-										}}
-										onChange={e =>
-											handleLeadChange(
-												"lastName",
-												e.target.value
-											)
-										}
-									/>
-								</Stack>
-							</Box>
-
-							<Divider />
-
-							<Box>
-								<SectionLabel
-									icon={
-										<PhoneOutlinedIcon
-											sx={{ fontSize: 15 }}
-										/>
-									}
-									title="Contact Numbers"
-								/>
-								<Stack
-									direction={{ xs: "column", sm: "row" }}
-									spacing={2}
-								>
-									<TextField
-										label="Student Mobile"
-										fullWidth
-										size="small"
-										value={leadForm.studentMobile}
-										error={!!leadErrors.studentMobile}
-										helperText={leadErrors.studentMobile}
-										slotProps={{
-											htmlInput: {
-												inputMode: "numeric",
-												pattern: "[0-9]*",
-											},
-										}}
-										onChange={e =>
-											handleLeadChange(
-												"studentMobile",
-												e.target.value.replace(
-													/\D/g,
-													""
-												)
-											)
-										}
-									/>
-									<TextField
-										label="Parent Mobile"
-										fullWidth
-										size="small"
-										value={leadForm.parentMobile}
-										slotProps={{
-											htmlInput: {
-												inputMode: "numeric",
-												pattern: "[0-9]*",
-											},
-										}}
-										onChange={e =>
-											handleLeadChange(
-												"parentMobile",
-												e.target.value.replace(
-													/\D/g,
-													""
-												)
-											)
-										}
-									/>
-									<TextField
-										label="WhatsApp"
-										fullWidth
-										size="small"
-										value={leadForm.whatsappNumber}
-										slotProps={{
-											htmlInput: {
-												inputMode: "numeric",
-												pattern: "[0-9]*",
-											},
-										}}
-										onChange={e =>
-											handleLeadChange(
-												"whatsappNumber",
-												e.target.value.replace(
-													/\D/g,
-													""
-												)
-											)
-										}
-									/>
-								</Stack>
-							</Box>
-
-							<Divider />
-
-							<Box>
-								<SectionLabel
-									icon={
-										<SchoolOutlinedIcon
-											sx={{ fontSize: 15 }}
-										/>
-									}
-									title="Academic & Other"
-								/>
-								<Stack spacing={2}>
-									<Stack
-										direction={{ xs: "column", sm: "row" }}
-										spacing={2}
-									>
-										<TextField
-											label="City"
-											fullWidth
-											size="small"
-											value={leadForm.city}
-											error={!!leadErrors.city}
-											helperText={leadErrors.city}
-											onChange={e =>
-												handleLeadChange(
-													"city",
-													e.target.value
-												)
-											}
-										/>
-										<TextField
-											label="Contact Person"
-											fullWidth
-											size="small"
-											value={leadForm.contactPerson}
-											error={!!leadErrors.contactPerson}
-											helperText={
-												leadErrors.contactPerson
-											}
-											onChange={e =>
-												handleLeadChange(
-													"contactPerson",
-													e.target.value
-												)
-											}
-										/>
-									</Stack>
-									<Stack
-										direction={{ xs: "column", sm: "row" }}
-										spacing={2}
-									>
-										<TextField
-											select
-											label="Class"
-											fullWidth
-											size="small"
-											value={leadForm.class}
-											error={!!leadErrors.class}
-											helperText={leadErrors.class}
-											onChange={e =>
-												handleLeadChange(
-													"class",
-													e.target.value
-												)
-											}
-										>
-											{["11", "12"].map(c => (
-												<MenuItem key={c} value={c}>
-													Class {c}
-												</MenuItem>
-											))}
-										</TextField>
-										<TextField
-											select
-											label="Stream"
-											fullWidth
-											size="small"
-											value={leadForm.stream}
-											error={!!leadErrors.stream}
-											helperText={leadErrors.stream}
-											onChange={e =>
-												handleLeadChange(
-													"stream",
-													e.target.value
-												)
-											}
-										>
-											{[
-												"Science",
-												"Commerce",
-												"Arts",
-											].map(s => (
-												<MenuItem key={s} value={s}>
-													{s}
-												</MenuItem>
-											))}
-										</TextField>
-									</Stack>
-									<TextField
-										label="School Name"
-										fullWidth
-										size="small"
-										value={leadForm.schoolName}
-										error={!!leadErrors.schoolName}
-										helperText={leadErrors.schoolName}
-										onChange={e =>
-											handleLeadChange(
-												"schoolName",
-												e.target.value
-											)
-										}
-									/>
-									<Stack
-										direction={{ xs: "column", sm: "row" }}
-										spacing={2}
-									>
-										<TextField
-											label="Marks Obtained"
-											fullWidth
-											size="small"
-											type="text"
-											value={leadForm.marksObtained}
-											inputMode="numeric"
-											slotProps={{
-												htmlInput: {
-													pattern: "[0-9]*",
+											<Typography
+												variant="caption"
+												color="text.secondary"
+											>
+												(optional)
+											</Typography>
+										</Stack>
+										<Box
+											component="label"
+											sx={{
+												display: "flex",
+												flexDirection: "column",
+												alignItems: "center",
+												justifyContent: "center",
+												gap: 0.5,
+												border: "1.5px dashed",
+												borderColor: recordingFile
+													? "success.main"
+													: "divider",
+												borderRadius: 1.5,
+												p: 2.5,
+												cursor: "pointer",
+												bgcolor: "background.paper",
+												transition:
+													"border-color 0.15s ease",
+												"&:hover": {
+													borderColor: "primary.main",
 												},
 											}}
-											onChange={e => {
-												const value = e.target.value;
-												if (!/^\d*$/.test(value))
-													return;
-
-												handleLeadChange(
-													"marksObtained",
-													value
-												);
-											}}
-										/>
-										<TextField
-											label="Date of Test"
-											fullWidth
-											size="small"
-											type="date"
-											value={leadForm.dateOfTest}
-											onChange={e =>
-												handleLeadChange(
-													"dateOfTest",
-													e.target.value
-												)
-											}
-											slotProps={{
-												inputLabel: { shrink: true },
-											}}
-										/>
-									</Stack>
-									<Stack
-										direction={{ xs: "column", sm: "row" }}
-										spacing={2}
-									>
-										<TextField
-											label="Place of Test"
-											fullWidth
-											size="small"
-											value={leadForm.placeOfTest}
-											onChange={e =>
-												handleLeadChange(
-													"placeOfTest",
-													e.target.value
-												)
-											}
-										/>
-										{access.isAdmin && (
-											<TextField
-												select
-												label="Source of Lead"
-												fullWidth
+										>
+											<input
+												type="file"
+												accept=".mp3,.wav,.m4a,.aac,.ogg,.webm,.opus,.3gp,.amr,.flac,.wma"
+												hidden
+												onChange={e => {
+													const file =
+														e.target.files?.[0];
+													if (file)
+														setRecordingFile(file);
+													e.target.value = "";
+												}}
+											/>
+											{recordingFile ? (
+												<>
+													<CheckCircleOutlineIcon
+														sx={{
+															fontSize: 22,
+															color: "success.main",
+														}}
+													/>
+													<Typography
+														variant="body2"
+														fontWeight={600}
+														color="success.main"
+														noWrap
+													>
+														{recordingFile.name}
+													</Typography>
+													<audio
+														controls
+														src={URL.createObjectURL(
+															recordingFile
+														)}
+														style={{
+															width: "100%",
+															height: 36,
+															marginTop: 8,
+														}}
+													/>
+												</>
+											) : (
+												<>
+													<FileUploadOutlinedIcon
+														sx={{
+															fontSize: 22,
+															color: "text.secondary",
+														}}
+													/>
+													<Typography
+														variant="body2"
+														fontWeight={600}
+														color="text.primary"
+													>
+														Upload call recording
+													</Typography>
+												</>
+											)}
+										</Box>
+										{recordingFile && (
+											<Button
 												size="small"
-												value={leadForm.sourceOfLead}
+												color="error"
+												variant="text"
+												sx={{
+													mt: 0.5,
+													p: 0,
+													minWidth: 0,
+													fontSize: 12,
+												}}
+												onClick={() =>
+													setRecordingFile(null)
+												}
+											>
+												Remove
+											</Button>
+										)}
+									</Box>
+								</Stack>
+							)}
+
+							{!isCallLog && (
+								<Stack spacing={3}>
+									<Box>
+										<SectionLabel
+											icon={
+												<PersonOutlineIcon
+													sx={{ fontSize: 15 }}
+												/>
+											}
+											title="Name Info"
+										/>
+										<Stack
+											direction={{
+												xs: "column",
+												sm: "row",
+											}}
+											spacing={2}
+										>
+											<TextField
+												label="First Name"
+												fullWidth
+												required
+												size="small"
+												value={leadForm.firstName}
+												error={!!leadErrors.firstName}
+												helperText={
+													leadErrors.firstName ||
+													`${leadForm.firstName.length}/50`
+												}
+												slotProps={{
+													htmlInput: {
+														maxLength: 50,
+													},
+												}}
 												onChange={e =>
 													handleLeadChange(
-														"sourceOfLead",
+														"firstName",
 														e.target.value
 													)
 												}
+											/>
+											<TextField
+												label="Middle Name"
+												fullWidth
+												size="small"
+												value={leadForm.middleName}
+												helperText={`${leadForm.middleName.length}/50`}
+												slotProps={{
+													htmlInput: {
+														maxLength: 50,
+													},
+												}}
+												onChange={e =>
+													handleLeadChange(
+														"middleName",
+														e.target.value
+													)
+												}
+											/>
+											<TextField
+												label="Last Name"
+												fullWidth
+												size="small"
+												value={leadForm.lastName}
+												helperText={`${leadForm.lastName.length}/50`}
+												slotProps={{
+													htmlInput: {
+														maxLength: 50,
+													},
+												}}
+												onChange={e =>
+													handleLeadChange(
+														"lastName",
+														e.target.value
+													)
+												}
+											/>
+										</Stack>
+									</Box>
+
+									<Divider />
+
+									<Box>
+										<SectionLabel
+											icon={
+												<PhoneOutlinedIcon
+													sx={{ fontSize: 15 }}
+												/>
+											}
+											title="Contact Numbers"
+										/>
+										<Stack
+											direction={{
+												xs: "column",
+												sm: "row",
+											}}
+											spacing={2}
+										>
+											<TextField
+												label="Student Mobile"
+												fullWidth
+												size="small"
+												value={leadForm.studentMobile}
+												error={
+													!!leadErrors.studentMobile
+												}
+												helperText={
+													leadErrors.studentMobile
+												}
+												slotProps={{
+													htmlInput: {
+														inputMode: "numeric",
+														pattern: "[0-9]*",
+													},
+												}}
+												onChange={e =>
+													handleLeadChange(
+														"studentMobile",
+														e.target.value.replace(
+															/\D/g,
+															""
+														)
+													)
+												}
+											/>
+											<TextField
+												label="Parent Mobile"
+												fullWidth
+												size="small"
+												value={leadForm.parentMobile}
+												slotProps={{
+													htmlInput: {
+														inputMode: "numeric",
+														pattern: "[0-9]*",
+													},
+												}}
+												onChange={e =>
+													handleLeadChange(
+														"parentMobile",
+														e.target.value.replace(
+															/\D/g,
+															""
+														)
+													)
+												}
+											/>
+											<TextField
+												label="WhatsApp"
+												fullWidth
+												size="small"
+												value={leadForm.whatsappNumber}
+												slotProps={{
+													htmlInput: {
+														inputMode: "numeric",
+														pattern: "[0-9]*",
+													},
+												}}
+												onChange={e =>
+													handleLeadChange(
+														"whatsappNumber",
+														e.target.value.replace(
+															/\D/g,
+															""
+														)
+													)
+												}
+											/>
+										</Stack>
+									</Box>
+
+									<Divider />
+
+									<Box>
+										<SectionLabel
+											icon={
+												<SchoolOutlinedIcon
+													sx={{ fontSize: 15 }}
+												/>
+											}
+											title="Academic & Other"
+										/>
+										<Stack spacing={2}>
+											<Stack
+												direction={{
+													xs: "column",
+													sm: "row",
+												}}
+												spacing={2}
 											>
-												{[
-													"School",
-													"TTN",
-													"Data Handover",
-													"BTL",
-												].map(s => (
-													<MenuItem key={s} value={s}>
-														{s}
-													</MenuItem>
-												))}
-											</TextField>
-										)}
-									</Stack>
-									<Stack
-										direction={{ xs: "column", sm: "row" }}
-										spacing={2}
-									>
-										<TextField
-											select
-											label="Interested in Engineering"
-											fullWidth
-											size="small"
-											value={
-												leadForm.interestedInEngineering
-											}
-											onChange={e =>
-												handleLeadChange(
-													"interestedInEngineering",
-													e.target.value
-												)
-											}
-										>
-											<MenuItem value="">
-												Unknown
-											</MenuItem>
-											<MenuItem value="true">
-												Yes
-											</MenuItem>
-											<MenuItem value="false">
-												No
-											</MenuItem>
-										</TextField>
-										<TextField
-											select
-											label="Bootcamp Attended"
-											fullWidth
-											size="small"
-											value={leadForm.bootCampAttended}
-											onChange={e =>
-												handleLeadChange(
-													"bootCampAttended",
-													e.target.value
-												)
-											}
-										>
-											<MenuItem value="">
-												Unknown
-											</MenuItem>
-											<MenuItem value="true">
-												Yes
-											</MenuItem>
-											<MenuItem value="false">
-												No
-											</MenuItem>
-										</TextField>
-									</Stack>
-									{access.isAdmin && (
-										<Autocomplete
-											options={availableCallers}
-											value={selectedCaller}
-											onChange={(_e, value) =>
-												setSelectedCaller(value)
-											}
-											getOptionLabel={c =>
-												`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim()
-											}
-											isOptionEqualToValue={(o, v) =>
-												o._id === v._id
-											}
-											noOptionsText="No callers available"
-											clearOnEscape
-											renderOption={(props, option) => (
-												<li {...props}>
-													<Tooltip
-														title={
-															option.email ||
-															"Email not available"
-														}
-														placement="bottom"
-													>
-														<span
-															style={{
-																width: "100%",
-															}}
-														>
-															{`${option.firstName ?? ""} ${option.lastName ?? ""}`.trim()}
-														</span>
-													</Tooltip>
-												</li>
-											)}
-											renderInput={params => (
 												<TextField
-													{...params}
-													label="Assigned Caller"
-													placeholder="Search or select caller..."
+													label="City"
+													fullWidth
 													size="small"
-													helperText={
-														!selectedCaller
-															? "No caller assigned"
-															: ""
+													value={leadForm.city}
+													error={!!leadErrors.city}
+													helperText={leadErrors.city}
+													onChange={e =>
+														handleLeadChange(
+															"city",
+															e.target.value
+														)
 													}
 												/>
+												<TextField
+													label="Contact Person"
+													fullWidth
+													size="small"
+													value={
+														leadForm.contactPerson
+													}
+													error={
+														!!leadErrors.contactPerson
+													}
+													helperText={
+														leadErrors.contactPerson
+													}
+													onChange={e =>
+														handleLeadChange(
+															"contactPerson",
+															e.target.value
+														)
+													}
+												/>
+											</Stack>
+											<Stack
+												direction={{
+													xs: "column",
+													sm: "row",
+												}}
+												spacing={2}
+											>
+												<TextField
+													select
+													label="Class"
+													fullWidth
+													size="small"
+													value={leadForm.class}
+													error={!!leadErrors.class}
+													helperText={
+														leadErrors.class
+													}
+													onChange={e =>
+														handleLeadChange(
+															"class",
+															e.target.value
+														)
+													}
+												>
+													{["11", "12"].map(c => (
+														<MenuItem
+															key={c}
+															value={c}
+														>
+															Class {c}
+														</MenuItem>
+													))}
+												</TextField>
+												<TextField
+													select
+													label="Stream"
+													fullWidth
+													size="small"
+													value={leadForm.stream}
+													error={!!leadErrors.stream}
+													helperText={
+														leadErrors.stream
+													}
+													onChange={e =>
+														handleLeadChange(
+															"stream",
+															e.target.value
+														)
+													}
+												>
+													{[
+														"Science",
+														"Commerce",
+														"Arts",
+													].map(s => (
+														<MenuItem
+															key={s}
+															value={s}
+														>
+															{s}
+														</MenuItem>
+													))}
+												</TextField>
+											</Stack>
+											<TextField
+												label="School Name"
+												fullWidth
+												size="small"
+												value={leadForm.schoolName}
+												error={!!leadErrors.schoolName}
+												helperText={
+													leadErrors.schoolName
+												}
+												onChange={e =>
+													handleLeadChange(
+														"schoolName",
+														e.target.value
+													)
+												}
+											/>
+											<Stack
+												direction={{
+													xs: "column",
+													sm: "row",
+												}}
+												spacing={2}
+											>
+												<TextField
+													label="Marks Obtained"
+													fullWidth
+													size="small"
+													type="text"
+													value={
+														leadForm.marksObtained
+													}
+													inputMode="numeric"
+													slotProps={{
+														htmlInput: {
+															pattern: "[0-9]*",
+														},
+													}}
+													onChange={e => {
+														const value =
+															e.target.value;
+														if (
+															!/^\d*$/.test(value)
+														)
+															return;
+
+														handleLeadChange(
+															"marksObtained",
+															value
+														);
+													}}
+												/>
+												<TextField
+													label="Date of Test"
+													fullWidth
+													size="small"
+													type="date"
+													value={leadForm.dateOfTest}
+													onChange={e =>
+														handleLeadChange(
+															"dateOfTest",
+															e.target.value
+														)
+													}
+													slotProps={{
+														inputLabel: {
+															shrink: true,
+														},
+													}}
+												/>
+											</Stack>
+											<Stack
+												direction={{
+													xs: "column",
+													sm: "row",
+												}}
+												spacing={2}
+											>
+												<TextField
+													label="Place of Test"
+													fullWidth
+													size="small"
+													value={leadForm.placeOfTest}
+													onChange={e =>
+														handleLeadChange(
+															"placeOfTest",
+															e.target.value
+														)
+													}
+												/>
+												{access.isAdmin && (
+													<TextField
+														select
+														label="Source of Lead"
+														fullWidth
+														size="small"
+														value={
+															leadForm.sourceOfLead
+														}
+														onChange={e =>
+															handleLeadChange(
+																"sourceOfLead",
+																e.target.value
+															)
+														}
+													>
+														{[
+															"School",
+															"TTN",
+															"Data Handover",
+															"BTL",
+														].map(s => (
+															<MenuItem
+																key={s}
+																value={s}
+															>
+																{s}
+															</MenuItem>
+														))}
+													</TextField>
+												)}
+											</Stack>
+											<Stack
+												direction={{
+													xs: "column",
+													sm: "row",
+												}}
+												spacing={2}
+											>
+												<TextField
+													select
+													label="Interested in Engineering"
+													fullWidth
+													size="small"
+													value={
+														leadForm.interestedInEngineering
+													}
+													onChange={e =>
+														handleLeadChange(
+															"interestedInEngineering",
+															e.target.value
+														)
+													}
+												>
+													<MenuItem value="">
+														Unknown
+													</MenuItem>
+													<MenuItem value="true">
+														Yes
+													</MenuItem>
+													<MenuItem value="false">
+														No
+													</MenuItem>
+												</TextField>
+												<TextField
+													select
+													label="Bootcamp Attended"
+													fullWidth
+													size="small"
+													value={
+														leadForm.bootCampAttended
+													}
+													onChange={e =>
+														handleLeadChange(
+															"bootCampAttended",
+															e.target.value
+														)
+													}
+												>
+													<MenuItem value="">
+														Unknown
+													</MenuItem>
+													<MenuItem value="true">
+														Yes
+													</MenuItem>
+													<MenuItem value="false">
+														No
+													</MenuItem>
+												</TextField>
+											</Stack>
+											{access.isAdmin && (
+												<Autocomplete
+													options={availableCallers}
+													value={selectedCaller}
+													onChange={(_e, value) =>
+														setSelectedCaller(value)
+													}
+													getOptionLabel={c =>
+														`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim()
+													}
+													isOptionEqualToValue={(
+														o,
+														v
+													) => o._id === v._id}
+													noOptionsText="No callers available"
+													clearOnEscape
+													renderOption={(
+														props,
+														option
+													) => (
+														<li {...props}>
+															<Tooltip
+																title={
+																	option.email ||
+																	"Email not available"
+																}
+																placement="bottom"
+															>
+																<span
+																	style={{
+																		width: "100%",
+																	}}
+																>
+																	{`${option.firstName ?? ""} ${option.lastName ?? ""}`.trim()}
+																</span>
+															</Tooltip>
+														</li>
+													)}
+													renderInput={params => (
+														<TextField
+															{...params}
+															label="Assigned Caller"
+															placeholder="Search or select caller..."
+															size="small"
+															helperText={
+																!selectedCaller
+																	? "No caller assigned"
+																	: ""
+															}
+														/>
+													)}
+												/>
 											)}
-										/>
-									)}
+										</Stack>
+									</Box>
 								</Stack>
-							</Box>
-						</Stack>
+							)}
+						</>
 					)}
 				</DialogContent>
 

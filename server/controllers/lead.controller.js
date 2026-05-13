@@ -1548,7 +1548,7 @@ export const getLeadCallerHistory = async (req, res) => {
 export const getLeadCallLogs = async (req, res) => {
 	try {
 		const { id: leadId } = req.params;
-		const { page = 1, limit = 5, campaignId } = req.query;
+		const { page = 1, limit = 10, campaignId } = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(leadId)) {
 			return res.status(400).json({ message: "Invalid lead ID." });
@@ -1561,7 +1561,7 @@ export const getLeadCallLogs = async (req, res) => {
 		}
 
 		const numericPage = Math.max(1, Number(page) || 1);
-		const numericLimit = Math.max(1, Number(limit) || 5);
+		const numericLimit = Math.max(1, Number(limit) || 10);
 
 		const campaignLead = await CampaignLead.findOne(
 			{
