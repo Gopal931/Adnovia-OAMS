@@ -1596,10 +1596,12 @@ export const getLeadCallLogs = async (req, res) => {
 				.limit(numericLimit),
 		]);
 
+
 		const callLogsForResponse = await Promise.all(
 			callLogs.map(async log => {
 				const plain = log.toObject();
 				let callRecordingUrl = plain.callRecordingUrl ?? null;
+				let followUpDateTime = plain.followUpDateTime ?? null;
 				if (plain.callRecordingUrl) {
 					callRecordingUrl =
 						(await getSignedRecordingUrl(plain.callRecordingUrl)) ??
@@ -1613,12 +1615,13 @@ export const getLeadCallLogs = async (req, res) => {
 					remarks: plain.remarks,
 					callDate: plain.callDate,
 					callPickedBy: plain.callPickedBy,
-					feeDiscussion: plain.feeDiscussion,
+					feeDiscussion: plain.feeDiscussion?? null,
 					scopeOfDegree: plain.scopeOfDegree,
 					programDetails: plain.programDetails,
 					campusLocation: plain.campusLocation,
 					uspsExplained: plain.uspsExplained,
 					nextAction: plain.nextAction,
+					followUpDateTime : plain.followUpDateTime,
 					callRecordingUrl,
 				};
 			})
@@ -2279,6 +2282,8 @@ export const addCall = async (req, res) => {
 			uspsExplained,
 			nextAction,
 			callRecordingUrl,
+			followUpDate,
+			followUpTime,
 		} = req.body;
 
 		if (!remarks?.trim())
@@ -2288,6 +2293,23 @@ export const addCall = async (req, res) => {
 			return res
 				.status(400)
 				.json({ message: "Campaign ID is required." });
+
+		// Validate follow-up date and time when status is Follow-up Scheduled (50)
+		let followUpDateTime = null;
+		if (Number(leadStatus) === 50) {
+			if (!followUpDate || !followUpTime) {
+				return res.status(400).json({
+					message:
+						"Follow-up date and time are required for Follow-up Scheduled status.",
+				});
+			}
+			followUpDateTime = new Date(`${followUpDate}T${followUpTime}:00`);
+			if (isNaN(followUpDateTime.getTime())) {
+				return res
+					.status(400)
+					.json({ message: "Invalid follow-up date or time." });
+			}
+		}
 
 		const lead = await Lead.findOne({
 			_id: leadId,
@@ -2366,6 +2388,7 @@ export const addCall = async (req, res) => {
 			campusLocation: campusLocation || null,
 			uspsExplained: uspsExplained || null,
 			nextAction: nextAction || null,
+			followUpDateTime, // ← new field, null for all other statuses
 		});
 
 		await logCampaignActivity({
@@ -2380,6 +2403,7 @@ export const addCall = async (req, res) => {
 				leadStatusBefore: campaignLead.leadStatus,
 				leadStatusAfter: Number(leadStatus ?? campaignLead.leadStatus),
 				hasRecording: !!callRecordingUrl,
+				followUpDateTime: followUpDateTime ?? null, // visible in activity log
 			},
 		});
 

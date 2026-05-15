@@ -716,6 +716,15 @@ const StageChangedSummary = ({
 		</Box>
 	);
 };
+
+// ── Helper: format an ISO datetime string into a readable local string ──────
+const formatFollowUpDateTime = (raw: string): string =>
+	new Intl.DateTimeFormat("en-IN", {
+		dateStyle: "medium",
+		timeStyle: "short",
+	}).format(new Date(raw));
+// ────────────────────────────────────────────────────────────────────────────
+
 const renderers: Record<
 	number,
 	(
@@ -1370,8 +1379,6 @@ const renderers: Record<
 	},
 
 	[activityLogActions.LEAD_BATCH_UPLOADED]: () => {
-		// This renderer is not used for LEAD_BATCH_UPLOADED
-		// Leads are rendered directly in DetailPanel based on activeLeadType
 		return null;
 	},
 
@@ -1612,6 +1619,8 @@ const renderers: Record<
 	[activityLogActions.LEAD_CALLER_ASSIGNED]: () => null,
 
 	[activityLogActions.LEAD_STAGE_CHANGED]: () => null,
+
+	// ── UPDATED: CALL_LOG_ADDED renderer now shows followUpDateTime ──────────
 	[activityLogActions.CALL_LOG_ADDED]: meta => {
 		const callLog = meta.callLog as
 			| {
@@ -1645,6 +1654,12 @@ const renderers: Record<
 			);
 		}
 
+		// followUpDateTime lives at the top-level metadata, not inside callLog
+		const rawFollowUp = meta.followUpDateTime as string | undefined;
+		const followUpFormatted = rawFollowUp
+			? formatFollowUpDateTime(rawFollowUp)
+			: null;
+
 		const rows = [
 			{ label: "Call Picked By", value: callLog.callPickedBy },
 			{ label: "Fee Discussion", value: callLog.feeDiscussion },
@@ -1657,6 +1672,56 @@ const renderers: Record<
 
 		return (
 			<Stack spacing={1.5}>
+				{/* ── Follow-up date/time ── */}
+				{followUpFormatted && (
+					<Box
+						sx={{
+							display: "flex",
+							alignItems: "center",
+							gap: 1.5,
+							px: 2,
+							py: 1.5,
+							borderRadius: 1,
+							border: "1px solid",
+							borderColor: "warning.light",
+							bgcolor: "warning.50",
+						}}
+					>
+						<CalendarMonthOutlinedIcon
+							sx={{
+								fontSize: 18,
+								color: "warning.dark",
+								flexShrink: 0,
+							}}
+						/>
+						<Box>
+							<Typography
+								sx={{
+									fontSize: 10,
+									fontWeight: 700,
+									letterSpacing: 0.8,
+									textTransform: "uppercase",
+									color: "warning.dark",
+									lineHeight: 1.2,
+									mb: 0.4,
+								}}
+							>
+								Follow-up Scheduled
+							</Typography>
+							<Typography
+								sx={{
+									fontSize: 13,
+									fontWeight: 600,
+									color: "text.primary",
+								}}
+							>
+								{followUpFormatted}
+							</Typography>
+						</Box>
+					</Box>
+				)}
+
+				{/* ── Lead status change ── */}
 				{callLog.leadStatusBefore !== undefined &&
 					callLog.leadStatusAfter !== undefined && (
 						<Box
@@ -1706,6 +1771,7 @@ const renderers: Record<
 						</Box>
 					)}
 
+				{/* ── Called By ── */}
 				{callLog.caller && (
 					<Stack spacing={0}>
 						<Box
@@ -1797,6 +1863,7 @@ const renderers: Record<
 					</Stack>
 				)}
 
+				{/* ── Remark ── */}
 				<Box
 					sx={{
 						border: "1px solid",
@@ -1841,6 +1908,7 @@ const renderers: Record<
 					</Box>
 				</Box>
 
+				{/* ── Extra call detail rows ── */}
 				{rows.length > 0 && (
 					<Box
 						sx={{
@@ -1912,6 +1980,7 @@ const renderers: Record<
 					</Box>
 				)}
 
+				{/* ── Call recording ── */}
 				{callLog.hasRecording && callLog.callRecordingUrl && (
 					<Box
 						sx={{
@@ -1954,6 +2023,7 @@ const renderers: Record<
 			</Stack>
 		);
 	},
+	// ────────────────────────────────────────────────────────────────────────
 };
 
 const MonthSection = ({
@@ -2681,6 +2751,8 @@ export default function ActivityPage() {
 		},
 		[id, selected, showNotification]
 	);
+
+	console.log("detailLog from campaign activity", detailLog);
 
 	const fetchCallers = useCallback(async () => {
 		if (!id || callersFetchedRef.current || callersLoading) return;

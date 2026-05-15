@@ -33,6 +33,7 @@ import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import ManageAccountsOutlinedIcon from "@mui/icons-material/ManageAccountsOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
+import EventAvailableOutlinedIcon from "@mui/icons-material/EventAvailableOutlined";
 import { callingStatusNumToStr } from "../../constants/index";
 import apiClient from "../../config/axios";
 import {
@@ -305,6 +306,59 @@ const CallDetailTag = ({ label, value }: { label: string; value?: string }) => {
 		</Box>
 	);
 };
+
+const FollowUpDateTimeCard = ({ dateTime }: { dateTime: string }) => {
+	const formatted = (() => {
+		try {
+			const d = new Date(dateTime);
+			if (isNaN(d.getTime())) return "Invalid date";
+			return d.toLocaleString("en-IN", {
+				day: "2-digit",
+				month: "short",
+				year: "numeric",
+				hour: "2-digit",
+				minute: "2-digit",
+				hour12: true,
+			});
+		} catch {
+			return "Invalid date";
+		}
+	})();
+
+	return (
+		<Box
+			sx={{
+				p: 1.25,
+				borderRadius: 1,
+				bgcolor: "rgba(255, 167, 38, 0.06)",
+				border: "1px solid",
+				borderColor: "rgba(255, 167, 38, 0.4)",
+			}}
+		>
+			<Stack direction="row" alignItems="center" spacing={0.75} mb={0.4}>
+				<EventAvailableOutlinedIcon
+					sx={{ fontSize: 13, color: "warning.main" }}
+				/>
+				<Typography
+					variant="caption"
+					fontWeight={700}
+					color="warning.main"
+					sx={{
+						textTransform: "uppercase",
+						fontSize: "0.62rem",
+						letterSpacing: 0.8,
+					}}
+				>
+					Follow-up Scheduled
+				</Typography>
+			</Stack>
+			<Typography variant="body2" fontWeight={700} color="warning.dark">
+				{formatted}
+			</Typography>
+		</Box>
+	);
+};
+
 const LeadInfoSkeleton = () => (
 	<Box sx={{ px: 3, py: 2.5 }}>
 		<Stack spacing={3}>
@@ -587,7 +641,6 @@ const LeadInfoTab = ({
 				if (!entry?.isIntersecting || callerHistoryLoading) {
 					return;
 				}
-
 				fetchCallerHistory(callerHistoryPage + 1);
 			},
 			{
@@ -598,7 +651,6 @@ const LeadInfoTab = ({
 		);
 
 		observer.observe(callerHistorySentinelRef.current);
-
 		return () => observer.disconnect();
 	}, [
 		callerHistoryExpanded,
@@ -611,7 +663,6 @@ const LeadInfoTab = ({
 	const handleCallerHistoryToggle = () => {
 		const nextExpanded = !callerHistoryExpanded;
 		setCallerHistoryExpanded(nextExpanded);
-
 		if (nextExpanded && !callerHistoryFetched && !callerHistoryLoading) {
 			fetchCallerHistory(1);
 		}
@@ -651,7 +702,6 @@ const LeadInfoTab = ({
 
 				<Box>
 					<SectionLabel>Academic</SectionLabel>
-
 					<Box
 						sx={{
 							display: "grid",
@@ -674,14 +724,12 @@ const LeadInfoTab = ({
 							label="Stream"
 							value={lead.stream}
 						/>
-
 						<InfoField
 							icon={<SchoolOutlinedIcon sx={iconSx} />}
 							label="School"
 							value={lead.schoolName}
 							fullWidth
 						/>
-
 						<InfoField
 							icon={<EmojiEventsOutlinedIcon sx={iconSx} />}
 							label="Marks"
@@ -692,14 +740,12 @@ const LeadInfoTab = ({
 							}
 							fullWidth
 						/>
-
 						<InfoField
 							icon={<LocationCityOutlinedIcon sx={iconSx} />}
 							label="City"
 							value={lead.city}
 							fullWidth
 						/>
-
 						<InfoField
 							icon={<ScienceOutlinedIcon sx={iconSx} />}
 							label="Engg. Interest"
@@ -714,10 +760,11 @@ const LeadInfoTab = ({
 						/>
 					</Box>
 				</Box>
+
 				<Divider />
+
 				<Box>
 					<SectionLabel>Other</SectionLabel>
-
 					<Box
 						sx={{
 							display: "grid",
@@ -735,7 +782,6 @@ const LeadInfoTab = ({
 								value={lead.sourceOfLead}
 							/>
 						)}
-
 						<InfoField
 							icon={<CalendarTodayOutlinedIcon sx={iconSx} />}
 							label="Date of Test"
@@ -748,14 +794,12 @@ const LeadInfoTab = ({
 							value={lead.contactPerson}
 							fullWidth
 						/>
-
 						<InfoField
 							icon={<PlaceOutlinedIcon sx={iconSx} />}
 							label="Place of Test"
 							value={lead.placeOfTest}
 							fullWidth
 						/>
-
 						{showHistory && (
 							<InfoField
 								icon={
@@ -813,18 +857,13 @@ const LeadInfoTab = ({
 								</IconButton>
 							</Box>
 							<Collapse in={callerHistoryExpanded}>
-								<Box
-									sx={{
-										mt: 1.5,
-									}}
-								>
+								<Box sx={{ mt: 1.5 }}>
 									<Stack spacing={1.5}>
 										{callerHistory.map((entry, index) => {
 											const fromName = entry.callerFrom
 												? [
 														entry.callerFrom
 															.firstName,
-
 														entry.callerFrom
 															.lastName,
 													]
@@ -1143,6 +1182,10 @@ const CallLogsTab = ({
 						{ label: "USPs Explained", value: log.uspsExplained },
 					].filter(f => Boolean(f.value));
 
+					const showFollowUp =
+						log.followUpDateTime != null &&
+						log.followUpDateTime !== "";
+
 					return (
 						<Box
 							key={log._id ?? i}
@@ -1302,6 +1345,11 @@ const CallLogsTab = ({
 											gap: 1,
 										}}
 									>
+										{showFollowUp && (
+											<FollowUpDateTimeCard
+												dateTime={log.followUpDateTime!}
+											/>
+										)}
 										<CallDetailTag
 											label="Remarks"
 											value={log.remarks || "N/A"}
@@ -1426,7 +1474,6 @@ const LeadPreviewDialog = ({
 			const res = await apiClient.get(`/api/lead/${leadId}`, {
 				params: campaignId ? { campaignId } : {},
 			});
-
 			setLead(res.data.data);
 		} catch (error) {
 			console.error("Failed to load lead details:", error);
@@ -1596,10 +1643,7 @@ const LeadPreviewDialog = ({
 									spacing={0.5}
 									mt={0.6}
 									alignItems="center"
-									sx={{
-										flexWrap: "wrap",
-										rowGap: 0.5,
-									}}
+									sx={{ flexWrap: "wrap", rowGap: 0.5 }}
 								>
 									{lead.leadStatus !== undefined && (
 										<Chip
@@ -1624,7 +1668,6 @@ const LeadPreviewDialog = ({
 											}}
 										/>
 									)}
-
 									{lead.stage && (
 										<Chip
 											label={stageLabel(lead.stage)}

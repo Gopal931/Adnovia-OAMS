@@ -138,6 +138,7 @@ export const STATUS_CONNECTED = [
 	"60",
 ];
 export const STATUS_INTERESTED = ["5", "15", "20", "25", "55"];
+export const STATUS_FOLLOWUP_SCHEDULED = "50";
 
 export const LEAD_STATUS_COLORS: Record<number, string> = {
 	0: "#1976d2",

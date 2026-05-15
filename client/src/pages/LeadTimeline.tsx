@@ -300,6 +300,9 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 		  }
 		| undefined;
 
+	// followUpDateTime lives directly on meta, not inside callLog
+	const followUpDateTime = meta.followUpDateTime as string | null | undefined;
+
 	if (!callLog)
 		return (
 			<Typography
@@ -320,6 +323,24 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 		{ label: "USPs Explained", value: callLog.uspsExplained },
 		{ label: "Next Action", value: callLog.nextAction },
 	].filter(r => r.value);
+
+	const formattedFollowUp = (() => {
+		if (!followUpDateTime) return null;
+		try {
+			const d = new Date(followUpDateTime);
+			if (isNaN(d.getTime())) return null;
+			return d.toLocaleString("en-IN", {
+				day: "2-digit",
+				month: "short",
+				year: "numeric",
+				hour: "2-digit",
+				minute: "2-digit",
+				hour12: true,
+			});
+		} catch {
+			return null;
+		}
+	})();
 
 	return (
 		<Stack spacing={1.5}>
@@ -455,6 +476,54 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 						</Box>
 					</Box>
 				)}
+
+			{/* Follow-up DateTime — shown when present */}
+			{formattedFollowUp && (
+				<Box
+					sx={{
+						border: "1px solid",
+						borderColor: "rgba(255, 167, 38, 0.4)",
+						borderRadius: 1,
+						overflow: "hidden",
+						bgcolor: "rgba(255, 167, 38, 0.06)",
+					}}
+				>
+					<Box
+						sx={{
+							px: 2,
+							py: 1,
+							borderBottom: "1px solid",
+							borderColor: "rgba(255, 167, 38, 0.3)",
+							display: "flex",
+							alignItems: "center",
+							gap: 0.75,
+						}}
+					>
+						<Typography
+							sx={{
+								fontSize: 10,
+								fontWeight: 700,
+								letterSpacing: 0.8,
+								textTransform: "uppercase",
+								color: "warning.main",
+							}}
+						>
+							Follow-up Scheduled
+						</Typography>
+					</Box>
+					<Box sx={{ px: 2, py: 1.25 }}>
+						<Typography
+							sx={{
+								fontSize: 13,
+								fontWeight: 700,
+								color: "warning.dark",
+							}}
+						>
+							{formattedFollowUp}
+						</Typography>
+					</Box>
+				</Box>
+			)}
 
 			<Box
 				sx={{
