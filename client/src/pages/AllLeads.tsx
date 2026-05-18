@@ -223,6 +223,24 @@ function AllLeadsPage() {
 
 	const campaignFilterKey = campaignFilter.join(",");
 
+	useEffect(() => {
+		if (campaignFilter.length === 0) return;
+		if (campaignsFetchedRef.current) return;
+		campaignsFetchedRef.current = true;
+
+		apiClient
+			.get("/api/campaigns/get-campaigns", { params: { page: 1, limit: 10 } })
+			.then(res => {
+				const data = res.data.data ?? [];
+				setCampaigns(data);
+				if (data.length < 10) setHasMoreCampaigns(false);
+			})
+			.catch(err => {
+				showNotification(getErrorMessage(err), "error");
+				campaignsFetchedRef.current = false;
+			});
+	}, []);
+
 	const handleCampaignDropdownOpen = useCallback(async () => {
 		if (campaignsFetchedRef.current) return;
 		campaignsFetchedRef.current = true;
@@ -769,7 +787,7 @@ function AllLeadsPage() {
 						startIcon={<CloudUploadIcon />}
 						disabled={uploadLoading}
 						sx={{
-							px: 2.5,
+							px: 3.5,
 							height: 40,
 							whiteSpace: "nowrap",
 							boxShadow: "none",
@@ -1284,7 +1302,7 @@ function AllLeadsPage() {
 									userSelect: "none",
 									bgcolor:
 										selectedCampaignIds.length ===
-										leadCampaigns.length
+											leadCampaigns.length
 											? "primary.50"
 											: "action.hover",
 									borderTop: "1px solid",
@@ -1298,8 +1316,8 @@ function AllLeadsPage() {
 											leadCampaigns.length
 											? []
 											: leadCampaigns.map(
-													c => c.campaignId
-												)
+												c => c.campaignId
+											)
 									);
 								}}
 							>
@@ -1308,15 +1326,15 @@ function AllLeadsPage() {
 									sx={{ p: 0, mr: 1.5 }}
 									checked={
 										selectedCampaignIds.length ===
-											leadCampaigns.length &&
+										leadCampaigns.length &&
 										leadCampaigns.length > 0
 									}
 									indeterminate={
 										selectedCampaignIds.length > 0 &&
 										selectedCampaignIds.length <
-											leadCampaigns.length
+										leadCampaigns.length
 									}
-									onChange={() => {}}
+									onChange={() => { }}
 								/>
 								<Typography
 									variant="body2"
@@ -1361,14 +1379,14 @@ function AllLeadsPage() {
 												setSelectedCampaignIds(prev =>
 													prev.includes(c.campaignId)
 														? prev.filter(
-																id =>
-																	id !==
-																	c.campaignId
-															)
+															id =>
+																id !==
+																c.campaignId
+														)
 														: [
-																...prev,
-																c.campaignId,
-															]
+															...prev,
+															c.campaignId,
+														]
 												);
 											}}
 										>
@@ -1382,7 +1400,7 @@ function AllLeadsPage() {
 												checked={selectedCampaignIds.includes(
 													c.campaignId
 												)}
-												onChange={() => {}}
+												onChange={() => { }}
 											/>
 											<Typography
 												variant="body2"
@@ -1503,12 +1521,12 @@ function AllLeadsPage() {
 								>
 									{activeMenuRow
 										? [
-												activeMenuRow.firstName,
-												activeMenuRow.middleName,
-												activeMenuRow.lastName,
-											]
-												.filter(Boolean)
-												.join(" ")
+											activeMenuRow.firstName,
+											activeMenuRow.middleName,
+											activeMenuRow.lastName,
+										]
+											.filter(Boolean)
+											.join(" ")
 										: "this lead"}
 								</Typography>{" "}
 								from the entire platform
@@ -1544,12 +1562,12 @@ function AllLeadsPage() {
 								>
 									{activeMenuRow
 										? [
-												activeMenuRow.firstName,
-												activeMenuRow.middleName,
-												activeMenuRow.lastName,
-											]
-												.filter(Boolean)
-												.join(" ")
+											activeMenuRow.firstName,
+											activeMenuRow.middleName,
+											activeMenuRow.lastName,
+										]
+											.filter(Boolean)
+											.join(" ")
 										: "this lead"}
 								</Typography>{" "}
 								from{" "}

@@ -68,6 +68,7 @@ import { usePageFilters } from "../hooks/usePageFilters";
 import FieldDiffRow from "../component/Activity/FieldDiffRow";
 import LeadCard from "../component/Activity/LeadCard";
 import UploadSummaryBar from "../component/Activity/UploadSummaryBar";
+import { formatDateTimeReadable } from "../component/common/index";
 
 const getMonthLabel = (year: number, month: number) =>
 	`${MONTH_NAMES[month - 1]} ${year}`;
@@ -716,14 +717,6 @@ const StageChangedSummary = ({
 		</Box>
 	);
 };
-
-// ── Helper: format an ISO datetime string into a readable local string ──────
-const formatFollowUpDateTime = (raw: string): string =>
-	new Intl.DateTimeFormat("en-IN", {
-		dateStyle: "medium",
-		timeStyle: "short",
-	}).format(new Date(raw));
-// ────────────────────────────────────────────────────────────────────────────
 
 const renderers: Record<
 	number,
@@ -1473,12 +1466,12 @@ const renderers: Record<
 	[activityLogActions.LEAD_DELETED]: meta => {
 		const lead = meta.lead as
 			| {
-					name: string;
-					studentMobile?: string | null;
-					parentMobile?: string | null;
-					whatsappNumber?: string | null;
-					stage?: number | null;
-			  }
+				name: string;
+				studentMobile?: string | null;
+				parentMobile?: string | null;
+				whatsappNumber?: string | null;
+				stage?: number | null;
+			}
 			| undefined;
 
 		return (
@@ -1540,12 +1533,12 @@ const renderers: Record<
 	[activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN]: meta => {
 		const lead = meta.lead as
 			| {
-					name: string;
-					studentMobile?: string | null;
-					parentMobile?: string | null;
-					whatsappNumber?: string | null;
-					stage?: number | null;
-			  }
+				name: string;
+				studentMobile?: string | null;
+				parentMobile?: string | null;
+				whatsappNumber?: string | null;
+				stage?: number | null;
+			}
 			| undefined;
 
 		if (!lead) {
@@ -1620,26 +1613,25 @@ const renderers: Record<
 
 	[activityLogActions.LEAD_STAGE_CHANGED]: () => null,
 
-	// ── UPDATED: CALL_LOG_ADDED renderer now shows followUpDateTime ──────────
 	[activityLogActions.CALL_LOG_ADDED]: meta => {
 		const callLog = meta.callLog as
 			| {
-					remarks: string;
-					leadStatusAfterCall: number;
-					callPickedBy?: string | null;
-					feeDiscussion?: string | null;
-					scopeOfDegree?: string | null;
-					programDetails?: string | null;
-					campusLocation?: string | null;
-					uspsExplained?: string | null;
-					nextAction?: string | null;
-					hasRecording: boolean;
-					callDate: string;
-					caller?: { name: string; email?: string | null } | null;
-					leadStatusBefore?: number;
-					leadStatusAfter?: number;
-					callRecordingUrl?: string | null;
-			  }
+				remarks: string;
+				leadStatusAfterCall: number;
+				callPickedBy?: string | null;
+				feeDiscussion?: string | null;
+				scopeOfDegree?: string | null;
+				programDetails?: string | null;
+				campusLocation?: string | null;
+				uspsExplained?: string | null;
+				nextAction?: string | null;
+				hasRecording: boolean;
+				callDate: string;
+				caller?: { name: string; email?: string | null } | null;
+				leadStatusBefore?: number;
+				leadStatusAfter?: number;
+				callRecordingUrl?: string | null;
+			}
 			| undefined;
 
 		if (!callLog) {
@@ -1654,10 +1646,9 @@ const renderers: Record<
 			);
 		}
 
-		// followUpDateTime lives at the top-level metadata, not inside callLog
 		const rawFollowUp = meta.followUpDateTime as string | undefined;
 		const followUpFormatted = rawFollowUp
-			? formatFollowUpDateTime(rawFollowUp)
+			? formatDateTimeReadable(rawFollowUp)
 			: null;
 
 		const rows = [
@@ -1672,7 +1663,6 @@ const renderers: Record<
 
 		return (
 			<Stack spacing={1.5}>
-				{/* ── Follow-up date/time ── */}
 				{followUpFormatted && (
 					<Box
 						sx={{
@@ -1721,7 +1711,6 @@ const renderers: Record<
 					</Box>
 				)}
 
-				{/* ── Lead status change ── */}
 				{callLog.leadStatusBefore !== undefined &&
 					callLog.leadStatusAfter !== undefined && (
 						<Box
@@ -1758,12 +1747,12 @@ const renderers: Record<
 									label="Lead Status"
 									from={
 										callingStatusNumToStr[
-											callLog.leadStatusBefore
+										callLog.leadStatusBefore
 										] ?? String(callLog.leadStatusBefore)
 									}
 									to={
 										callingStatusNumToStr[
-											callLog.leadStatusAfter
+										callLog.leadStatusAfter
 										] ?? String(callLog.leadStatusAfter)
 									}
 								/>
@@ -1771,7 +1760,6 @@ const renderers: Record<
 						</Box>
 					)}
 
-				{/* ── Called By ── */}
 				{callLog.caller && (
 					<Stack spacing={0}>
 						<Box
@@ -1863,7 +1851,6 @@ const renderers: Record<
 					</Stack>
 				)}
 
-				{/* ── Remark ── */}
 				<Box
 					sx={{
 						border: "1px solid",
@@ -1908,7 +1895,6 @@ const renderers: Record<
 					</Box>
 				</Box>
 
-				{/* ── Extra call detail rows ── */}
 				{rows.length > 0 && (
 					<Box
 						sx={{
@@ -1980,7 +1966,6 @@ const renderers: Record<
 					</Box>
 				)}
 
-				{/* ── Call recording ── */}
 				{callLog.hasRecording && callLog.callRecordingUrl && (
 					<Box
 						sx={{
@@ -2023,7 +2008,6 @@ const renderers: Record<
 			</Stack>
 		);
 	},
-	// ────────────────────────────────────────────────────────────────────────
 };
 
 const MonthSection = ({
@@ -2809,12 +2793,12 @@ export default function ActivityPage() {
 		{ _id: "", firstName: "All", lastName: "" },
 		...(user
 			? [
-					{
-						_id: user._id,
-						firstName: user.firstName,
-						lastName: user.lastName ?? "",
-					},
-				]
+				{
+					_id: user._id,
+					firstName: user.firstName,
+					lastName: user.lastName ?? "",
+				},
+			]
 			: []),
 		...callerOptions,
 	];
@@ -3134,16 +3118,16 @@ export default function ActivityPage() {
 						createdByFilter ||
 						startDate ||
 						endDate) && (
-						<Button
-							size="small"
-							variant="outlined"
-							color="error"
-							sx={{ flexShrink: 0 }}
-							onClick={() => resetFilters()}
-						>
-							Reset
-						</Button>
-					)}
+							<Button
+								size="small"
+								variant="outlined"
+								color="error"
+								sx={{ flexShrink: 0 }}
+								onClick={() => resetFilters()}
+							>
+								Reset
+							</Button>
+						)}
 				</Box>
 			</Box>
 

@@ -82,4 +82,14 @@ export const formatDateTime = (date?: string | Date): string => {
 	return `${datePart}, ${timePart}`;
 };
 
+export const formatDateTimeReadable = (value?: string | Date): string => {
+	if (!value) return "-";
+	const d = new Date(value);
+	if (isNaN(d.getTime())) return "-";
+	return new Intl.DateTimeFormat("en-IN", {
+		dateStyle: "medium",
+		timeStyle: "short",
+	}).format(d);
+};
+
 export const getTodayDate = new Date().toISOString().split("T")[0];

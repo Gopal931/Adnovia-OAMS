@@ -230,7 +230,6 @@ const EditLeadDialog = ({
 						errs.uspsExplained = "USPs discussed is required";
 		}
 
-		// Follow-up Scheduled (status 50) requires date and time
 		if (status === STATUS_FOLLOWUP_SCHEDULED) {
 			if (!callForm.followUpDate?.trim())
 				errs.followUpDate = "Follow-up date is required";
@@ -283,7 +282,6 @@ const EditLeadDialog = ({
 				uspsExplained: callForm.uspsExplained || undefined,
 				nextAction: callForm.nextAction || undefined,
 				...(callRecordingUrl ? { callRecordingUrl } : {}),
-				// Only send follow-up fields when status is Follow-up Scheduled
 				...(callForm.leadStatus === STATUS_FOLLOWUP_SCHEDULED
 					? {
 							followUpDate: callForm.followUpDate,
