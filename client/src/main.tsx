@@ -25,5 +25,5 @@ createRoot(document.getElementById("root")!).render(
 				</NotificationProvider>
 			</QueryClientProvider>
 		</BrowserRouter>
-	</StrictMode>
+	 </StrictMode>
 );

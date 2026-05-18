@@ -1,12 +1,22 @@
 import mongoose from "mongoose";
 
 import { Campaign } from "../models/Campaign.js";
+import { CallLogs } from "../models/CallLogs.js";
 import User from "../models/User.js";
 import {
 	rolesValues,
 	userStatus,
 	activityLogActions,
+	CONNECTED_CALL_STATUSES,
+	NOT_CONNECTED_CALL_STATUSES,
+	FOLLOW_UP_CALL_STATUSES,
+	callingStatusValues,
+	callingStatusNumToStr,
+	HOT_LEAD_STATUSES,
+	WARM_LEAD_STATUSES,
+	COLD_LEAD_STATUSES,
 } from "../constants/index.js";
+
 import { logCampaignActivity } from "../utils/activityLog.js";
 import { CampaignLead } from "../models/CampaignLead.js";
 
@@ -193,6 +203,7 @@ const getCampaignChanges = (oldCampaign, newData) => {
 
 export const createCampaign = async (req, res) => {
 	try {
+		console.log(req.body);
 		const validationError = validateCampaignPayload(req.body);
 		if (validationError) {
 			return res.status(400).json({ message: validationError });
@@ -553,6 +564,7 @@ export const getCampaignById = async (req, res) => {
 				success: true,
 				data: {
 					_id: campaign._id,
+					bootcampCampaignMetaData: campaign.bootcampCampaignMetaData,
 					campaignName: campaign.campaignName,
 					campaignDescription: campaign.campaignDescription,
 					campaignType: campaign.campaignType,
@@ -574,6 +586,7 @@ export const updateCampaignCallers = async (req, res) => {
 	try {
 		const { id } = req.params;
 		const { assignedToCaller } = req.body;
+		console.log(assignedToCaller);
 
 		if (!mongoose.Types.ObjectId.isValid(id)) {
 			return res.status(400).json({ message: "Invalid campaign id" });
@@ -647,6 +660,7 @@ export const updateCampaignCallers = async (req, res) => {
 export const getCampaignCallers = async (req, res) => {
 	try {
 		const { id } = req.params;
+		console.log(req.query);
 		const { page = 1, limit = 10, search = "", all = "false" } = req.query;
 
 		if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -736,6 +750,7 @@ export const getCampaignCallers = async (req, res) => {
 
 		res.status(200).json({
 			success: true,
+
 			data: callers,
 			campaignName: campaign.campaignName,
 			pagination: fetchAll
@@ -751,4 +766,254 @@ export const getCampaignCallers = async (req, res) => {
 		console.error("getCampaignCallers error:", err);
 		res.status(500).json({ message: "Failed to fetch campaign callers" });
 	}
+};
+
+export const getCampaignStats = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(id)) {
+            return res.status(400).json({ message: "Invalid campaign id" });
+        }
+
+        const campaignObjectId = new mongoose.Types.ObjectId(id);
+        const isAdmin = req.user.role === rolesValues.Admin;
+
+        const campaignDoc = await Campaign.findById(id)
+            .select("campaignName campaignDescription campaignType campaignStatus createdAt leadCount bootcampCampaignMetaData assignedToCaller")
+            .lean();
+
+        if (!campaignDoc) {
+            return res.status(404).json({ message: "Campaign not found" });
+		}
+		
+        if (!isAdmin) {
+            const callerId = req.user._id;
+            const baseQuery = {
+                campaignId: campaignObjectId,
+                assignedCaller: callerId,
+                isRemoved: false,
+            };
+
+            const [
+                newLeads,
+                contactedLeads,
+                followUpPending,
+                notConnectedLeads,
+                assignedLeadCount,
+            ] = await Promise.all([
+                CampaignLead.countDocuments({
+                    ...baseQuery,
+                    leadStatus: callingStatusValues.New,
+                }),
+                CampaignLead.countDocuments({
+                    ...baseQuery,
+                    leadStatus: { $in: CONNECTED_CALL_STATUSES },
+                }),
+                CampaignLead.countDocuments({
+                    ...baseQuery,
+                    leadStatus: { $in: FOLLOW_UP_CALL_STATUSES },
+                }),
+                CampaignLead.countDocuments({
+                    ...baseQuery,
+                    leadStatus: { $in: NOT_CONNECTED_CALL_STATUSES },
+                }),
+                CampaignLead.countDocuments(baseQuery),
+            ]);
+
+            return res.json({
+                role: "caller",
+                data: {
+                    campaign: {
+                        _id: campaignDoc._id,
+                        campaignName: campaignDoc.campaignName,
+                        campaignDescription: campaignDoc.campaignDescription,
+                        campaignType: campaignDoc.campaignType,
+                        campaignStatus: campaignDoc.campaignStatus,
+                        createdAt: campaignDoc.createdAt,
+                        bootcampCampaignMetaData: campaignDoc.bootcampCampaignMetaData,
+                        assignedLeadCount,
+                    },
+                    newLeads,
+                    contactedLeads,
+                    followUpPending,
+                    notConnectedLeads,
+                },
+            });
+        }
+        const baseMatch = { campaignId: campaignObjectId, isRemoved: false };
+
+        const [statusData, stageData, topPerformers, callLogStats] =
+            await Promise.all([
+                CampaignLead.aggregate([
+                    { $match: baseMatch },
+                    { $group: { _id: "$leadStatus", count: { $sum: 1 } } },
+                ]),
+                CampaignLead.aggregate([
+                    { $match: baseMatch },
+                    { $group: { _id: "$stage", count: { $sum: 1 } } },
+                    { $sort: { _id: 1 } },
+                ]),
+                CallLogs.aggregate([
+                    {
+                        $lookup: {
+                            from: "campaignleads",
+                            localField: "campaignLeadId",
+                            foreignField: "_id",
+                            as: "lead",
+                        },
+                    },
+                    { $unwind: "$lead" },
+                    {
+                        $match: {
+                            "lead.campaignId": campaignObjectId,
+                            "lead.isRemoved": false,
+                        },
+                    },
+                    {
+                        $group: {
+                            _id: "$callerId",
+                            calls: { $sum: 1 },
+                            connected: {
+                                $sum: {
+                                    $cond: [{ $in: ["$leadStatusAfterCall", CONNECTED_CALL_STATUSES] }, 1, 0],
+                                },
+                            },
+                            notConnected: {
+                                $sum: {
+                                    $cond: [{ $in: ["$leadStatusAfterCall", NOT_CONNECTED_CALL_STATUSES] }, 1, 0],
+                                },
+                            },
+                        },
+                    },
+                    { $sort: { connected: -1 } },
+                    { $limit: 5 },
+                    {
+                        $lookup: {
+                            from: "users",
+                            localField: "_id",
+                            foreignField: "_id",
+                            as: "caller",
+                        },
+                    },
+                    { $unwind: { path: "$caller", preserveNullAndEmptyArrays: false } },
+                    {
+                        $project: {
+                            calls: 1, connected: 1, notConnected: 1,
+                            connectRate: {
+                                $cond: [
+                                    { $eq: ["$calls", 0] }, 0,
+                                    { $round: [{ $multiply: [{ $divide: ["$connected", "$calls"] }, 100] }, 0] },
+                                ],
+                            },
+                            "caller.firstName": 1,
+                            "caller.lastName": 1,
+                            "caller.email": 1,
+                        },
+                    },
+                ]),
+                CallLogs.aggregate([
+                    {
+                        $lookup: {
+                            from: "campaignleads",
+                            localField: "campaignLeadId",
+                            foreignField: "_id",
+                            as: "lead",
+                        },
+                    },
+                    { $unwind: "$lead" },
+                    {
+                        $match: {
+                            "lead.campaignId": campaignObjectId,
+                            "lead.isRemoved": false,
+                        },
+                    },
+                    {
+                        $group: {
+                            _id: null,
+                            totalCalls: { $sum: 1 },
+                            connected: {
+                                $sum: {
+                                    $cond: [{ $in: ["$leadStatusAfterCall", CONNECTED_CALL_STATUSES] }, 1, 0],
+                                },
+                            },
+                            notConnected: {
+                                $sum: {
+                                    $cond: [{ $in: ["$leadStatusAfterCall", NOT_CONNECTED_CALL_STATUSES] }, 1, 0],
+                                },
+                            },
+                        },
+                    },
+                ]),
+            ]);
+
+        const statusMap = {};
+        statusData.forEach(({ _id, count }) => { statusMap[_id] = count; });
+        const totalLeads = Object.values(statusMap).reduce((a, b) => a + b, 0);
+
+        const callLog = callLogStats[0] ?? { totalCalls: 0, connected: 0, notConnected: 0 };
+        const connectRate = callLog.totalCalls > 0
+            ? Math.round((callLog.connected / callLog.totalCalls) * 100)
+            : 0;
+
+        const buildGroup = statuses => {
+            const count = statuses.reduce((s, code) => s + (statusMap[code] || 0), 0);
+            return {
+                count,
+                percentage: totalLeads > 0 ? Math.round((count / totalLeads) * 100) : 0,
+                statuses: statuses
+                    .map(code => ({ code, label: callingStatusNumToStr[code], count: statusMap[code] || 0 }))
+                    .filter(s => s.count > 0),
+            };
+        };
+
+        const stageLabels = {
+            1: { label: "New Lead",    description: "Initial contact attempts" },
+            2: { label: "In Progress", description: "Conversations in progress" },
+            3: { label: "Qualified",   description: "Closing & enrolment" },
+        };
+        const stageMap = {};
+        stageData.forEach(({ _id, count }) => { stageMap[_id] = count; });
+
+        return res.json({
+            role: "admin",
+            data: {
+                campaign: {
+                    _id: campaignDoc._id,
+                    campaignName: campaignDoc.campaignName,
+                    campaignDescription: campaignDoc.campaignDescription,
+                    campaignType: campaignDoc.campaignType,
+                    campaignStatus: campaignDoc.campaignStatus,
+                    createdAt: campaignDoc.createdAt,
+                    leadCount: campaignDoc.leadCount,
+                    bootcampCampaignMetaData: campaignDoc.bootcampCampaignMetaData,
+                    assignedCallerCount: campaignDoc.assignedToCaller?.length ?? 0,
+                },
+                callStats: {
+                    totalCalls: callLog.totalCalls,
+                    connected: callLog.connected,
+                    notConnected: callLog.notConnected,
+                    connectRate,
+                },
+                topPerformers,
+                leadIntentBreakdown: {
+                    hot:  buildGroup(HOT_LEAD_STATUSES),
+                    warm: buildGroup([...WARM_LEAD_STATUSES, ...FOLLOW_UP_CALL_STATUSES]),
+                    cold: buildGroup([callingStatusValues.New, ...NOT_CONNECTED_CALL_STATUSES]),
+                },
+                leadsByStage: [1, 2, 3].map(stage => ({
+                    stage,
+                    ...stageLabels[stage],
+                    count: stageMap[stage] || 0,
+                    percentage: totalLeads > 0
+                        ? Math.round(((stageMap[stage] || 0) / totalLeads) * 100)
+                        : 0,
+                })),
+            },
+        });
+
+    } catch (err) {
+        console.error("getCampaignStats error:", err);
+        res.status(500).json({ message: err.message });
+    }
 };

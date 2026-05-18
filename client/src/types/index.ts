@@ -1,3 +1,4 @@
+
 export interface Session {
 	_id: string;
 	email: string;
@@ -603,3 +604,100 @@ export interface LeadStatusItem {
 	color: string;
 	bgColor: string;
 }
+
+
+
+export interface StatusBreakdown {
+	code: number;
+	label: string;
+	count: number;
+}
+ export interface IntentGroup {
+	count: number;
+	percentage: number;
+	statuses: StatusBreakdown[];
+}
+export interface TopPerformer {
+	_id: string;
+	calls: number;
+	connected: number;
+	notConnected: number;
+	connectRate: number;
+	caller: { firstName?: string; lastName?: string; email?: string };
+}
+export interface StageData {
+	stage: number;
+	label: string;
+	description: string;
+	count: number;
+	percentage: number;
+}
+export interface CampaignInfo {
+	_id: string;
+	campaignName: string;
+	campaignDescription: string;
+	campaignType: string;
+	campaignStatus: string;
+	createdAt: string;
+	leadCount: number;
+	assignedCallerCount: number;
+	bootcampCampaignMetaData?: { dateOfCertification?: string };
+}
+export interface AdminStats {
+	campaign: CampaignInfo;
+	callStats: {
+		totalCalls: number;
+		connected: number;
+		notConnected: number;
+		connectRate: number;
+	};
+	topPerformers: TopPerformer[];
+	leadIntentBreakdown: {
+		hot: IntentGroup;
+		warm: IntentGroup;
+		cold: IntentGroup;
+	};
+	leadsByStage: StageData[];
+}
+
+export interface IntentCardProps {
+	title: string;
+	subtitle: string;
+	count: number;
+	percentage: number;
+	statuses: StatusBreakdown[];
+	color: string;
+	bgColor: string;
+	iconBg: string;
+	icon: React.ReactNode;
+}
+
+
+export interface CampaignInfo {
+	_id: string;
+	campaignName: string;
+	campaignDescription: string;
+	campaignType: string;
+	campaignStatus: string;
+	createdAt: string;
+	assignedLeadCount: number;
+	bootcampCampaignMetaData?: { dateOfCertification?: string };
+}
+export interface CallerStats {
+	campaign: CampaignInfo;
+	newLeads: number;
+	contactedLeads: number;
+	followUpPending: number;
+	notConnectedLeads: number;
+}
+export interface StatCardProps {
+	icon: React.ReactNode;
+	value: number;
+	label: string;
+	subLabel: string;
+	bgColor: string;
+	iconBg: string;
+	iconColor: string;
+}
+
+
