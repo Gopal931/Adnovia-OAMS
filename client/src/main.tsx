@@ -17,13 +17,13 @@ createRoot(document.getElementById("root")!).render(
 			<QueryClientProvider client={queryClient}>
 				<NotificationProvider>
 					<AuthProvider>
-						<ThemeProvider theme={theme}>
+						<ThemeProvider theme={theme}>     
 							<CssBaseline />
 							<App />
-						</ThemeProvider>
+						</ThemeProvider>                  
 					</AuthProvider>
 				</NotificationProvider>
-			</QueryClientProvider>
+			</QueryClientProvider>    
 		</BrowserRouter>
 	 </StrictMode>
 );

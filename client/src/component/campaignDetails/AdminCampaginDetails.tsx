@@ -1,4 +1,3 @@
-import React from "react";
 import { useState } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { Tooltip } from "@mui/material";
@@ -973,19 +972,6 @@ const AdminCampaignDetails = (props: AdminProps) => {
 												>
 													Stage {stage.stage}
 												</Typography>
-												<Avatar
-													sx={{
-														width: 26,
-														height: 26,
-														bgcolor: alpha(color, 0.15),
-														color,
-														fontSize: typo.body2.fontSize,
-														fontWeight:
-															typo.h1.fontWeight,
-													}}
-												>
-													{stage.count}
-												</Avatar>
 											</Stack>
 
 											<Typography

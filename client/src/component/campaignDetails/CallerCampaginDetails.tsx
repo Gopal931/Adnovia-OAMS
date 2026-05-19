@@ -1,4 +1,3 @@
-import React from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { useTheme, alpha } from "@mui/material/styles";
 import {
@@ -176,7 +175,6 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 				<CardContent sx={{ p: { xs: sp(2), sm: sp(3) } }}>
 					<Stack spacing={sp(1.5)}>
 
-						{/* Chips + desktop button row */}
 						<Stack
 							direction="row"
 							justifyContent="space-between"
@@ -220,7 +218,6 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 								/>
 							</Stack>
 
-							{/* Desktop-only button */}
 							<Button
 								variant="contained"
 								startIcon={<RemoveRedEyeIcon />}
@@ -313,7 +310,6 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 				</CardContent>
 			</Card>
 
-			{/*  Stat Cards Grid  */}
 			<Box
 				sx={{
 					display: "grid",
