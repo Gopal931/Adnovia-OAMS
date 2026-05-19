@@ -229,7 +229,9 @@ function AllLeadsPage() {
 		campaignsFetchedRef.current = true;
 
 		apiClient
-			.get("/api/campaigns/get-campaigns", { params: { page: 1, limit: 10 } })
+			.get("/api/campaigns/get-campaigns", {
+				params: { page: 1, limit: 10 },
+			})
 			.then(res => {
 				const data = res.data.data ?? [];
 				setCampaigns(data);
@@ -1302,7 +1304,7 @@ function AllLeadsPage() {
 									userSelect: "none",
 									bgcolor:
 										selectedCampaignIds.length ===
-											leadCampaigns.length
+										leadCampaigns.length
 											? "primary.50"
 											: "action.hover",
 									borderTop: "1px solid",
@@ -1316,8 +1318,8 @@ function AllLeadsPage() {
 											leadCampaigns.length
 											? []
 											: leadCampaigns.map(
-												c => c.campaignId
-											)
+													c => c.campaignId
+												)
 									);
 								}}
 							>
@@ -1326,15 +1328,15 @@ function AllLeadsPage() {
 									sx={{ p: 0, mr: 1.5 }}
 									checked={
 										selectedCampaignIds.length ===
-										leadCampaigns.length &&
+											leadCampaigns.length &&
 										leadCampaigns.length > 0
 									}
 									indeterminate={
 										selectedCampaignIds.length > 0 &&
 										selectedCampaignIds.length <
-										leadCampaigns.length
+											leadCampaigns.length
 									}
-									onChange={() => { }}
+									onChange={() => {}}
 								/>
 								<Typography
 									variant="body2"
@@ -1379,14 +1381,14 @@ function AllLeadsPage() {
 												setSelectedCampaignIds(prev =>
 													prev.includes(c.campaignId)
 														? prev.filter(
-															id =>
-																id !==
-																c.campaignId
-														)
+																id =>
+																	id !==
+																	c.campaignId
+															)
 														: [
-															...prev,
-															c.campaignId,
-														]
+																...prev,
+																c.campaignId,
+															]
 												);
 											}}
 										>
@@ -1400,7 +1402,7 @@ function AllLeadsPage() {
 												checked={selectedCampaignIds.includes(
 													c.campaignId
 												)}
-												onChange={() => { }}
+												onChange={() => {}}
 											/>
 											<Typography
 												variant="body2"
@@ -1521,12 +1523,12 @@ function AllLeadsPage() {
 								>
 									{activeMenuRow
 										? [
-											activeMenuRow.firstName,
-											activeMenuRow.middleName,
-											activeMenuRow.lastName,
-										]
-											.filter(Boolean)
-											.join(" ")
+												activeMenuRow.firstName,
+												activeMenuRow.middleName,
+												activeMenuRow.lastName,
+											]
+												.filter(Boolean)
+												.join(" ")
 										: "this lead"}
 								</Typography>{" "}
 								from the entire platform
@@ -1562,12 +1564,12 @@ function AllLeadsPage() {
 								>
 									{activeMenuRow
 										? [
-											activeMenuRow.firstName,
-											activeMenuRow.middleName,
-											activeMenuRow.lastName,
-										]
-											.filter(Boolean)
-											.join(" ")
+												activeMenuRow.firstName,
+												activeMenuRow.middleName,
+												activeMenuRow.lastName,
+											]
+												.filter(Boolean)
+												.join(" ")
 										: "this lead"}
 								</Typography>{" "}
 								from{" "}

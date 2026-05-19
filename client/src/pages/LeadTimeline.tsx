@@ -300,7 +300,7 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 				callRecordingUrl?: string | null;
 		  }
 		| undefined;
-	
+
 	const followUpDateTime = meta.followUpDateTime as string | null | undefined;
 
 	if (!callLog)
@@ -324,9 +324,9 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 		{ label: "Next Action", value: callLog.nextAction },
 	].filter(r => r.value);
 
-const formattedFollowUp = followUpDateTime
-    ? formatDateTimeReadable(followUpDateTime)
-    : null;
+	const formattedFollowUp = followUpDateTime
+		? formatDateTimeReadable(followUpDateTime)
+		: null;
 
 	return (
 		<Stack spacing={1.5}>

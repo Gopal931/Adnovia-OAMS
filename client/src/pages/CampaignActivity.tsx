@@ -1466,12 +1466,12 @@ const renderers: Record<
 	[activityLogActions.LEAD_DELETED]: meta => {
 		const lead = meta.lead as
 			| {
-				name: string;
-				studentMobile?: string | null;
-				parentMobile?: string | null;
-				whatsappNumber?: string | null;
-				stage?: number | null;
-			}
+					name: string;
+					studentMobile?: string | null;
+					parentMobile?: string | null;
+					whatsappNumber?: string | null;
+					stage?: number | null;
+			  }
 			| undefined;
 
 		return (
@@ -1533,12 +1533,12 @@ const renderers: Record<
 	[activityLogActions.LEAD_REMOVED_FROM_CAMPAIGN]: meta => {
 		const lead = meta.lead as
 			| {
-				name: string;
-				studentMobile?: string | null;
-				parentMobile?: string | null;
-				whatsappNumber?: string | null;
-				stage?: number | null;
-			}
+					name: string;
+					studentMobile?: string | null;
+					parentMobile?: string | null;
+					whatsappNumber?: string | null;
+					stage?: number | null;
+			  }
 			| undefined;
 
 		if (!lead) {
@@ -1616,22 +1616,22 @@ const renderers: Record<
 	[activityLogActions.CALL_LOG_ADDED]: meta => {
 		const callLog = meta.callLog as
 			| {
-				remarks: string;
-				leadStatusAfterCall: number;
-				callPickedBy?: string | null;
-				feeDiscussion?: string | null;
-				scopeOfDegree?: string | null;
-				programDetails?: string | null;
-				campusLocation?: string | null;
-				uspsExplained?: string | null;
-				nextAction?: string | null;
-				hasRecording: boolean;
-				callDate: string;
-				caller?: { name: string; email?: string | null } | null;
-				leadStatusBefore?: number;
-				leadStatusAfter?: number;
-				callRecordingUrl?: string | null;
-			}
+					remarks: string;
+					leadStatusAfterCall: number;
+					callPickedBy?: string | null;
+					feeDiscussion?: string | null;
+					scopeOfDegree?: string | null;
+					programDetails?: string | null;
+					campusLocation?: string | null;
+					uspsExplained?: string | null;
+					nextAction?: string | null;
+					hasRecording: boolean;
+					callDate: string;
+					caller?: { name: string; email?: string | null } | null;
+					leadStatusBefore?: number;
+					leadStatusAfter?: number;
+					callRecordingUrl?: string | null;
+			  }
 			| undefined;
 
 		if (!callLog) {
@@ -1747,12 +1747,12 @@ const renderers: Record<
 									label="Lead Status"
 									from={
 										callingStatusNumToStr[
-										callLog.leadStatusBefore
+											callLog.leadStatusBefore
 										] ?? String(callLog.leadStatusBefore)
 									}
 									to={
 										callingStatusNumToStr[
-										callLog.leadStatusAfter
+											callLog.leadStatusAfter
 										] ?? String(callLog.leadStatusAfter)
 									}
 								/>
@@ -2736,8 +2736,6 @@ export default function ActivityPage() {
 		[id, selected, showNotification]
 	);
 
-	console.log("detailLog from campaign activity", detailLog);
-
 	const fetchCallers = useCallback(async () => {
 		if (!id || callersFetchedRef.current || callersLoading) return;
 		callersFetchedRef.current = true;
@@ -2793,12 +2791,12 @@ export default function ActivityPage() {
 		{ _id: "", firstName: "All", lastName: "" },
 		...(user
 			? [
-				{
-					_id: user._id,
-					firstName: user.firstName,
-					lastName: user.lastName ?? "",
-				},
-			]
+					{
+						_id: user._id,
+						firstName: user.firstName,
+						lastName: user.lastName ?? "",
+					},
+				]
 			: []),
 		...callerOptions,
 	];
@@ -3118,16 +3116,16 @@ export default function ActivityPage() {
 						createdByFilter ||
 						startDate ||
 						endDate) && (
-							<Button
-								size="small"
-								variant="outlined"
-								color="error"
-								sx={{ flexShrink: 0 }}
-								onClick={() => resetFilters()}
-							>
-								Reset
-							</Button>
-						)}
+						<Button
+							size="small"
+							variant="outlined"
+							color="error"
+							sx={{ flexShrink: 0 }}
+							onClick={() => resetFilters()}
+						>
+							Reset
+						</Button>
+					)}
 				</Box>
 			</Box>
 

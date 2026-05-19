@@ -42,6 +42,7 @@ import {
 	formatDate,
 	getErrorMessage,
 	formatDateTime,
+	formatDateTimeReadable,
 } from "../common/index";
 import Skeleton from "@mui/material/Skeleton";
 import { fallbackImage } from "../../utils";
@@ -308,22 +309,7 @@ const CallDetailTag = ({ label, value }: { label: string; value?: string }) => {
 };
 
 const FollowUpDateTimeCard = ({ dateTime }: { dateTime: string }) => {
-	const formatted = (() => {
-		try {
-			const d = new Date(dateTime);
-			if (isNaN(d.getTime())) return "Invalid date";
-			return d.toLocaleString("en-IN", {
-				day: "2-digit",
-				month: "short",
-				year: "numeric",
-				hour: "2-digit",
-				minute: "2-digit",
-				hour12: true,
-			});
-		} catch {
-			return "Invalid date";
-		}
-	})();
+	const formatted = formatDateTimeReadable(dateTime);
 
 	return (
 		<Box

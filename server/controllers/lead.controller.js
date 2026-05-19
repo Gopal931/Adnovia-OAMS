@@ -1596,12 +1596,10 @@ export const getLeadCallLogs = async (req, res) => {
 				.limit(numericLimit),
 		]);
 
-
 		const callLogsForResponse = await Promise.all(
 			callLogs.map(async log => {
 				const plain = log.toObject();
 				let callRecordingUrl = plain.callRecordingUrl ?? null;
-				let followUpDateTime = plain.followUpDateTime ?? null;
 				if (plain.callRecordingUrl) {
 					callRecordingUrl =
 						(await getSignedRecordingUrl(plain.callRecordingUrl)) ??
@@ -1609,20 +1607,20 @@ export const getLeadCallLogs = async (req, res) => {
 				}
 				return {
 					_id: plain._id,
-					stage: plain.stage ?? null,
-					callerId: plain.callerId ?? null,
-					leadStatusAfterCall: plain.leadStatusAfterCall,
-					remarks: plain.remarks,
-					callDate: plain.callDate,
-					callPickedBy: plain.callPickedBy,
-					feeDiscussion: plain.feeDiscussion?? null,
-					scopeOfDegree: plain.scopeOfDegree,
-					programDetails: plain.programDetails,
-					campusLocation: plain.campusLocation,
-					uspsExplained: plain.uspsExplained,
-					nextAction: plain.nextAction,
-					followUpDateTime : plain.followUpDateTime,
-					callRecordingUrl,
+					stage: plain.stage ?? undefined,
+					callerId: plain.callerId ?? undefined,
+					leadStatusAfterCall: plain.leadStatusAfterCall ?? undefined,
+					remarks: plain.remarks ?? undefined,
+					callDate: plain.callDate ?? undefined,
+					callPickedBy: plain.callPickedBy ?? undefined,
+					feeDiscussion: plain.feeDiscussion ?? undefined,
+					scopeOfDegree: plain.scopeOfDegree ?? undefined,
+					programDetails: plain.programDetails ?? undefined,
+					campusLocation: plain.campusLocation ?? undefined,
+					uspsExplained: plain.uspsExplained ?? undefined,
+					nextAction: plain.nextAction ?? undefined,
+					followUpDateTime: plain.followUpDateTime ?? undefined,
+					callRecordingUrl: callRecordingUrl ?? undefined,
 				};
 			})
 		);
@@ -2294,7 +2292,6 @@ export const addCall = async (req, res) => {
 				.status(400)
 				.json({ message: "Campaign ID is required." });
 
-		// Validate follow-up date and time when status is Follow-up Scheduled (50)
 		let followUpDateTime = null;
 		if (Number(leadStatus) === 50) {
 			if (!followUpDate || !followUpTime) {
@@ -2403,7 +2400,7 @@ export const addCall = async (req, res) => {
 				leadStatusBefore: campaignLead.leadStatus,
 				leadStatusAfter: Number(leadStatus ?? campaignLead.leadStatus),
 				hasRecording: !!callRecordingUrl,
-				followUpDateTime: followUpDateTime ?? null, // visible in activity log
+				followUpDateTime: followUpDateTime ?? null,
 			},
 		});
 
