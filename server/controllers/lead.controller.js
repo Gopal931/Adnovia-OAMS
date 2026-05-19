@@ -1098,7 +1098,7 @@ export const getLeadsByCampaign = async (req, res) => {
 			leadStatus,
 			callerIds,
 		} = req.query;
-
+		// console.log(req.query);
 		if (!mongoose.Types.ObjectId.isValid(campaignId)) {
 			return res.status(400).json({ message: "Invalid campaign id" });
 		}

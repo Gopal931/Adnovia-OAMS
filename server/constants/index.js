@@ -128,6 +128,7 @@ export const NOT_CONNECTED_CALL_STATUSES = [
 export const FOLLOW_UP_CALL_STATUSES = [
 	callingStatusValues.CallBackLater, // 45
 	callingStatusValues.FollowUpScheduled, // 50
+	callingStatusNumToStr.ConnectedNeedsFollowUp,
 ];
 
 export const CHART_HOUR_LABELS = [
