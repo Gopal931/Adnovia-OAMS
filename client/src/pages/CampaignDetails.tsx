@@ -19,6 +19,7 @@ import { getAccess } from "../layout/accessRules";
 import { getErrorMessage } from "../component/common/index";
 import AdminCampaignDetails from "../component/campaignDetails/AdminCampaginDetails";
 import CallerCampaignDetails from "../component/campaignDetails/CallerCampaginDetails";
+import type { AdminStats, CallerStats, CampaignStats } from "../types/index.ts";
 
 function CampaignDetails() {
 	const { id } = useParams<{ id: string }>();
@@ -31,11 +32,12 @@ function CampaignDetails() {
 	const theme = useTheme();
 	const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
-	const [stats, setStats] = useState<any | null>(null);           // ← single source of truth
+	const [stats, setStats] = useState<CampaignStats | null>(null);
 	const [campaignLoading, setCampaignLoading] = useState(true);
-	// const [totalLeads, setTotalLeads] = useState(0);
 	const [uploadModalOpen, setUploadModalOpen] = useState(false);
-	const [hasPendingUpload, setHasPendingUpload] = useState<boolean | null>(null);
+	const [hasPendingUpload, setHasPendingUpload] = useState<boolean | null>(
+		null
+	);
 	const [editCallersOpen, setEditCallersOpen] = useState(false);
 	const [allCallers, setAllCallers] = useState<
 		{ _id: string; firstName?: string; lastName?: string; email?: string }[]
@@ -50,8 +52,7 @@ function CampaignDetails() {
 		if (!id) return;
 		try {
 			const res = await apiClient.get(`/api/campaigns/${id}/stats`);
-			const data = res.data.data;
-			setStats(data);
+			setStats(res.data.data);
 		} catch (error) {
 			showNotification(getErrorMessage(error), "error");
 		}
@@ -89,7 +90,12 @@ function CampaignDetails() {
 			const hasPending = records.some(
 				r => r.type === "valid" && r.status === "pending"
 			);
-			setHasPendingUpload(hasPending);
+			if (hasPending) {
+				setHasPendingUpload(true);
+				return;
+			}
+			setHasPendingUpload(false);
+			// setHasPendingUpload(hasPending);
 		};
 		checkPending();
 	}, [id]);
@@ -100,7 +106,11 @@ function CampaignDetails() {
 			setLoadingCallers(true);
 			try {
 				const res = await apiClient.get("/api/users/get-users", {
-					params: { page: 1, limit: 50, search: callerSearchTerm },
+					params: {
+						page: 1,
+						limit: 50,
+						search: callerSearchTerm,
+					},
 				});
 				const activeCallers = (res.data.data ?? []).filter(
 					(u: { role: number; status: number }) =>
@@ -122,11 +132,11 @@ function CampaignDetails() {
 		};
 		const t = setTimeout(fetchCallers, 300);
 		return () => clearTimeout(t);
-	}, [editCallersOpen, callerSearchTerm]);
+	}, [editCallersOpen, callerSearchTerm, showNotification]);
 
 	const handleUploadSuccess = async () => {
 		setUploadModalOpen(false);
-		await fetchStats(); 
+		await fetchStats();
 		if (isClearingPending(userId, id!)) {
 			setHasPendingUpload(false);
 			return;
@@ -136,7 +146,12 @@ function CampaignDetails() {
 			const hasPending = records.some(
 				r => r.type === "valid" && r.status === "pending"
 			);
-			setHasPendingUpload(hasPending);
+			if (hasPending) {
+				setHasPendingUpload(true);
+				return;
+			}
+			setHasPendingUpload(false);
+			// setHasPendingUpload(hasPending);
 		} catch {
 			setHasPendingUpload(false);
 		}
@@ -182,11 +197,19 @@ function CampaignDetails() {
 
 	if (!stats?.campaign) {
 		return (
-			<Stack height="80vh" alignItems="center" justifyContent="center" spacing={2}>
+			<Stack
+				height="80vh"
+				alignItems="center"
+				justifyContent="center"
+				spacing={2}
+			>
 				<Typography variant="h5" fontWeight={600}>
 					Record not found
 				</Typography>
-				<Button variant="contained" onClick={() => navigate("/campaigns")}>
+				<Button
+					variant="contained"
+					onClick={() => navigate("/campaigns")}
+				>
 					Back to Campaigns
 				</Button>
 			</Stack>
@@ -199,7 +222,9 @@ function CampaignDetails() {
 		: hasPendingUpload
 			? "Continue Upload"
 			: "Add Leads";
-	const uploadColor: "primary" | "warning" = hasPendingUpload ? "warning" : "primary";
+	const uploadColor: "primary" | "warning" = hasPendingUpload
+		? "warning"
+		: "primary";
 
 	return (
 		<Box width="100%" pb={4}>
@@ -207,7 +232,7 @@ function CampaignDetails() {
 				<AdminCampaignDetails
 					id={id!}
 					navigate={navigate}
-					stats={stats}                           
+					stats={stats as AdminStats}
 					handleOpenEditCallers={handleOpenEditCallers}
 					setUploadModalOpen={setUploadModalOpen}
 					uploadModalOpen={uploadModalOpen}
@@ -231,7 +256,7 @@ function CampaignDetails() {
 				<CallerCampaignDetails
 					id={id!}
 					navigate={navigate}
-					stats={stats}                           
+					stats={stats as CallerStats}
 				/>
 			)}
 		</Box>

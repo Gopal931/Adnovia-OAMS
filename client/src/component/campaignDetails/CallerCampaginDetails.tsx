@@ -19,8 +19,7 @@ import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
 import RemoveRedEyeIcon from "@mui/icons-material/RemoveRedEye";
 import { formatDate } from "../common/index.js";
 import { campaignStatusValues } from "../../constants";
-import type { CallerStats, StatCardProps } from '../../types/index.js';
-
+import type { CallerStats, StatCardProps } from "../../types/index.js";
 
 interface CallerProps {
 	id: string;
@@ -65,11 +64,7 @@ const StatCard = ({
 					<Box sx={{ color: iconColor, display: "flex" }}>{icon}</Box>
 				</Avatar>
 
-				<Typography
-					variant="h4"
-					component="p"
-					sx={{ mb: sp(0.5) }}
-				>
+				<Typography variant="h4" component="p" sx={{ mb: sp(0.5) }}>
 					{value}
 				</Typography>
 
@@ -99,16 +94,14 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 	const radius = theme.shape.borderRadius as number;
 
 	const campaign = stats?.campaign;
-	const isInactive = campaign?.campaignStatus === campaignStatusValues.Inactive;
+	const isInactive =
+		campaign?.campaignStatus === campaignStatusValues.Inactive;
 	const createdAt = campaign?.createdAt
 		? formatDate(campaign.createdAt)
 		: null;
-	const bootcampDate =
-		campaign?.bootcampCampaignMetaData?.dateOfCertification
-			? formatDate(
-					campaign.bootcampCampaignMetaData.dateOfCertification
-			  )
-			: null;
+	const bootcampDate = campaign?.bootcampCampaignMetaData?.dateOfCertification
+		? formatDate(campaign.bootcampCampaignMetaData.dateOfCertification)
+		: null;
 	const totalLeads = campaign?.assignedLeadCount ?? 0;
 
 	// Shared card sx
@@ -124,8 +117,8 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 			? alpha(p.success.main, 0.12)
 			: alpha(p.text.disabled, 0.15),
 		color: active ? p.success.main : p.text.secondary,
-		fontWeight: typo.h1.fontWeight ,
-		fontSize: typo.body2.fontSize ,
+		fontWeight: typo.h1.fontWeight,
+		fontSize: typo.body2.fontSize,
 		borderRadius: `${radius - 2}px`,
 	});
 
@@ -170,11 +163,9 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 
 	return (
 		<Stack spacing={sp(2.5)}>
-
 			<Card variant="outlined" sx={cardSx}>
 				<CardContent sx={{ p: { xs: sp(2), sm: sp(3) } }}>
 					<Stack spacing={sp(1.5)}>
-
 						<Stack
 							direction="row"
 							justifyContent="space-between"
@@ -198,7 +189,11 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 									}}
 								/>
 								<Chip
-									label={isInactive ? campaignStatusValues.Inactive : campaignStatusValues.Active}
+									label={
+										isInactive
+											? campaignStatusValues.Inactive
+											: campaignStatusValues.Active
+									}
 									size="small"
 									icon={
 										<Box

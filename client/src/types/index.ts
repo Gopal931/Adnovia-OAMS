@@ -1,4 +1,3 @@
-
 export interface Session {
 	_id: string;
 	email: string;
@@ -604,15 +603,12 @@ export interface LeadStatusItem {
 	color: string;
 	bgColor: string;
 }
-
-
-
 export interface StatusBreakdown {
 	code: number;
 	label: string;
 	count: number;
 }
- export interface IntentGroup {
+export interface IntentGroup {
 	count: number;
 	percentage: number;
 	statuses: StatusBreakdown[];
@@ -640,9 +636,11 @@ export interface CampaignInfo {
 	campaignStatus: string;
 	createdAt: string;
 	leadCount: number;
-	assignedCallerCount: number;
+	assignedCallerCount?: number;
+	assignedLeadCount?: number;
 	bootcampCampaignMetaData?: { dateOfCertification?: string };
 }
+
 export interface AdminStats {
 	campaign: CampaignInfo;
 	callStats: {
@@ -672,17 +670,6 @@ export interface IntentCardProps {
 	icon: React.ReactNode;
 }
 
-
-export interface CampaignInfo {
-	_id: string;
-	campaignName: string;
-	campaignDescription: string;
-	campaignType: string;
-	campaignStatus: string;
-	createdAt: string;
-	assignedLeadCount: number;
-	bootcampCampaignMetaData?: { dateOfCertification?: string };
-}
 export interface CallerStats {
 	campaign: CampaignInfo;
 	newLeads: number;
@@ -699,5 +686,4 @@ export interface StatCardProps {
 	iconBg: string;
 	iconColor: string;
 }
-
-
+export type CampaignStats = AdminStats | CallerStats;
