@@ -11,7 +11,6 @@ import {
 	Button,
 	Avatar,
 	Chip,
-	IconButton,
 	Dialog,
 	DialogTitle,
 	DialogContent,
@@ -20,7 +19,6 @@ import {
 	TextField,
 	LinearProgress,
 } from "@mui/material";
-import EditIcon from "@mui/icons-material/Edit";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import HistoryIcon from "@mui/icons-material/History";
 import PeopleAltIcon from "@mui/icons-material/PeopleAlt";
@@ -32,8 +30,10 @@ import WhatshotIcon from "@mui/icons-material/Whatshot";
 import AcUnitIcon from "@mui/icons-material/AcUnit";
 import LayersIcon from "@mui/icons-material/Layers";
 import CalendarTodayIcon from "@mui/icons-material/CalendarToday";
-import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
+import PersonAddIcon from "@mui/icons-material/PersonAdd";
+import AssessmentIcon from "@mui/icons-material/Assessment";
 import CallerModal from "../Modals/CallerModal";
 import LeadUploadModal from "../Modals/LeadUploadModal";
 import { formatDate } from "../common/index.js";
@@ -194,11 +194,20 @@ const AdminCampaignDetails = (props: AdminProps) => {
 
 	const getCallerTooltip = (caller: CampaignAssignedCaller): string =>
 		caller.email ?? "";
+
 	const cardSx = {
 		borderColor: theme.palette.divider,
 		borderRadius: `${(theme.shape.borderRadius as number) + 2}px`,
 		boxShadow: "0px 2px 8px rgba(0,0,0,0.05)",
+		transition: "box-shadow 0.2s ease",
+		"&:hover": {
+			boxShadow: "0px 4px 16px rgba(0,0,0,0.10)",
+		},
 	};
+
+	const assignedCallerCount = stats?.campaign?.assignedCallerCount ?? 0;
+	const hasCallers = assignedCallerCount > 0;
+	const leadCount = stats?.campaign?.leadCount ?? 0;
 
 	return (
 		<Stack spacing={theme.spacing(2.5)}>
@@ -335,6 +344,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 				</CardContent>
 			</Card>
 
+			{/* ── Assigned Callers / Total Leads / Reports ── */}
 			<Box
 				sx={{
 					display: "grid",
@@ -346,10 +356,285 @@ const AdminCampaignDetails = (props: AdminProps) => {
 					gap: theme.spacing(2),
 				}}
 			>
-				{/* Assigned Callers */}
-				<Card variant="outlined" sx={cardSx}>
-					<CardContent sx={{ p: theme.spacing(2.5) }}>
-						<Stack spacing={theme.spacing(1.5)}>
+				<Card variant="outlined" sx={{ ...cardSx, height: "100%" }}>
+					<CardContent
+						sx={{
+							p: theme.spacing(2.5),
+							height: "100%",
+							boxSizing: "border-box",
+						}}
+					>
+						<Stack
+							spacing={theme.spacing(3)}
+							height="100%"
+							justifyContent="space-between"
+						>
+							<Stack
+								direction="row"
+								alignItems="flex-start"
+								justifyContent="space-between"
+							>
+								<Stack
+									direction="row"
+									alignItems="center"
+									spacing={theme.spacing(1.5)}
+								>
+									<Avatar
+										sx={{
+											bgcolor: alpha(
+												theme.palette.primary.main,
+												0.1
+											),
+											width: 44,
+											height: 44,
+										}}
+									>
+										<PeopleAltIcon
+											sx={{
+												color: theme.palette.primary
+													.main,
+											}}
+											fontSize="small"
+										/>
+									</Avatar>
+									<Box>
+										<Typography
+											variant="h6"
+											component="p"
+											sx={{ lineHeight: 1.2 }}
+										>
+											Assigned Callers
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+										>
+											Manage campaign team
+										</Typography>
+									</Box>
+								</Stack>
+
+								<Stack
+									direction="row"
+									alignItems="baseline"
+									spacing={theme.spacing(0.75)}
+								>
+									<Typography variant="h2" component="p">
+										{assignedCallerCount}
+									</Typography>
+									<Typography
+										variant="body2"
+										color="text.secondary"
+									>
+										{assignedCallerCount === 1
+											? "caller"
+											: "callers"}
+									</Typography>
+								</Stack>
+							</Stack>
+
+							<Stack
+								direction="row"
+								useFlexGap
+								flexWrap="wrap"
+								gap={theme.spacing(1)}
+							>
+								<Button
+									size="small"
+									variant="outlined"
+									onClick={() => setCallerModalOpen(true)}
+									disabled={!hasCallers}
+									startIcon={
+										<PeopleAltIcon fontSize="inherit" />
+									}
+									sx={{
+										fontSize: "12px",
+										flex: "1 1 calc(50% - 4px)",
+										minWidth: 0,
+									}}
+								>
+									View Callers
+								</Button>
+								<Button
+									size="small"
+									variant="contained"
+									onClick={props.handleOpenEditCallers}
+									startIcon={
+										<PersonAddIcon fontSize="inherit" />
+									}
+									sx={{
+										fontSize: "12px",
+										flex: "1 1 calc(50% - 4px)",
+										minWidth: 0,
+									}}
+								>
+									Edit Caller
+								</Button>
+							</Stack>
+						</Stack>
+					</CardContent>
+				</Card>
+
+				<Card variant="outlined" sx={{ ...cardSx, height: "100%" }}>
+					<CardContent
+						sx={{
+							p: theme.spacing(2.5),
+							height: "100%",
+							boxSizing: "border-box",
+						}}
+					>
+						<Stack
+							spacing={theme.spacing(2)}
+							height="100%"
+							justifyContent="space-between"
+						>
+							<Stack
+								direction="row"
+								alignItems="flex-start"
+								justifyContent="space-between"
+							>
+								<Stack
+									direction="row"
+									alignItems="center"
+									spacing={theme.spacing(1.5)}
+								>
+									<Avatar
+										sx={{
+											bgcolor: alpha(
+												theme.palette.primary.main,
+												0.1
+											),
+											width: 44,
+											height: 44,
+										}}
+									>
+										<PeopleAltIcon
+											sx={{
+												color: theme.palette.primary
+													.main,
+											}}
+											fontSize="small"
+										/>
+									</Avatar>
+									<Box>
+										<Typography
+											variant="h6"
+											component="p"
+											sx={{ lineHeight: 1.2 }}
+										>
+											Total Leads
+										</Typography>
+										<Typography
+											variant="caption"
+											color="text.secondary"
+										>
+											All campaign leads
+										</Typography>
+									</Box>
+								</Stack>
+
+								<Stack
+									direction="row"
+									alignItems="baseline"
+									spacing={theme.spacing(0.75)}
+								>
+									<Typography variant="h2" component="p">
+										{leadCount}
+									</Typography>
+									<Typography
+										variant="body2"
+										color="text.secondary"
+									>
+										{leadCount === 1 ? "lead" : "leads"}
+									</Typography>
+								</Stack>
+							</Stack>
+
+							{/* Actions */}
+							<Stack
+								direction="row"
+								useFlexGap
+								flexWrap="wrap"
+								gap={theme.spacing(1)}
+							>
+								{!isInactive && (
+									<Button
+										variant={
+											props.uploadColor === "warning"
+												? "contained"
+												: "outlined"
+										}
+										color={props.uploadColor}
+										startIcon={
+											<CloudUploadIcon fontSize="inherit" />
+										}
+										onClick={() =>
+											props.setUploadModalOpen(true)
+										}
+										disabled={props.uploadLoading}
+										size="small"
+										sx={{
+											fontSize: "12px",
+											flex: "1 1 calc(33% - 6px)",
+											minWidth: 0,
+										}}
+									>
+										{props.uploadLabel}
+									</Button>
+								)}
+								<Button
+									variant="contained"
+									size="small"
+									onClick={() =>
+										navigate(`/campaign/${id}/leads`)
+									}
+									sx={{
+										fontSize: "12px",
+										flex: "1 1 calc(33% - 6px)",
+										minWidth: 0,
+									}}
+								>
+									View Leads
+								</Button>
+								<Button
+									variant="outlined"
+									size="small"
+									startIcon={
+										<HistoryIcon fontSize="inherit" />
+									}
+									onClick={() =>
+										navigate(
+											`/campaign/${id}/campaign-activity`
+										)
+									}
+									sx={{
+										fontSize: "12px",
+										flex: "1 1 calc(33% - 6px)",
+										minWidth: 0,
+									}}
+								>
+									Activity
+								</Button>
+							</Stack>
+						</Stack>
+					</CardContent>
+				</Card>
+
+				{/* Reports */}
+				<Card variant="outlined" sx={{ ...cardSx, height: "100%" }}>
+					<CardContent
+						sx={{
+							p: theme.spacing(2.5),
+							height: "100%",
+							boxSizing: "border-box",
+						}}
+					>
+						<Stack
+							spacing={theme.spacing(2)}
+							height="100%"
+							justifyContent="space-between"
+						>
+							{/* Header */}
 							<Stack
 								direction="row"
 								alignItems="center"
@@ -358,197 +643,70 @@ const AdminCampaignDetails = (props: AdminProps) => {
 								<Avatar
 									sx={{
 										bgcolor: alpha(
-											theme.palette.primary.main,
-											0.1
+											theme.palette.warning.main,
+											0.12
 										),
-										width: 40,
-										height: 40,
+										width: 44,
+										height: 44,
 									}}
 								>
-									<PeopleAltIcon
+									<AssessmentIcon
 										sx={{
-											color: theme.palette.primary.main,
+											color: theme.palette.warning.dark,
 										}}
 										fontSize="small"
 									/>
 								</Avatar>
 								<Box>
-									<Typography variant="h6" component="p">
-										Assigned Callers
+									<Typography
+										variant="h6"
+										component="p"
+										sx={{ lineHeight: 1.2 }}
+									>
+										Reports
 									</Typography>
 									<Typography
-										variant="body2"
+										variant="caption"
 										color="text.secondary"
 									>
-										{stats?.campaign?.assignedCallerCount ??
-											0}{" "}
-										caller
-										{(stats?.campaign
-											?.assignedCallerCount ?? 0) !== 1
-											? "s"
-											: ""}{" "}
-										assigned
+										Calling performance data
 									</Typography>
 								</Box>
 							</Stack>
-							<Stack
-								direction="row"
-								alignItems="center"
-								spacing={theme.spacing(1)}
-							>
-								<Button
-									size="small"
-									variant="outlined"
-									fullWidth
-									onClick={() => setCallerModalOpen(true)}
-									disabled={
-										!stats?.campaign?.assignedCallerCount
-									}
-								>
-									Show Callers
-								</Button>
-								<IconButton
-									size="small"
-									onClick={props.handleOpenEditCallers}
-								>
-									<EditIcon fontSize="small" />
-								</IconButton>
-							</Stack>
-						</Stack>
-					</CardContent>
-				</Card>
 
-				{/* Total Leads */}
-				<Card variant="outlined" sx={cardSx}>
-					<CardContent sx={{ p: theme.spacing(2.5) }}>
-						<Stack
-							direction="row"
-							alignItems="center"
-							spacing={theme.spacing(2)}
-							mb={theme.spacing(2)}
-						>
-							<Avatar
+							{/* Action */}
+							<Button
+								fullWidth
+								variant="outlined"
+								color="warning"
+								startIcon={<OpenInNewIcon fontSize="inherit" />}
+								onClick={() =>
+									navigate(`/reports?campaignId=${id}`)
+								}
 								sx={{
-									bgcolor: alpha(
-										theme.palette.primary.main,
-										0.1
+									fontSize: "12px",
+									borderColor: alpha(
+										theme.palette.warning.main,
+										0.5
 									),
-									width: 44,
-									height: 44,
+									color: theme.palette.warning.dark,
+									"&:hover": {
+										borderColor: theme.palette.warning.main,
+										bgcolor: alpha(
+											theme.palette.warning.main,
+											0.06
+										),
+									},
 								}}
 							>
-								<PeopleAltIcon
-									sx={{ color: theme.palette.primary.main }}
-									fontSize="small"
-								/>
-							</Avatar>
-							<Box>
-								<Typography variant="h3" component="p">
-									{stats?.campaign?.leadCount ?? 0}
-								</Typography>
-								<Typography
-									variant="body2"
-									color="text.secondary"
-								>
-									Total Leads
-								</Typography>
-							</Box>
-						</Stack>
-						<Stack
-							direction="row"
-							flexWrap="wrap"
-							gap={theme.spacing(1)}
-						>
-							{!isInactive && (
-								<Button
-									variant={
-										props.uploadColor === "warning"
-											? "contained"
-											: "outlined"
-									}
-									color={props.uploadColor}
-									startIcon={<CloudUploadIcon />}
-									onClick={() =>
-										props.setUploadModalOpen(true)
-									}
-									disabled={props.uploadLoading}
-									size="small"
-								>
-									{props.uploadLabel}
-								</Button>
-							)}
-							<Button
-								variant="contained"
-								size="small"
-								onClick={() =>
-									navigate(`/campaign/${id}/leads`)
-								}
-							>
-								View Leads
-							</Button>
-							<Button
-								variant="outlined"
-								size="small"
-								startIcon={<HistoryIcon />}
-								onClick={() =>
-									navigate(
-										`/campaign/${id}/campaign-activity`
-									)
-								}
-							>
-								Activity
+								View Reports
 							</Button>
 						</Stack>
-					</CardContent>
-				</Card>
-
-				<Card variant="outlined" sx={cardSx}>
-					<CardContent
-						sx={{
-							display: "flex",
-							alignItems: "center",
-							gap: theme.spacing(2),
-							p: theme.spacing(2.5),
-							height: "100%",
-							boxSizing: "border-box",
-						}}
-					>
-						<Avatar
-							sx={{
-								bgcolor: alpha(
-									theme.palette.warning.main,
-									0.12
-								),
-								width: 44,
-								height: 44,
-							}}
-						>
-							<ArrowDownwardIcon
-								sx={{ color: theme.palette.warning.dark }}
-								fontSize="small"
-							/>
-						</Avatar>
-						<Box sx={{ flex: 1 }}>
-							<Typography variant="h6" component="p">
-								Reports
-							</Typography>
-							<Typography variant="body2" color="text.secondary">
-								Download calling reports
-							</Typography>
-						</Box>
-						<Button
-							variant="outlined"
-							onClick={() =>
-								navigate(`/reports?campaignId=${id}`)
-							}
-						>
-							View Reports
-						</Button>
 					</CardContent>
 				</Card>
 			</Box>
 
-			{/* ──Call Stats ── */}
+			{/* ── Call Stats ── */}
 			<Box
 				sx={{
 					display: "grid",
@@ -645,7 +803,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 				))}
 			</Box>
 
-			{/* ──Top Performers ── */}
+			{/* ── Top Performers ── */}
 			{stats?.topPerformers && stats.topPerformers.length > 0 && (
 				<Card variant="outlined" sx={cardSx}>
 					<CardContent
@@ -919,7 +1077,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 				</Card>
 			)}
 
-			{/* ──Hot / Warm / Cold ── */}
+			{/* ── Hot / Warm / Cold ── */}
 			{stats?.leadIntentBreakdown && (
 				<Box
 					sx={{
@@ -968,7 +1126,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 				</Box>
 			)}
 
-			{/* ──Leads by Stage ── */}
+			{/* ── Leads by Stage ── */}
 			{stats?.leadsByStage && (
 				<Card variant="outlined" sx={cardSx}>
 					<CardContent
