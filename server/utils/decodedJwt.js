@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 export const decodeJWTToken = (token, sec) => {
 	try {
 		const data = jwt.verify(token, sec);
-		//  console.log(data);
+		// console.log(data);
 		data.verified = true;
 		return data;
 	} catch (error) {

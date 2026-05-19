@@ -37,9 +37,6 @@ const StatCard = ({
 	iconColor,
 }: StatCardProps) => {
 	const theme = useTheme();
-	const typo = theme.typography;
-	const sp = theme.spacing;
-	const radius = theme.shape.borderRadius as number;
 
 	return (
 		<Card
@@ -48,31 +45,37 @@ const StatCard = ({
 				background: bgColor,
 				border: "none",
 				height: "100%",
-				borderRadius: `${radius + 2}px`,
+				borderRadius: `${(theme.shape.borderRadius as number) + 2}px`,
 				boxShadow: "0px 2px 8px rgba(0,0,0,0.05)",
 			}}
 		>
-			<CardContent sx={{ p: { xs: sp(2), sm: sp(3) } }}>
+			<CardContent
+				sx={{ p: { xs: theme.spacing(2), sm: theme.spacing(3) } }}
+			>
 				<Avatar
 					sx={{
 						bgcolor: iconBg,
 						width: 40,
 						height: 40,
-						mb: sp(1.5),
+						mb: theme.spacing(1.5),
 					}}
 				>
 					<Box sx={{ color: iconColor, display: "flex" }}>{icon}</Box>
 				</Avatar>
 
-				<Typography variant="h4" component="p" sx={{ mb: sp(0.5) }}>
+				<Typography
+					variant="h4"
+					component="p"
+					sx={{ mb: theme.spacing(0.5) }}
+				>
 					{value}
 				</Typography>
 
 				<Typography
 					variant="body2"
 					sx={{
-						fontWeight: typo.h1.fontWeight,
-						mb: sp(0.25),
+						fontWeight: theme.typography.h1.fontWeight,
+						mb: theme.spacing(0.25),
 					}}
 				>
 					{label}
@@ -88,104 +91,110 @@ const StatCard = ({
 
 const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 	const theme = useTheme();
-	const p = theme.palette;
-	const sp = theme.spacing;
-	const typo = theme.typography;
-	const radius = theme.shape.borderRadius as number;
 
-	const campaign = stats?.campaign;
 	const isInactive =
-		campaign?.campaignStatus === campaignStatusValues.Inactive;
-	const createdAt = campaign?.createdAt
-		? formatDate(campaign.createdAt)
-		: null;
-	const bootcampDate = campaign?.bootcampCampaignMetaData?.dateOfCertification
-		? formatDate(campaign.bootcampCampaignMetaData.dateOfCertification)
-		: null;
-	const totalLeads = campaign?.assignedLeadCount ?? 0;
+		stats?.campaign?.campaignStatus === campaignStatusValues.Inactive;
 
-	// Shared card sx
+	const createdAt = stats?.campaign?.createdAt
+		? formatDate(stats.campaign.createdAt)
+		: null;
+
+	const bootcampDate = stats?.campaign?.bootcampCampaignMetaData
+		?.dateOfCertification
+		? formatDate(
+				stats.campaign.bootcampCampaignMetaData.dateOfCertification
+			)
+		: null;
+
 	const cardSx = {
-		borderColor: p.divider,
-		borderRadius: `${radius + 2}px`,
+		borderColor: theme.palette.divider,
+		borderRadius: `${(theme.shape.borderRadius as number) + 2}px`,
 		boxShadow: "0px 2px 8px rgba(0,0,0,0.05)",
 	};
 
-	// Chip sx factory
 	const chipSx = (active: boolean) => ({
 		bgcolor: active
-			? alpha(p.success.main, 0.12)
-			: alpha(p.text.disabled, 0.15),
-		color: active ? p.success.main : p.text.secondary,
-		fontWeight: typo.h1.fontWeight,
-		fontSize: typo.body2.fontSize,
-		borderRadius: `${radius - 2}px`,
+			? alpha(theme.palette.success.main, 0.12)
+			: alpha(theme.palette.text.disabled, 0.15),
+		color: active
+			? theme.palette.success.main
+			: theme.palette.text.secondary,
+		fontWeight: theme.typography.h1.fontWeight,
+		fontSize: theme.typography.body2.fontSize,
+		borderRadius: `${(theme.shape.borderRadius as number) - 2}px`,
 	});
 
 	const statCards: StatCardProps[] = [
 		{
 			icon: <PeopleIcon fontSize="small" />,
-			value: totalLeads,
+			value: stats?.campaign?.assignedLeadCount ?? 0,
 			label: "Total Leads",
 			subLabel: "All-time",
-			bgColor: alpha(p.primary.main, 0.08),
-			iconBg: alpha(p.primary.main, 0.15),
-			iconColor: p.primary.main,
+			bgColor: alpha(theme.palette.primary.main, 0.08),
+			iconBg: alpha(theme.palette.primary.main, 0.15),
+			iconColor: theme.palette.primary.main,
 		},
 		{
 			icon: <PersonAddIcon fontSize="small" />,
 			value: stats?.newLeads ?? 0,
 			label: "New Leads",
 			subLabel: "Recently added",
-			bgColor: alpha(p.success.main, 0.08),
-			iconBg: p.success.light,
-			iconColor: p.success.main,
+			bgColor: alpha(theme.palette.success.main, 0.08),
+			iconBg: theme.palette.success.light,
+			iconColor: theme.palette.success.main,
 		},
 		{
 			icon: <PhoneInTalkIcon fontSize="small" />,
 			value: stats?.contactedLeads ?? 0,
 			label: "Contacted Leads",
 			subLabel: "Reached out",
-			bgColor: alpha(p.info.main, 0.06),
-			iconBg: alpha(p.info.main, 0.18),
-			iconColor: p.info.main,
+			bgColor: alpha(theme.palette.info.main, 0.06),
+			iconBg: alpha(theme.palette.info.main, 0.18),
+			iconColor: theme.palette.info.main,
 		},
 		{
 			icon: <AccessTimeIcon fontSize="small" />,
 			value: stats?.followUpPending ?? 0,
 			label: "Follow-up Pending",
 			subLabel: "Action required",
-			bgColor: alpha(p.warning.main, 0.08),
-			iconBg: alpha(p.warning.main, 0.22),
-			iconColor: p.warning.main,
+			bgColor: alpha(theme.palette.warning.main, 0.08),
+			iconBg: alpha(theme.palette.warning.main, 0.22),
+			iconColor: theme.palette.warning.main,
 		},
 	];
 
 	return (
-		<Stack spacing={sp(2.5)}>
+		<Stack spacing={theme.spacing(2.5)}>
 			<Card variant="outlined" sx={cardSx}>
-				<CardContent sx={{ p: { xs: sp(2), sm: sp(3) } }}>
-					<Stack spacing={sp(1.5)}>
+				<CardContent
+					sx={{ p: { xs: theme.spacing(2), sm: theme.spacing(3) } }}
+				>
+					<Stack spacing={theme.spacing(1.5)}>
 						<Stack
 							direction="row"
 							justifyContent="space-between"
 							alignItems="flex-start"
-							gap={sp(1)}
+							gap={theme.spacing(1)}
 						>
 							<Stack
 								direction="row"
-								spacing={sp(1)}
+								spacing={theme.spacing(1)}
 								flexWrap="wrap"
 							>
 								<Chip
-									label={campaign?.campaignType ?? "—"}
+									label={stats?.campaign?.campaignType ?? "—"}
 									size="small"
 									sx={{
-										bgcolor: alpha(p.primary.main, 0.12),
-										color: p.primary.main,
-										fontWeight: typo.h1.fontWeight,
-										fontSize: typo.body2.fontSize,
-										borderRadius: `${radius - 2}px`,
+										bgcolor: alpha(
+											theme.palette.primary.main,
+											0.12
+										),
+										color: theme.palette.primary.main,
+										fontWeight:
+											theme.typography.h1.fontWeight,
+										fontSize:
+											theme.typography.body2.fontSize,
+										borderRadius: `${(theme.shape.borderRadius as number) - 2}px`,
 									}}
 								/>
 								<Chip
@@ -203,16 +212,17 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 												height: 7,
 												borderRadius: "50%",
 												bgcolor: isInactive
-													? p.text.disabled
-													: p.success.main,
-												ml: `${sp(1)} !important`,
+													? theme.palette.text
+															.disabled
+													: theme.palette.success
+															.main,
+												ml: `${theme.spacing(1)} !important`,
 											}}
 										/>
 									}
 									sx={chipSx(!isInactive)}
 								/>
 							</Stack>
-
 							<Button
 								variant="contained"
 								startIcon={<RemoveRedEyeIcon />}
@@ -220,11 +230,11 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 									navigate(`/campaign/${id}/leads`)
 								}
 								sx={{
-									fontWeight: typo.h1.fontWeight,
-									px: sp(3),
-									py: sp(1.2),
+									fontWeight: theme.typography.h1.fontWeight,
+									px: theme.spacing(3),
+									py: theme.spacing(1.2),
 									whiteSpace: "nowrap",
-									borderRadius: `${radius}px`,
+									borderRadius: `${theme.shape.borderRadius as number}px`,
 									flexShrink: 0,
 									display: { xs: "none", sm: "flex" },
 								}}
@@ -233,29 +243,33 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 							</Button>
 						</Stack>
 
+						{/* Title */}
 						<Typography variant="h4" color="text.primary">
-							{campaign?.campaignName ?? "—"}
+							{stats?.campaign?.campaignName ?? "—"}
 						</Typography>
 
 						<Typography variant="body2" color="text.secondary">
-							{campaign?.campaignDescription ||
+							{stats?.campaign?.campaignDescription ||
 								"No description provided."}
 						</Typography>
 
 						<Stack
 							direction={{ xs: "column", sm: "row" }}
-							spacing={{ xs: sp(0.75), sm: sp(2) }}
+							spacing={{
+								xs: theme.spacing(0.75),
+								sm: theme.spacing(2),
+							}}
 						>
 							{createdAt && (
 								<Stack
 									direction="row"
 									alignItems="center"
-									spacing={sp(0.75)}
+									spacing={theme.spacing(0.75)}
 								>
 									<CalendarTodayIcon
 										sx={{
 											fontSize: 14,
-											color: p.text.disabled,
+											color: theme.palette.text.disabled,
 										}}
 									/>
 									<Typography
@@ -270,12 +284,12 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 								<Stack
 									direction="row"
 									alignItems="center"
-									spacing={sp(0.75)}
+									spacing={theme.spacing(0.75)}
 								>
 									<CalendarTodayIcon
 										sx={{
 											fontSize: 14,
-											color: p.text.disabled,
+											color: theme.palette.text.disabled,
 										}}
 									/>
 									<Typography
@@ -287,15 +301,14 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 								</Stack>
 							)}
 						</Stack>
-
 						<Button
 							variant="contained"
 							startIcon={<RemoveRedEyeIcon />}
 							onClick={() => navigate(`/campaign/${id}/leads`)}
 							fullWidth
 							sx={{
-								fontWeight: typo.h1.fontWeight,
-								borderRadius: `${radius}px`,
+								fontWeight: theme.typography.h1.fontWeight,
+								borderRadius: `${theme.shape.borderRadius as number}px`,
 								display: { xs: "flex", sm: "none" },
 							}}
 						>
@@ -313,7 +326,7 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 						sm: "1fr 1fr 1fr",
 						md: "repeat(5, 1fr)",
 					},
-					gap: { xs: sp(1.5), sm: sp(2) },
+					gap: { xs: theme.spacing(1.5), sm: theme.spacing(2) },
 				}}
 			>
 				{statCards.map((stat, idx) => (
@@ -324,9 +337,9 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 					value={stats?.notConnectedLeads ?? 0}
 					label="Not Connected Leads"
 					subLabel="Unable to reach"
-					bgColor={alpha(p.error.main, 0.06)}
-					iconBg={p.error.light}
-					iconColor={p.error.main}
+					bgColor={alpha(theme.palette.error.main, 0.06)}
+					iconBg={theme.palette.error.light}
+					iconColor={theme.palette.error.main}
 				/>
 			</Box>
 		</Stack>

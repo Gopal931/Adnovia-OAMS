@@ -548,7 +548,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 				</Card>
 			</Box>
 
-			{/* ── 3. Call Stats ── */}
+			{/* ──Call Stats ── */}
 			<Box
 				sx={{
 					display: "grid",
@@ -645,7 +645,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 				))}
 			</Box>
 
-			{/* ── 4. Top Performers ── */}
+			{/* ──Top Performers ── */}
 			{stats?.topPerformers && stats.topPerformers.length > 0 && (
 				<Card variant="outlined" sx={cardSx}>
 					<CardContent
@@ -919,7 +919,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 				</Card>
 			)}
 
-			{/* ── 5. Hot / Warm / Cold ── */}
+			{/* ──Hot / Warm / Cold ── */}
 			{stats?.leadIntentBreakdown && (
 				<Box
 					sx={{
@@ -968,7 +968,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 				</Box>
 			)}
 
-			{/* ── 6. Leads by Stage ── */}
+			{/* ──Leads by Stage ── */}
 			{stats?.leadsByStage && (
 				<Card variant="outlined" sx={cardSx}>
 					<CardContent

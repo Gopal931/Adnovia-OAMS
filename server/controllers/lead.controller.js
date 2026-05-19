@@ -1119,8 +1119,8 @@ export const getLeadsByCampaign = async (req, res) => {
 			);
 		}
 
-		if (stage) campaignLeadMatch.stage = Number(stage);                
-		if (leadStatus) campaignLeadMatch.leadStatus = Number(leadStatus); 
+		if (stage) campaignLeadMatch.stage = Number(stage);
+		if (leadStatus) campaignLeadMatch.leadStatus = Number(leadStatus);
 
 		if (callerIds) {
 			const parts = callerIds.split(",");
