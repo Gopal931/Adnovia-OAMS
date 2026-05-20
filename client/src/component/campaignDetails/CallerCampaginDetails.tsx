@@ -296,7 +296,8 @@ const CallerCampaignDetails = ({ id, navigate, stats }: CallerProps) => {
 										variant="caption"
 										color="text.secondary"
 									>
-										Bootcamp {bootcampDate}
+										Bootcamp Certificate Distribution Date
+										{bootcampDate}
 									</Typography>
 								</Stack>
 							)}
