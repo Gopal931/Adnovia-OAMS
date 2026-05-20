@@ -42,7 +42,6 @@ import {
 	formatDate,
 	getErrorMessage,
 	formatDateTime,
-	formatDateTimeReadable,
 } from "../common/index";
 import Skeleton from "@mui/material/Skeleton";
 import { fallbackImage } from "../../utils";
@@ -308,8 +307,15 @@ const CallDetailTag = ({ label, value }: { label: string; value?: string }) => {
 	);
 };
 
-const FollowUpDateTimeCard = ({ dateTime }: { dateTime: string }) => {
-	const formatted = formatDateTimeReadable(dateTime);
+const FollowUpDateTimeCard = ({
+	dateTime,
+	time,
+}: {
+	dateTime: string;
+	time: string;
+}) => {
+	const formattedDate = formatDate(dateTime);
+	const formatted = time ? `${formattedDate}, ${time}` : formattedDate;
 
 	return (
 		<Box
@@ -1169,8 +1175,7 @@ const CallLogsTab = ({
 					].filter(f => Boolean(f.value));
 
 					const showFollowUp =
-						log.followUpDateTime != null &&
-						log.followUpDateTime !== "";
+						log.followUpDate != null && log.followUpDate !== "";
 
 					return (
 						<Box
@@ -1333,7 +1338,8 @@ const CallLogsTab = ({
 									>
 										{showFollowUp && (
 											<FollowUpDateTimeCard
-												dateTime={log.followUpDateTime!}
+												dateTime={log.followUpDate!}
+												time={log.followUpTime ?? ""}
 											/>
 										)}
 										<CallDetailTag

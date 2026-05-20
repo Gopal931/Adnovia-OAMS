@@ -1619,7 +1619,8 @@ export const getLeadCallLogs = async (req, res) => {
 					campusLocation: plain.campusLocation ?? undefined,
 					uspsExplained: plain.uspsExplained ?? undefined,
 					nextAction: plain.nextAction ?? undefined,
-					followUpDateTime: plain.followUpDateTime ?? undefined,
+					followUpDate: plain.followUpDate ?? undefined,
+					followUpTime: plain.followUpTime ?? undefined,
 					callRecordingUrl: callRecordingUrl ?? undefined,
 				};
 			})
@@ -2292,7 +2293,6 @@ export const addCall = async (req, res) => {
 				.status(400)
 				.json({ message: "Campaign ID is required." });
 
-		let followUpDateTime = null;
 		if (Number(leadStatus) === 50) {
 			if (!followUpDate || !followUpTime) {
 				return res.status(400).json({
@@ -2300,8 +2300,7 @@ export const addCall = async (req, res) => {
 						"Follow-up date and time are required for Follow-up Scheduled status.",
 				});
 			}
-			followUpDateTime = new Date(`${followUpDate}T${followUpTime}:00`);
-			if (isNaN(followUpDateTime.getTime())) {
+			if (isNaN(new Date(followUpDate).getTime())) {
 				return res
 					.status(400)
 					.json({ message: "Invalid follow-up date or time." });
@@ -2385,7 +2384,8 @@ export const addCall = async (req, res) => {
 			campusLocation: campusLocation || null,
 			uspsExplained: uspsExplained || null,
 			nextAction: nextAction || null,
-			followUpDateTime, // ← new field, null for all other statuses
+			followUpDate: followUpDate ? new Date(followUpDate) : null,
+			followUpTime: followUpTime || null,
 		});
 
 		await logCampaignActivity({
@@ -2400,7 +2400,8 @@ export const addCall = async (req, res) => {
 				leadStatusBefore: campaignLead.leadStatus,
 				leadStatusAfter: Number(leadStatus ?? campaignLead.leadStatus),
 				hasRecording: !!callRecordingUrl,
-				followUpDateTime: followUpDateTime ?? null,
+				followUpDate: followUpDate ? new Date(followUpDate) : null,
+				followUpTime: followUpTime || null,
 			},
 		});
 

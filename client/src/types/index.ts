@@ -344,7 +344,8 @@ export type CallLog = {
 	campusLocation?: string;
 	uspsExplained?: string;
 	nextAction?: string;
-	followUpDateTime?: string | null;
+	followUpDate?: string | null;
+	followUpTime?: string | null;
 };
 
 export type LeadDetail = {

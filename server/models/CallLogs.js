@@ -38,7 +38,8 @@ const callLogsSchema = new mongoose.Schema(
 		campusLocation: { type: String, default: null },
 		uspsExplained: { type: String, default: null },
 		nextAction: { type: String, default: null },
-		followUpDateTime: { type: Date, default: null },
+		followUpDate: { type: Date, default: null },
+		followUpTime: { type: String, default: null },
 	},
 	{ timestamps: true }
 );
