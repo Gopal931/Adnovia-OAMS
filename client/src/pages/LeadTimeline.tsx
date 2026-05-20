@@ -51,6 +51,7 @@ import {
 	getErrorMessage,
 	formatDate,
 	getTodayDate,
+	formatTime12h,
 } from "../component/common/index";
 import { fallbackImage } from "../utils/index";
 import FieldDiffRow from "../component/Activity/FieldDiffRow";
@@ -325,7 +326,7 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 	].filter(r => r.value);
 
 	const formattedFollowUp = followUpDate
-		? `${formatDate(followUpDate)}${followUpTime ? `, ${followUpTime}` : ""}`
+		? `${formatDate(followUpDate)}${followUpTime ? `, ${formatTime12h(followUpTime)}` : ""}`
 		: null;
 
 	return (

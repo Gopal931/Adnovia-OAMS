@@ -42,6 +42,7 @@ import {
 	formatDate,
 	getErrorMessage,
 	formatDateTime,
+	formatTime12h,
 } from "../common/index";
 import Skeleton from "@mui/material/Skeleton";
 import { fallbackImage } from "../../utils";
@@ -315,7 +316,9 @@ const FollowUpDateTimeCard = ({
 	time: string;
 }) => {
 	const formattedDate = formatDate(dateTime);
-	const formatted = time ? `${formattedDate}, ${time}` : formattedDate;
+	const formatted = time
+		? `${formattedDate}, ${formatTime12h(time)}`
+		: formattedDate;
 
 	return (
 		<Box

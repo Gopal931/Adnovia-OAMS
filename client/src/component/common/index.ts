@@ -82,14 +82,14 @@ export const formatDateTime = (date?: string | Date): string => {
 	return `${datePart}, ${timePart}`;
 };
 
-export const formatDateTimeReadable = (value?: string | Date): string => {
-	if (!value) return "-";
-	const d = new Date(value);
-	if (isNaN(d.getTime())) return "-";
-	return new Intl.DateTimeFormat("en-IN", {
-		dateStyle: "medium",
-		timeStyle: "short",
-	}).format(d);
+export const formatTime12h = (time?: string | null): string => {
+	if (!time) return "";
+	const [hourStr, minuteStr] = time.split(":");
+	let hour = Number(hourStr);
+	const minute = minuteStr ?? "00";
+	const ampm = hour >= 12 ? "PM" : "AM";
+	hour = hour % 12 || 12;
+	return `${hour}:${minute} ${ampm}`;
 };
 
 export const getTodayDate = new Date().toISOString().split("T")[0];

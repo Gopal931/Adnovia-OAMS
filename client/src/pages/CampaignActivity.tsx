@@ -68,7 +68,7 @@ import { usePageFilters } from "../hooks/usePageFilters";
 import FieldDiffRow from "../component/Activity/FieldDiffRow";
 import LeadCard from "../component/Activity/LeadCard";
 import UploadSummaryBar from "../component/Activity/UploadSummaryBar";
-import { formatDateTimeReadable } from "../component/common/index";
+import { formatTime12h } from "../component/common/index";
 
 const getMonthLabel = (year: number, month: number) =>
 	`${MONTH_NAMES[month - 1]} ${year}`;
@@ -1646,9 +1646,10 @@ const renderers: Record<
 			);
 		}
 
-		const rawFollowUp = meta.followUpDateTime as string | undefined;
-		const followUpFormatted = rawFollowUp
-			? formatDateTimeReadable(rawFollowUp)
+		const followUpDate = meta.followUpDate as string | null | undefined;
+		const followUpTime = meta.followUpTime as string | null | undefined;
+		const followUpFormatted = followUpDate
+			? `${formatDate(followUpDate)}${followUpTime ? `, ${formatTime12h(followUpTime)}` : ""}`
 			: null;
 
 		const rows = [
