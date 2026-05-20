@@ -862,7 +862,9 @@ export const getCampaignStats = async (req, res) => {
 							as: "lead",
 						},
 					},
-					{ $unwind: "$lead" },
+					{
+						$unwind: "$lead",
+					},
 					{
 						$match: {
 							"lead.campaignId": campaignObjectId,
@@ -920,6 +922,11 @@ export const getCampaignStats = async (req, res) => {
 						},
 					},
 					{
+						$match: {
+							"caller.role": { $ne: rolesValues.Admin },
+						},
+					},
+					{
 						$project: {
 							calls: 1,
 							connected: 1,
@@ -952,6 +959,7 @@ export const getCampaignStats = async (req, res) => {
 						},
 					},
 				]),
+
 				CallLogs.aggregate([
 					{
 						$lookup: {

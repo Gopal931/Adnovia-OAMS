@@ -45,6 +45,7 @@ import type {
 	IntentCardProps,
 } from "../../types/index.ts";
 import { fallbackImage } from "../../utils/index.ts";
+import PeopleIcon from "@mui/icons-material/People";
 
 interface AdminProps {
 	id: string;
@@ -330,7 +331,7 @@ const AdminCampaignDetails = (props: AdminProps) => {
 										variant="caption"
 										color="text.secondary"
 									>
-										Bootcamp{" "}
+										Bootcamp Certificate Distribution Date{" "}
 										{formatDate(
 											stats.campaign
 												.bootcampCampaignMetaData
@@ -583,20 +584,6 @@ const AdminCampaignDetails = (props: AdminProps) => {
 									</Button>
 								)}
 								<Button
-									variant="contained"
-									size="small"
-									onClick={() =>
-										navigate(`/campaign/${id}/leads`)
-									}
-									sx={{
-										fontSize: "12px",
-										flex: "1 1 calc(33% - 6px)",
-										minWidth: 0,
-									}}
-								>
-									View Leads
-								</Button>
-								<Button
 									variant="outlined"
 									size="small"
 									startIcon={
@@ -614,6 +601,21 @@ const AdminCampaignDetails = (props: AdminProps) => {
 									}}
 								>
 									Activity
+								</Button>
+								<Button
+									variant="contained"
+									size="small"
+									startIcon={<PeopleIcon />}
+									onClick={() =>
+										navigate(`/campaign/${id}/leads`)
+									}
+									sx={{
+										fontSize: "12px",
+										flex: "1 1 calc(33% - 6px)",
+										minWidth: 0,
+									}}
+								>
+									View Leads
 								</Button>
 							</Stack>
 						</Stack>

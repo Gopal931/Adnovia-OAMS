@@ -64,7 +64,7 @@ import type {
 	GrowthDataPoint,
 } from "../../types/index";
 import { LEAD_STATUS_COLORS, STAGE_COLORS } from "../../constants/index";
-
+import { useAuth } from "../../contexts/AuthContext";
 const getEmptyDashData = (
 	previousData: AdminDashData | null
 ): AdminDashData => ({
@@ -289,6 +289,7 @@ const AdminDashboard = () => {
 	} | null>(null);
 
 	const [modalLoading, setModalLoading] = useState(false);
+	const { user } = useAuth();
 	const { showNotification } = useNotification();
 	const customRangeReady = mode !== "custom" || (customFrom && customTo);
 
@@ -546,7 +547,7 @@ const AdminDashboard = () => {
 			>
 				<Box>
 					<Typography variant="body2" color="text.secondary">
-						Welcome back, Admin. Showing data for{" "}
+						Welcome back, {user?.firstName}. Showing data for{" "}
 						<Box
 							component="span"
 							fontWeight={700}
@@ -2205,11 +2206,7 @@ const AdminDashboard = () => {
 						PaperProps={{
 							sx: {
 								borderRadius: { xs: 1, sm: 1 },
-								m: { xs: 1.5, sm: 3 },
-								width: { xs: "calc(100% - 60px)", sm: "100%" },
-								height: { xs: "85vh", sm: "80vh" },
-								minHeight: { xs: "85vh", sm: "80vh" },
-								maxHeight: { xs: "85vh", sm: "80vh" },
+								maxHeight: { xs: "45vh", sm: "80vh" },
 								display: "flex",
 								flexDirection: "column",
 							},

@@ -125,7 +125,7 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 			fullWidth
 			PaperProps={{
 				sx: {
-					height: "70vh",
+					maxHeight: "500px",
 					display: "flex",
 					flexDirection: "column",
 				},
