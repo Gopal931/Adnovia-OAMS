@@ -192,7 +192,6 @@ const AdminCampaignDetails = (props: AdminProps) => {
 		(`${caller.firstName ?? ""} ${caller.lastName ?? ""}`.trim() ||
 			caller.email) ??
 		"";
-
 	const getCallerTooltip = (caller: CampaignAssignedCaller): string =>
 		caller.email ?? "";
 
@@ -203,6 +202,28 @@ const AdminCampaignDetails = (props: AdminProps) => {
 		transition: "box-shadow 0.2s ease",
 		"&:hover": {
 			boxShadow: "0px 4px 16px rgba(0,0,0,0.10)",
+		},
+	};
+
+	const actionBtnSx = {
+		width: "100%",
+		minWidth: 0,
+		height: 32,
+		fontSize: { xs: "10px", sm: "11px" },
+		whiteSpace: "nowrap",
+		overflow: "hidden",
+		px: { xs: 0.5, sm: 1 },
+		"& .MuiButton-startIcon": {
+			mr: { xs: 0.25, sm: 0.5 },
+			"& svg": {
+				fontSize: { xs: "12px !important", sm: "14px !important" },
+			},
+		},
+		"& .MuiButton-endIcon": { ml: 0.25 },
+		"& span": {
+			whiteSpace: "nowrap",
+			overflow: "hidden",
+			textOverflow: "ellipsis",
 		},
 	};
 
@@ -366,19 +387,22 @@ const AdminCampaignDetails = (props: AdminProps) => {
 						}}
 					>
 						<Stack
-							spacing={theme.spacing(3)}
+							spacing={theme.spacing(2)}
 							height="100%"
-							justifyContent="space-between"
+							justifyContent="flex-start"
 						>
 							<Stack
 								direction="row"
-								alignItems="flex-start"
+								alignItems="center"
 								justifyContent="space-between"
+								spacing={theme.spacing(1)}
+								sx={{ overflow: "hidden" }}
 							>
 								<Stack
 									direction="row"
 									alignItems="center"
 									spacing={theme.spacing(1.5)}
+									sx={{ minWidth: 0, flex: 1 }}
 								>
 									<Avatar
 										sx={{
@@ -386,8 +410,9 @@ const AdminCampaignDetails = (props: AdminProps) => {
 												theme.palette.primary.main,
 												0.1
 											),
-											width: 44,
-											height: 44,
+											width: { xs: 36, sm: 44 },
+											height: { xs: 36, sm: 44 },
+											flexShrink: 0,
 										}}
 									>
 										<PeopleAltIcon
@@ -398,34 +423,50 @@ const AdminCampaignDetails = (props: AdminProps) => {
 											fontSize="small"
 										/>
 									</Avatar>
-									<Box>
+									<Box sx={{ minWidth: 0 }}>
 										<Typography
 											variant="h6"
 											component="p"
-											sx={{ lineHeight: 1.2 }}
+											sx={{
+												lineHeight: 1.2,
+												overflow: "hidden",
+												textOverflow: "ellipsis",
+												whiteSpace: "nowrap",
+											}}
 										>
 											Assigned Callers
 										</Typography>
 										<Typography
 											variant="caption"
 											color="text.secondary"
+											sx={{
+												display: "block",
+												overflow: "hidden",
+												textOverflow: "ellipsis",
+												whiteSpace: "nowrap",
+											}}
 										>
 											Manage campaign team
 										</Typography>
 									</Box>
 								</Stack>
-
 								<Stack
 									direction="row"
 									alignItems="baseline"
-									spacing={theme.spacing(0.75)}
+									spacing={0.5}
+									sx={{ flexShrink: 0 }}
 								>
-									<Typography variant="h2" component="p">
+									<Typography
+										variant="h4"
+										component="p"
+										sx={{ fontWeight: 700 }}
+									>
 										{assignedCallerCount}
 									</Typography>
 									<Typography
 										variant="body2"
 										color="text.secondary"
+										sx={{ whiteSpace: "nowrap" }}
 									>
 										{assignedCallerCount === 1
 											? "caller"
@@ -434,25 +475,20 @@ const AdminCampaignDetails = (props: AdminProps) => {
 								</Stack>
 							</Stack>
 
-							<Stack
-								direction="row"
-								useFlexGap
-								flexWrap="wrap"
-								gap={theme.spacing(1)}
+							<Box
+								sx={{
+									display: "grid",
+									gridTemplateColumns: "1fr 1fr",
+									gap: theme.spacing(1),
+								}}
 							>
 								<Button
 									size="small"
 									variant="outlined"
 									onClick={() => setCallerModalOpen(true)}
 									disabled={!hasCallers}
-									startIcon={
-										<PeopleAltIcon fontSize="inherit" />
-									}
-									sx={{
-										fontSize: "12px",
-										flex: "1 1 calc(50% - 4px)",
-										minWidth: 0,
-									}}
+									startIcon={<PeopleAltIcon />}
+									sx={actionBtnSx}
 								>
 									View Callers
 								</Button>
@@ -460,18 +496,12 @@ const AdminCampaignDetails = (props: AdminProps) => {
 									size="small"
 									variant="contained"
 									onClick={props.handleOpenEditCallers}
-									startIcon={
-										<PersonAddIcon fontSize="inherit" />
-									}
-									sx={{
-										fontSize: "12px",
-										flex: "1 1 calc(50% - 4px)",
-										minWidth: 0,
-									}}
+									startIcon={<PersonAddIcon />}
+									sx={actionBtnSx}
 								>
 									Edit Caller
 								</Button>
-							</Stack>
+							</Box>
 						</Stack>
 					</CardContent>
 				</Card>
@@ -487,17 +517,20 @@ const AdminCampaignDetails = (props: AdminProps) => {
 						<Stack
 							spacing={theme.spacing(2)}
 							height="100%"
-							justifyContent="space-between"
+							justifyContent="flex-start"
 						>
 							<Stack
 								direction="row"
-								alignItems="flex-start"
+								alignItems="center"
 								justifyContent="space-between"
+								spacing={theme.spacing(1)}
+								sx={{ overflow: "hidden" }}
 							>
 								<Stack
 									direction="row"
 									alignItems="center"
 									spacing={theme.spacing(1.5)}
+									sx={{ minWidth: 0, flex: 1 }}
 								>
 									<Avatar
 										sx={{
@@ -505,8 +538,9 @@ const AdminCampaignDetails = (props: AdminProps) => {
 												theme.palette.primary.main,
 												0.1
 											),
-											width: 44,
-											height: 44,
+											width: { xs: 36, sm: 44 },
+											height: { xs: 36, sm: 44 },
+											flexShrink: 0,
 										}}
 									>
 										<PeopleAltIcon
@@ -517,46 +551,64 @@ const AdminCampaignDetails = (props: AdminProps) => {
 											fontSize="small"
 										/>
 									</Avatar>
-									<Box>
+									<Box sx={{ minWidth: 0 }}>
 										<Typography
 											variant="h6"
 											component="p"
-											sx={{ lineHeight: 1.2 }}
+											sx={{
+												lineHeight: 1.2,
+												overflow: "hidden",
+												textOverflow: "ellipsis",
+												whiteSpace: "nowrap",
+											}}
 										>
 											Total Leads
 										</Typography>
 										<Typography
 											variant="caption"
 											color="text.secondary"
+											sx={{
+												display: "block",
+												overflow: "hidden",
+												textOverflow: "ellipsis",
+												whiteSpace: "nowrap",
+											}}
 										>
 											All campaign leads
 										</Typography>
 									</Box>
 								</Stack>
-
 								<Stack
 									direction="row"
 									alignItems="baseline"
-									spacing={theme.spacing(0.75)}
+									spacing={0.5}
+									sx={{ flexShrink: 0 }}
 								>
-									<Typography variant="h2" component="p">
+									<Typography
+										variant="h4"
+										component="p"
+										sx={{ fontWeight: 700 }}
+									>
 										{leadCount}
 									</Typography>
 									<Typography
 										variant="body2"
 										color="text.secondary"
+										sx={{ whiteSpace: "nowrap" }}
 									>
 										{leadCount === 1 ? "lead" : "leads"}
 									</Typography>
 								</Stack>
 							</Stack>
 
-							{/* Actions */}
-							<Stack
-								direction="row"
-								useFlexGap
-								flexWrap="wrap"
-								gap={theme.spacing(1)}
+							<Box
+								sx={{
+									display: "grid",
+									gap: theme.spacing(1),
+									gridTemplateColumns: isInactive
+										? { xs: "1fr", sm: "1fr 1fr" }
+										: { xs: "1fr", sm: "1fr 1fr 1fr" },
+								}}
 							>
 								{!isInactive && (
 									<Button
@@ -566,19 +618,13 @@ const AdminCampaignDetails = (props: AdminProps) => {
 												: "outlined"
 										}
 										color={props.uploadColor}
-										startIcon={
-											<CloudUploadIcon fontSize="inherit" />
-										}
+										startIcon={<CloudUploadIcon />}
 										onClick={() =>
 											props.setUploadModalOpen(true)
 										}
 										disabled={props.uploadLoading}
 										size="small"
-										sx={{
-											fontSize: "12px",
-											flex: "1 1 calc(33% - 6px)",
-											minWidth: 0,
-										}}
+										sx={actionBtnSx}
 									>
 										{props.uploadLabel}
 									</Button>
@@ -586,19 +632,13 @@ const AdminCampaignDetails = (props: AdminProps) => {
 								<Button
 									variant="outlined"
 									size="small"
-									startIcon={
-										<HistoryIcon fontSize="inherit" />
-									}
+									startIcon={<HistoryIcon />}
 									onClick={() =>
 										navigate(
 											`/campaign/${id}/campaign-activity`
 										)
 									}
-									sx={{
-										fontSize: "12px",
-										flex: "1 1 calc(33% - 6px)",
-										minWidth: 0,
-									}}
+									sx={actionBtnSx}
 								>
 									Activity
 								</Button>
@@ -609,20 +649,15 @@ const AdminCampaignDetails = (props: AdminProps) => {
 									onClick={() =>
 										navigate(`/campaign/${id}/leads`)
 									}
-									sx={{
-										fontSize: "12px",
-										flex: "1 1 calc(33% - 6px)",
-										minWidth: 0,
-									}}
+									sx={actionBtnSx}
 								>
 									View Leads
 								</Button>
-							</Stack>
+							</Box>
 						</Stack>
 					</CardContent>
 				</Card>
 
-				{/* Reports */}
 				<Card variant="outlined" sx={{ ...cardSx, height: "100%" }}>
 					<CardContent
 						sx={{
@@ -634,9 +669,8 @@ const AdminCampaignDetails = (props: AdminProps) => {
 						<Stack
 							spacing={theme.spacing(2)}
 							height="100%"
-							justifyContent="space-between"
+							justifyContent="flex-start"
 						>
-							{/* Header */}
 							<Stack
 								direction="row"
 								alignItems="center"
@@ -676,7 +710,6 @@ const AdminCampaignDetails = (props: AdminProps) => {
 								</Box>
 							</Stack>
 
-							{/* Action */}
 							<Button
 								fullWidth
 								variant="outlined"
