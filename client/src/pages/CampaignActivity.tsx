@@ -68,6 +68,7 @@ import { usePageFilters } from "../hooks/usePageFilters";
 import FieldDiffRow from "../component/Activity/FieldDiffRow";
 import LeadCard from "../component/Activity/LeadCard";
 import UploadSummaryBar from "../component/Activity/UploadSummaryBar";
+import { formatTime12h } from "../component/common/index";
 
 const getMonthLabel = (year: number, month: number) =>
 	`${MONTH_NAMES[month - 1]} ${year}`;
@@ -716,6 +717,7 @@ const StageChangedSummary = ({
 		</Box>
 	);
 };
+
 const renderers: Record<
 	number,
 	(
@@ -1370,8 +1372,6 @@ const renderers: Record<
 	},
 
 	[activityLogActions.LEAD_BATCH_UPLOADED]: () => {
-		// This renderer is not used for LEAD_BATCH_UPLOADED
-		// Leads are rendered directly in DetailPanel based on activeLeadType
 		return null;
 	},
 
@@ -1612,6 +1612,7 @@ const renderers: Record<
 	[activityLogActions.LEAD_CALLER_ASSIGNED]: () => null,
 
 	[activityLogActions.LEAD_STAGE_CHANGED]: () => null,
+
 	[activityLogActions.CALL_LOG_ADDED]: meta => {
 		const callLog = meta.callLog as
 			| {
@@ -1645,6 +1646,12 @@ const renderers: Record<
 			);
 		}
 
+		const followUpDate = meta.followUpDate as string | null | undefined;
+		const followUpTime = meta.followUpTime as string | null | undefined;
+		const followUpFormatted = followUpDate
+			? `${formatDate(followUpDate)}${followUpTime ? `, ${formatTime12h(followUpTime)}` : ""}`
+			: null;
+
 		const rows = [
 			{ label: "Call Picked By", value: callLog.callPickedBy },
 			{ label: "Fee Discussion", value: callLog.feeDiscussion },
@@ -1657,6 +1664,54 @@ const renderers: Record<
 
 		return (
 			<Stack spacing={1.5}>
+				{followUpFormatted && (
+					<Box
+						sx={{
+							display: "flex",
+							alignItems: "center",
+							gap: 1.5,
+							px: 2,
+							py: 1.5,
+							borderRadius: 1,
+							border: "1px solid",
+							borderColor: "warning.light",
+							bgcolor: "warning.50",
+						}}
+					>
+						<CalendarMonthOutlinedIcon
+							sx={{
+								fontSize: 18,
+								color: "warning.dark",
+								flexShrink: 0,
+							}}
+						/>
+						<Box>
+							<Typography
+								sx={{
+									fontSize: 10,
+									fontWeight: 700,
+									letterSpacing: 0.8,
+									textTransform: "uppercase",
+									color: "warning.dark",
+									lineHeight: 1.2,
+									mb: 0.4,
+								}}
+							>
+								Follow-up Scheduled
+							</Typography>
+							<Typography
+								sx={{
+									fontSize: 13,
+									fontWeight: 600,
+									color: "text.primary",
+								}}
+							>
+								{followUpFormatted}
+							</Typography>
+						</Box>
+					</Box>
+				)}
+
 				{callLog.leadStatusBefore !== undefined &&
 					callLog.leadStatusAfter !== undefined && (
 						<Box

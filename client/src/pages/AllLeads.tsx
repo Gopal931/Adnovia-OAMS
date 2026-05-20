@@ -223,6 +223,26 @@ function AllLeadsPage() {
 
 	const campaignFilterKey = campaignFilter.join(",");
 
+	useEffect(() => {
+		if (campaignFilter.length === 0) return;
+		if (campaignsFetchedRef.current) return;
+		campaignsFetchedRef.current = true;
+
+		apiClient
+			.get("/api/campaigns/get-campaigns", {
+				params: { page: 1, limit: 10 },
+			})
+			.then(res => {
+				const data = res.data.data ?? [];
+				setCampaigns(data);
+				if (data.length < 10) setHasMoreCampaigns(false);
+			})
+			.catch(err => {
+				showNotification(getErrorMessage(err), "error");
+				campaignsFetchedRef.current = false;
+			});
+	}, []);
+
 	const handleCampaignDropdownOpen = useCallback(async () => {
 		if (campaignsFetchedRef.current) return;
 		campaignsFetchedRef.current = true;
@@ -769,7 +789,7 @@ function AllLeadsPage() {
 						startIcon={<CloudUploadIcon />}
 						disabled={uploadLoading}
 						sx={{
-							px: 2.5,
+							px: 3.5,
 							height: 40,
 							whiteSpace: "nowrap",
 							boxShadow: "none",

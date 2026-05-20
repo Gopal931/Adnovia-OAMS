@@ -51,6 +51,7 @@ import {
 	getErrorMessage,
 	formatDate,
 	getTodayDate,
+	formatTime12h,
 } from "../component/common/index";
 import { fallbackImage } from "../utils/index";
 import FieldDiffRow from "../component/Activity/FieldDiffRow";
@@ -300,6 +301,9 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 		  }
 		| undefined;
 
+	const followUpDate = meta.followUpDate as string | null | undefined;
+	const followUpTime = meta.followUpTime as string | null | undefined;
+
 	if (!callLog)
 		return (
 			<Typography
@@ -320,6 +324,10 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 		{ label: "USPs Explained", value: callLog.uspsExplained },
 		{ label: "Next Action", value: callLog.nextAction },
 	].filter(r => r.value);
+
+	const formattedFollowUp = followUpDate
+		? `${formatDate(followUpDate)}${followUpTime ? `, ${formatTime12h(followUpTime)}` : ""}`
+		: null;
 
 	return (
 		<Stack spacing={1.5}>
@@ -455,6 +463,53 @@ const renderCallLog = (meta: Record<string, unknown>): ReactNode => {
 						</Box>
 					</Box>
 				)}
+
+			{formattedFollowUp && (
+				<Box
+					sx={{
+						border: "1px solid",
+						borderColor: "rgba(255, 167, 38, 0.4)",
+						borderRadius: 1,
+						overflow: "hidden",
+						bgcolor: "rgba(255, 167, 38, 0.06)",
+					}}
+				>
+					<Box
+						sx={{
+							px: 2,
+							py: 1,
+							borderBottom: "1px solid",
+							borderColor: "rgba(255, 167, 38, 0.3)",
+							display: "flex",
+							alignItems: "center",
+							gap: 0.75,
+						}}
+					>
+						<Typography
+							sx={{
+								fontSize: 10,
+								fontWeight: 700,
+								letterSpacing: 0.8,
+								textTransform: "uppercase",
+								color: "warning.main",
+							}}
+						>
+							Follow-up Scheduled
+						</Typography>
+					</Box>
+					<Box sx={{ px: 2, py: 1.25 }}>
+						<Typography
+							sx={{
+								fontSize: 13,
+								fontWeight: 700,
+								color: "warning.dark",
+							}}
+						>
+							{formattedFollowUp}
+						</Typography>
+					</Box>
+				</Box>
+			)}
 
 			<Box
 				sx={{

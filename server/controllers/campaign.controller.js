@@ -203,6 +203,7 @@ const getCampaignChanges = (oldCampaign, newData) => {
 export const createCampaign = async (req, res) => {
 	try {
 		const validationError = validateCampaignPayload(req.body);
+
 		if (validationError) {
 			return res.status(400).json({ message: validationError });
 		}

@@ -29,6 +29,7 @@ import HeadphonesOutlinedIcon from "@mui/icons-material/HeadphonesOutlined";
 import FileUploadOutlinedIcon from "@mui/icons-material/FileUploadOutlined";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
 import apiClient from "../../config/axios";
 import { useNotification } from "../../contexts/NotificationContext";
 import type {
@@ -42,6 +43,7 @@ import {
 	callingStatusNumToStr,
 	STATUS_CONNECTED,
 	STATUS_INTERESTED,
+	STATUS_FOLLOWUP_SCHEDULED,
 } from "../../constants/index";
 import { leadStatusColor } from "../common/index";
 
@@ -57,6 +59,8 @@ const defaultCallForm: CallForm = {
 	campusLocation: "",
 	uspsExplained: "",
 	nextAction: "",
+	followUpDate: "",
+	followUpTime: "",
 };
 
 const defaultLeadInfoForm: LeadInfoForm = {
@@ -108,6 +112,7 @@ type Props = {
 	campaignId?: string;
 	availableCallers: CampaignAssignedCaller[];
 };
+
 const EditLeadDialog = ({
 	open,
 	mode,
@@ -154,7 +159,6 @@ const EditLeadDialog = ({
 								? String(data.leadStatus)
 								: "5",
 					});
-
 					setRecordingFile(null);
 				}
 
@@ -226,6 +230,13 @@ const EditLeadDialog = ({
 				errs.uspsExplained = "USPs discussed is required";
 		}
 
+		if (status === STATUS_FOLLOWUP_SCHEDULED) {
+			if (!callForm.followUpDate?.trim())
+				errs.followUpDate = "Follow-up date is required";
+			if (!callForm.followUpTime?.trim())
+				errs.followUpTime = "Follow-up time is required";
+		}
+
 		setCallErrors(errs);
 		return errs;
 	};
@@ -271,6 +282,12 @@ const EditLeadDialog = ({
 				uspsExplained: callForm.uspsExplained || undefined,
 				nextAction: callForm.nextAction || undefined,
 				...(callRecordingUrl ? { callRecordingUrl } : {}),
+				...(callForm.leadStatus === STATUS_FOLLOWUP_SCHEDULED
+					? {
+							followUpDate: callForm.followUpDate,
+							followUpTime: callForm.followUpTime,
+						}
+					: {}),
 			});
 
 			showNotification("Call log saved successfully", "success");
@@ -290,29 +307,40 @@ const EditLeadDialog = ({
 
 	const validateLeadForm = () => {
 		const errs: Record<string, string> = {};
-		if (!leadForm.firstName.trim())
+		if (!leadForm.firstName.trim()) {
 			errs.firstName = "First name is required";
-		if (leadForm.firstName.length > 50)
+		}
+		if (leadForm.firstName.length > 50) {
 			errs.firstName = "Max 50 characters allowed";
-
-		if (leadForm.middleName && leadForm.middleName.length > 50)
+		}
+		if (leadForm.middleName && leadForm.middleName.length > 50) {
 			errs.middleName = "Max 50 characters allowed";
-
-		if (leadForm.lastName && leadForm.lastName.length > 50)
+		}
+		if (leadForm.lastName && leadForm.lastName.length > 50) {
 			errs.lastName = "Max 50 characters allowed";
-		if (!leadForm.city.trim()) errs.city = "City is required";
-		if (!leadForm.class) errs.class = "Class is required";
-		if (!leadForm.stream) errs.stream = "Stream is required";
-		if (!leadForm.schoolName.trim())
+		}
+		if (!leadForm.city.trim()) {
+			errs.city = "City is required";
+		}
+		if (!leadForm.class) {
+			errs.class = "Class is required";
+		}
+		if (!leadForm.stream) {
+			errs.stream = "Stream is required";
+		}
+		if (!leadForm.schoolName.trim()) {
 			errs.schoolName = "School name is required";
-		if (!leadForm.contactPerson.trim())
+		}
+		if (!leadForm.contactPerson.trim()) {
 			errs.contactPerson = "Contact person is required";
+		}
 		if (
 			!leadForm.studentMobile.trim() &&
 			!leadForm.parentMobile.trim() &&
 			!leadForm.whatsappNumber.trim()
-		)
+		) {
 			errs.studentMobile = "At least one mobile number is required";
+		}
 		setLeadErrors(errs);
 		return errs;
 	};
@@ -357,6 +385,7 @@ const EditLeadDialog = ({
 			setLeadLoading(false);
 		}
 	};
+
 	const handleCallChange = (field: string, value: string) => {
 		setCallForm(p => ({ ...p, [field]: value }));
 		setCallErrors(p => ({ ...p, [field]: "" }));
@@ -374,6 +403,9 @@ const EditLeadDialog = ({
 		.join(" ");
 	const isConnected = STATUS_CONNECTED.includes(callForm.leadStatus);
 	const isInterested = STATUS_INTERESTED.includes(callForm.leadStatus);
+	const isFollowUpScheduled =
+		callForm.leadStatus === STATUS_FOLLOWUP_SCHEDULED;
+
 	const handleCallLogButtonClick = () => {
 		if (Object.keys(validateCallForm()).length > 0) return;
 		setConfirmCallLogOpen(true);
@@ -383,6 +415,7 @@ const EditLeadDialog = ({
 		if (Object.keys(validateLeadForm()).length > 0) return;
 		setConfirmEditLeadOpen(true);
 	};
+
 	return (
 		<>
 			<Dialog
@@ -668,6 +701,96 @@ const EditLeadDialog = ({
 												)
 											}
 										/>
+									)}
+
+									{isFollowUpScheduled && (
+										<Box>
+											<Stack
+												direction="row"
+												alignItems="center"
+												spacing={0.75}
+												mb={0.75}
+											>
+												<EventOutlinedIcon
+													sx={{
+														fontSize: 16,
+														color: "text.secondary",
+													}}
+												/>
+												<Typography
+													variant="body2"
+													fontWeight={600}
+												>
+													Schedule Follow-up{" "}
+													<Typography
+														component="span"
+														color="error"
+													>
+														*
+													</Typography>
+												</Typography>
+											</Stack>
+											<Stack
+												direction={{
+													xs: "column",
+													sm: "row",
+												}}
+												spacing={2}
+											>
+												<TextField
+													label="Follow-up Date"
+													fullWidth
+													size="small"
+													type="date"
+													value={
+														callForm.followUpDate
+													}
+													error={
+														!!callErrors.followUpDate
+													}
+													helperText={
+														callErrors.followUpDate
+													}
+													onChange={e =>
+														handleCallChange(
+															"followUpDate",
+															e.target.value
+														)
+													}
+													slotProps={{
+														inputLabel: {
+															shrink: true,
+														},
+													}}
+												/>
+												<TextField
+													label="Follow-up Time"
+													fullWidth
+													size="small"
+													type="time"
+													value={
+														callForm.followUpTime
+													}
+													error={
+														!!callErrors.followUpTime
+													}
+													helperText={
+														callErrors.followUpTime
+													}
+													onChange={e =>
+														handleCallChange(
+															"followUpTime",
+															e.target.value
+														)
+													}
+													slotProps={{
+														inputLabel: {
+															shrink: true,
+														},
+													}}
+												/>
+											</Stack>
+										</Box>
 									)}
 
 									<Box>
@@ -1170,7 +1293,6 @@ const EditLeadDialog = ({
 															!/^\d*$/.test(value)
 														)
 															return;
-
 														handleLeadChange(
 															"marksObtained",
 															value
