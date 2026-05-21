@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, memo } from "react";
+import { useEffect, useMemo, useRef, useState, memo, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import {
 	Autocomplete,
@@ -9,6 +9,7 @@ import {
 	Box,
 	Card,
 	Chip,
+	CircularProgress,
 	Divider,
 	InputAdornment,
 	MenuItem,
@@ -80,27 +81,106 @@ const getEmptySelection = (): GridRowSelectionModel => ({
 	type: "include",
 	ids: new Set(),
 });
+const CALLER_PAGE_LIMIT = 10;
 
 const CallerFilterSelect = memo(function CallerFilterSelect({
 	callerFilter,
-	availableCallers,
+	campaignId,
 	onChange,
 }: {
 	callerFilter: string[];
-	availableCallers: CampaignAssignedCaller[];
+	campaignId: string | undefined;
 	onChange: (val: string[]) => void;
 }) {
+	const { showNotification } = useNotification();
 	const [callerSearch, setCallerSearch] = useState("");
-
-	const filteredCallers = useMemo(
-		() =>
-			availableCallers.filter(caller =>
-				getCallerLabel(caller)
-					.toLowerCase()
-					.includes(callerSearch.toLowerCase())
-			),
-		[availableCallers, callerSearch]
+	const [callers, setCallers] = useState<CampaignAssignedCaller[]>([]);
+	const [loading, setLoading] = useState(false);
+	const [loadingMore, setLoadingMore] = useState(false);
+	const [open, setOpen] = useState(false);
+	const [page, setPage] = useState(1);
+	const [hasMore, setHasMore] = useState(true);
+	const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(
+		null
 	);
+	const currentSearchRef = useRef("");
+
+	const fetchCallers = useCallback(
+		async (pageNum: number, search: string, reset: boolean) => {
+			if (!campaignId) return;
+			if (reset) setLoading(true);
+			else setLoadingMore(true);
+			try {
+				const res = await apiClient.get(
+					`/api/campaigns/${campaignId}/callers`,
+					{
+						params: {
+							page: pageNum,
+							limit: CALLER_PAGE_LIMIT,
+							search,
+						},
+					}
+				);
+				const data: CampaignAssignedCaller[] = Array.isArray(
+					res.data?.data
+				)
+					? res.data.data
+					: [];
+				const total: number = res.data?.pagination?.total ?? 0;
+
+				setCallers(prev => (reset ? data : [...prev, ...data]));
+				setHasMore(pageNum * CALLER_PAGE_LIMIT < total);
+			} catch (error) {
+				showNotification(getErrorMessage(error), "error");
+			} finally {
+				setLoading(false);
+				setLoadingMore(false);
+			}
+		},
+		[campaignId, showNotification]
+	);
+
+	const handleOpen = () => {
+		setOpen(true);
+		setCallerSearch("");
+		currentSearchRef.current = "";
+		setPage(1);
+		setHasMore(true);
+		fetchCallers(1, "", true);
+	};
+
+	const handleSearchChange = (value: string) => {
+		setCallerSearch(value);
+		if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+		searchDebounceRef.current = setTimeout(() => {
+			currentSearchRef.current = value;
+			setPage(1);
+			setHasMore(true);
+			fetchCallers(1, value, true);
+		}, 400);
+	};
+
+	const handleListScroll = useCallback(
+		(e: React.UIEvent<HTMLUListElement>) => {
+			const el = e.currentTarget;
+			const nearBottom =
+				el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+			if (nearBottom && hasMore && !loadingMore && !loading) {
+				const nextPage = page + 1;
+				setPage(nextPage);
+				fetchCallers(nextPage, currentSearchRef.current, false);
+			}
+		},
+		[hasMore, loadingMore, loading, page, fetchCallers]
+	);
+
+	useEffect(() => {
+		return () => {
+			if (searchDebounceRef.current)
+				clearTimeout(searchDebounceRef.current);
+		};
+	}, []);
+
 	return (
 		<Select
 			multiple
@@ -108,13 +188,21 @@ const CallerFilterSelect = memo(function CallerFilterSelect({
 			value={callerFilter}
 			onChange={e => onChange(e.target.value as string[])}
 			displayEmpty
+			open={open}
+			onOpen={handleOpen}
+			onClose={() => {
+				setOpen(false);
+				setCallerSearch("");
+			}}
 			sx={{ flex: 1, minWidth: 120, fontSize: 13 }}
 			MenuProps={{
 				PaperProps: {
 					sx: {
-						maxWidth: 140,
-						maxHeight: 260,
-						overflowY: "auto",
+						maxWidth: 220,
+						maxHeight: 320,
+						overflowY: "hidden",
+						display: "flex",
+						flexDirection: "column",
 					},
 				},
 			}}
@@ -145,28 +233,104 @@ const CallerFilterSelect = memo(function CallerFilterSelect({
 					size="small"
 					placeholder="Search caller..."
 					value={callerSearch}
-					onChange={e => setCallerSearch(e.target.value)}
+					onChange={e => handleSearchChange(e.target.value)}
 					onKeyDown={e => e.stopPropagation()}
 					fullWidth
+					slotProps={{
+						input: {
+							startAdornment: (
+								<InputAdornment position="start">
+									<SearchIcon
+										sx={{
+											fontSize: 15,
+											color: "text.secondary",
+										}}
+									/>
+								</InputAdornment>
+							),
+							endAdornment: loading ? (
+								<InputAdornment position="end">
+									<CircularProgress size={13} />
+								</InputAdornment>
+							) : null,
+						},
+					}}
 				/>
 			</Box>
 
-			{filteredCallers.map(caller => (
-				<MenuItem key={caller._id} value={caller._id} sx={{ py: 0.5 }}>
-					<Checkbox
-						checked={callerFilter.includes(caller._id)}
-						size="small"
-						sx={{ p: 0, mr: 1 }}
-					/>
-					<Typography
-						fontSize={13}
-						noWrap
-						sx={{ textTransform: "capitalize" }}
-					>
-						{getCallerLabel(caller)}
+			{loading ? (
+				<Box
+					sx={{
+						display: "flex",
+						justifyContent: "center",
+						py: 2,
+					}}
+				>
+					<CircularProgress size={18} />
+				</Box>
+			) : callers.length === 0 ? (
+				<MenuItem disabled sx={{ py: 0.5 }}>
+					<Typography fontSize={13} color="text.secondary">
+						No callers found
 					</Typography>
 				</MenuItem>
-			))}
+			) : (
+				<Box
+					component="ul"
+					onScroll={handleListScroll}
+					sx={{
+						listStyle: "none",
+						m: 0,
+						p: 0,
+						overflowY: "auto",
+						maxHeight: 180,
+					}}
+				>
+					{callers.map(caller => (
+						<MenuItem
+							key={caller._id}
+							value={caller._id}
+							sx={{ py: 0.5 }}
+							onClick={() => {
+								const already = callerFilter.includes(
+									caller._id
+								);
+								onChange(
+									already
+										? callerFilter.filter(
+												id => id !== caller._id
+											)
+										: [...callerFilter, caller._id]
+								);
+							}}
+						>
+							<Checkbox
+								checked={callerFilter.includes(caller._id)}
+								size="small"
+								sx={{ p: 0, mr: 1 }}
+							/>
+							<Typography
+								fontSize={13}
+								noWrap
+								sx={{ textTransform: "capitalize" }}
+							>
+								{getCallerLabel(caller)}
+							</Typography>
+						</MenuItem>
+					))}
+					{loadingMore && (
+						<Box
+							sx={{
+								display: "flex",
+								justifyContent: "center",
+								py: 1,
+							}}
+						>
+							<CircularProgress size={16} />
+						</Box>
+					)}
+				</Box>
+			)}
 		</Select>
 	);
 });
@@ -213,8 +377,32 @@ function CampaignLeads() {
 	const [selectedRows, setSelectedRows] =
 		useState<GridRowSelectionModel>(getEmptySelection());
 	const [assignCallerDialogOpen, setAssignCallerDialogOpen] = useState(false);
-	const [selectedCaller, setSelectedCaller] =
-		useState<CampaignAssignedCaller | null>(null);
+	const [selectedCallerIds, setSelectedCallerIds] = useState<string[]>([]);
+	const [callerSearchTerm, setCallerSearchTerm] = useState("");
+
+	const [dialogCallers, setDialogCallers] = useState<
+		CampaignAssignedCaller[]
+	>([]);
+	const [dialogCallersLoading, setDialogCallersLoading] = useState(false);
+
+	const fetchDialogCallers = useCallback(async () => {
+		if (!id) return;
+		setDialogCallersLoading(true);
+		try {
+			const res = await apiClient.get(`/api/campaigns/${id}/callers`, {
+				params: { all: "true" },
+			});
+			const data: CampaignAssignedCaller[] = Array.isArray(res.data?.data)
+				? res.data.data
+				: [];
+			setDialogCallers(data);
+		} catch (error) {
+			showNotification(getErrorMessage(error), "error");
+		} finally {
+			setDialogCallersLoading(false);
+		}
+	}, [id]);
+
 	const [leadCache, setLeadCache] = useState<Record<string, LeadRow>>({});
 	const [actionsMenuAnchor, setActionsMenuAnchor] =
 		useState<null | HTMLElement>(null);
@@ -531,14 +719,6 @@ function CampaignLeads() {
 		},
 	];
 
-	const availableCallers = useMemo(
-		() =>
-			(campaign?.assignedToCaller ?? []).filter(
-				(caller): caller is CampaignAssignedCaller =>
-					typeof caller !== "string"
-			),
-		[campaign]
-	);
 	const currentPageRowIds = useMemo(
 		() => new Set(leads.map(l => l._id)),
 		[leads]
@@ -567,7 +747,8 @@ function CampaignLeads() {
 
 	const handleAssignCallerDialogClose = () => {
 		setAssignCallerDialogOpen(false);
-		setSelectedCaller(null);
+		setSelectedCallerIds([]);
+		setCallerSearchTerm("");
 	};
 
 	const clearLeadSelection = () => {
@@ -601,14 +782,15 @@ function CampaignLeads() {
 
 	const handleAssignCaller = async () => {
 		const targetIds = activeMenuRow ? [activeMenuRow._id] : selectedLeadIds;
+		const callerId = selectedCallerIds[0];
 
-		if (!selectedCaller || targetIds.length === 0) return;
+		if (!callerId || targetIds.length === 0) return;
 
 		setActionLoading(true);
 		try {
 			const res = await apiClient.patch("/api/lead/assign-caller", {
 				leadIds: targetIds,
-				callerId: selectedCaller._id,
+				callerId,
 				campaignId: id,
 				stage: activeStage + 1,
 			});
@@ -1036,7 +1218,10 @@ function CampaignLeads() {
 
 				<MenuItem
 					onClick={() => {
+						setSelectedCallerIds([]);
+						setCallerSearchTerm("");
 						setAssignCallerDialogOpen(true);
+						fetchDialogCallers();
 						setActionsMenuAnchor(null);
 					}}
 				>
@@ -1393,7 +1578,7 @@ function CampaignLeads() {
 							{access.isAdmin && (
 								<CallerFilterSelect
 									callerFilter={callerFilter}
-									availableCallers={availableCallers}
+									campaignId={id}
 									onChange={setCallerFilter}
 								/>
 							)}
@@ -1612,17 +1797,138 @@ function CampaignLeads() {
 							Assign a caller to selected leads
 						</Typography>
 						<Autocomplete
-							options={availableCallers}
-							value={selectedCaller}
-							onChange={(_event, value) =>
-								setSelectedCaller(value)
+							multiple
+							options={dialogCallers.filter(
+								c => !selectedCallerIds.includes(c._id)
+							)}
+							loading={dialogCallersLoading}
+							disableCloseOnSelect
+							filterSelectedOptions
+							inputValue={callerSearchTerm}
+							noOptionsText={
+								dialogCallersLoading
+									? "Loading..."
+									: "No caller found"
 							}
-							getOptionLabel={getCallerLabel}
+							onClose={() => setCallerSearchTerm("")}
+							value={[
+								...dialogCallers.filter(c =>
+									selectedCallerIds.includes(c._id)
+								),
+								...(activeMenuRow?.assignedCaller?._id &&
+								selectedCallerIds.includes(
+									activeMenuRow.assignedCaller._id
+								) &&
+								!dialogCallers.some(
+									c =>
+										c._id ===
+										activeMenuRow.assignedCaller!._id
+								)
+									? [
+											activeMenuRow.assignedCaller as CampaignAssignedCaller,
+										]
+									: []),
+							]}
+							onInputChange={(_, value, reason) => {
+								if (reason === "input" || reason === "clear") {
+									setCallerSearchTerm(value);
+								}
+							}}
+							onChange={(
+								_,
+								selectedCallers: CampaignAssignedCaller[]
+							) => {
+								const latest =
+									selectedCallers[selectedCallers.length - 1];
+								setSelectedCallerIds(
+									latest ? [latest._id] : []
+								);
+							}}
+							getOptionLabel={option => getCallerLabel(option)}
 							isOptionEqualToValue={(option, value) =>
 								option._id === value._id
 							}
-							noOptionsText="No caller found"
-							fullWidth
+							filterOptions={options => options}
+							renderOption={(renderProps, option) => (
+								<li {...renderProps} key={option._id}>
+									<Tooltip
+										title={
+											option.email ||
+											"Email not available"
+										}
+										placement="right"
+									>
+										<span>{getCallerLabel(option)}</span>
+									</Tooltip>
+								</li>
+							)}
+							renderTags={(value, getTagProps) =>
+								(value as CampaignAssignedCaller[]).map(
+									(option, index) => {
+										const { key, ...tagProps } =
+											getTagProps({ index });
+										return (
+											<Tooltip
+												key={key}
+												title={
+													option.email ||
+													"Email not available"
+												}
+												placement="top"
+											>
+												<span>
+													<Chip
+														{...tagProps}
+														label={getCallerLabel(
+															option
+														)}
+														size="small"
+														sx={{
+															borderRadius: `${(theme.shape.borderRadius as number) - 2}px`,
+															fontSize:
+																theme.typography
+																	.body2
+																	.fontSize,
+														}}
+													/>
+												</span>
+											</Tooltip>
+										);
+									}
+								)
+							}
+							renderInput={params => (
+								<TextField
+									{...params}
+									label="Select Caller"
+									placeholder="Search by name or email"
+									size="small"
+									helperText={
+										dialogCallersLoading
+											? "Loading active callers..."
+											: "Search and select active callers"
+									}
+									slotProps={{
+										input: {
+											...params.InputProps,
+											endAdornment: (
+												<>
+													{dialogCallersLoading ? (
+														<CircularProgress
+															color="inherit"
+															size={16}
+														/>
+													) : null}
+													{
+														params.InputProps
+															.endAdornment
+													}
+												</>
+											),
+										},
+									}}
+								/>
+							)}
 							slotProps={{
 								popper: {
 									sx: {
@@ -1640,29 +1946,7 @@ function CampaignLeads() {
 								},
 								listbox: { sx: { maxHeight: 220 } },
 							}}
-							renderOption={(props, option) => (
-								<li {...props}>
-									<Tooltip
-										title={
-											option.email ||
-											"Email not available"
-										}
-										placement="bottom"
-									>
-										<span style={{ width: "100%" }}>
-											{getCallerLabel(option)}
-										</span>
-									</Tooltip>
-								</li>
-							)}
-							renderInput={params => (
-								<TextField
-									{...params}
-									label="Select Caller"
-									placeholder="Search caller"
-									size="small"
-								/>
-							)}
+							sx={{ mt: theme.spacing(1) }}
 						/>
 					</DialogContent>
 					<DialogActions sx={{ px: 2.5, pb: 2, pt: 0.5 }}>
@@ -1672,7 +1956,9 @@ function CampaignLeads() {
 						<Button
 							variant="contained"
 							disableElevation
-							disabled={!selectedCaller || actionLoading}
+							disabled={
+								selectedCallerIds.length === 0 || actionLoading
+							}
 							onClick={handleAssignCaller}
 						>
 							{actionLoading ? "Assigning..." : "Assign"}
@@ -1737,7 +2023,14 @@ function CampaignLeads() {
 				{access.isAdmin && (
 					<MenuItem
 						onClick={() => {
+							const assignedCallerId =
+								activeMenuRow?.assignedCaller?._id;
+							setSelectedCallerIds(
+								assignedCallerId ? [assignedCallerId] : []
+							);
+							setCallerSearchTerm("");
 							setAssignCallerDialogOpen(true);
+							fetchDialogCallers();
 							setRowMenuAnchor(null);
 						}}
 					>
@@ -1774,7 +2067,7 @@ function CampaignLeads() {
 					setEditLeadOpen(false);
 					setActiveMenuRow(null);
 				}}
-				availableCallers={availableCallers}
+				availableCallers={dialogCallers}
 				leadId={activeMenuRow?.leadId}
 				campaignId={id}
 				onSuccess={() => {

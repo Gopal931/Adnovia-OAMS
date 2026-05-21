@@ -547,7 +547,8 @@ export const getCampaignById = async (req, res) => {
 			return res.status(400).json({ message: "Invalid campaign id" });
 		}
 
-		const campaign = await populateCampaign(Campaign.findById(id));
+		const campaign =
+			await Campaign.findById(id).select("-assignedToCaller ");
 
 		if (!campaign) {
 			return res.status(404).json({ message: "Campaign not found" });
