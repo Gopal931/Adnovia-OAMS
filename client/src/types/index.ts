@@ -18,7 +18,7 @@ export type UserForm = {
 	email: string;
 	countryCode: string;
 	mobile: string;
-	role: number;
+	// role: number;
 };
 export interface AuthContextType {
 	user: Session | null;

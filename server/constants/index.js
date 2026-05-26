@@ -1,16 +1,28 @@
 export const rolesValues = {
 	Admin: 1,
-	Caller: 2,
+	User: 2,
 };
 
 export const rolesValuesNumToStr = {
 	1: "Admin",
-	2: "Caller",
+	2: "User",
 };
 
 export const rolesValuesNumToText = {
 	1: "Admin",
-	2: "Caller",
+	2: "User",
+};
+
+export const permissionValues = {
+	Caller: 1,
+	OE: 2,
+	Reviewer: 3,
+};
+
+export const permissionValuesNumToStr = {
+	1: "Caller",
+	2: "OE",
+	3: "Reviewer",
 };
 export const userStatus = {
 	Active: 1,

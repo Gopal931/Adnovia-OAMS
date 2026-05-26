@@ -3,25 +3,11 @@ import { generatePassword, generateEncPassword } from "../utils/encryption.js";
 import { sendEmail } from "../services/emaiService.js";
 import { APP_CONFIG } from "../config/env.js";
 import { newUserWelcomeTemplate } from "../utils/emailTemplates.js";
-import {
-	rolesValues,
-	rolesValuesNumToStr,
-	userStatus,
-} from "../constants/index.js";
+import { rolesValues, userStatus } from "../constants/index.js";
 
-const validateUserPayload = ({
-	firstName,
-	email,
-	mobile,
-	countryCode,
-	role,
-}) => {
+const validateUserPayload = ({ firstName, email, mobile, countryCode }) => {
 	if (!firstName || !email || !mobile || !countryCode) {
 		return "firstName, email, mobile, and countryCode are required";
-	}
-
-	if (!rolesValuesNumToStr[role]) {
-		return "Invalid role";
 	}
 
 	return null;
@@ -29,8 +15,7 @@ const validateUserPayload = ({
 
 export const createUser = async (req, res) => {
 	try {
-		const { firstName, lastName, email, role, mobile, countryCode } =
-			req.body;
+		const { firstName, lastName, email, mobile, countryCode } = req.body;
 
 		const validationError = validateUserPayload(req.body);
 		if (validationError) {
@@ -52,7 +37,6 @@ export const createUser = async (req, res) => {
 			email,
 			countryCode,
 			password: hashedPassword,
-			role,
 			createdBy: req.user._id,
 		});
 		await user.save();
@@ -89,8 +73,7 @@ export const createUser = async (req, res) => {
 export const updateUser = async (req, res) => {
 	try {
 		const { id } = req.params;
-		const { firstName, lastName, email, role, mobile, countryCode } =
-			req.body;
+		const { firstName, lastName, email, mobile, countryCode } = req.body;
 
 		const validationError = validateUserPayload(req.body);
 		if (validationError) {
@@ -113,7 +96,6 @@ export const updateUser = async (req, res) => {
 			{
 				firstName,
 				lastName,
-				role,
 				mobile,
 				countryCode,
 			},

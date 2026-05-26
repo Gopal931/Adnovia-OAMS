@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { permissionValues, rolesValues } from "../constants/index.js";
 
 const userSchema = new mongoose.Schema(
 	{
@@ -22,6 +23,12 @@ const userSchema = new mongoose.Schema(
 		role: {
 			type: Number,
 			required: true,
+			default: rolesValues.User,
+		},
+		permissions: {
+			type: [Number],
+			enum: Object.values(permissionValues),
+			default: [],
 		},
 		countryCode: {
 			type: String,

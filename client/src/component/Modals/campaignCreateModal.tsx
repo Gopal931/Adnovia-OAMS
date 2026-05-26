@@ -117,7 +117,7 @@ function CreateCampaignModal({
 							firstName: caller.firstName ?? "",
 							lastName: caller.lastName ?? "",
 							email: caller.email ?? "",
-							role: roleValues.Caller,
+							role: roleValues.User,
 							countryCode: caller.countryCode ?? "",
 							mobile: caller.mobile ?? "",
 							status: 1,
@@ -186,7 +186,7 @@ function CreateCampaignModal({
 
 				const users: User[] = res.data.data ?? [];
 				const activeCallers = users.filter(
-					user => user.role === roleValues.Caller && user.status === 1
+					user => user.role === roleValues.User && user.status === 1
 				);
 
 				setCallers(prev => {

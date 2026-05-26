@@ -7,7 +7,6 @@ import {
 	TextField,
 	Stack,
 	Button,
-	MenuItem,
 	FormHelperText,
 } from "@mui/material";
 
@@ -15,7 +14,6 @@ import PhoneInput from "react-phone-input-2";
 import "react-phone-input-2/lib/material.css";
 import { useNotification } from "../../contexts/NotificationContext";
 import apiClient from "../../config/axios";
-import { roleValues } from "../../constants";
 import { isAxiosError } from "axios";
 import type { User, UserForm } from "../../types";
 
@@ -39,7 +37,6 @@ const defaultForm: UserForm = {
 	email: "",
 	countryCode: "+91",
 	mobile: "",
-	role: roleValues.Caller,
 };
 
 const CreateUserModal = ({
@@ -66,7 +63,6 @@ const CreateUserModal = ({
 				email: userToEdit.email ?? "",
 				countryCode: userToEdit.countryCode ?? "+91",
 				mobile: userToEdit.mobile ?? "",
-				role: userToEdit.role ?? roleValues.Caller,
 			});
 			setPhone(
 				`${(userToEdit.countryCode ?? "+91").replace("+", "")}${userToEdit.mobile ?? ""}`
@@ -234,24 +230,6 @@ const CreateUserModal = ({
 							</FormHelperText>
 						)}
 					</div>
-
-					<TextField
-						select
-						label="Role"
-						fullWidth
-						value={form.role}
-						onChange={e =>
-							handleChange("role", Number(e.target.value))
-						}
-					>
-						{Object.entries(roleValues)
-							.filter(([label]) => label !== "Admin")
-							.map(([label, value]) => (
-								<MenuItem key={value} value={value}>
-									{label}
-								</MenuItem>
-							))}
-					</TextField>
 				</Stack>
 			</DialogContent>
 

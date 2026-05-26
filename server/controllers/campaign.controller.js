@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 import { Campaign } from "../models/Campaign.js";
 import { CallLogs } from "../models/CallLogs.js";
+import { permissionValues } from "../constants/index.js";
 import User from "../models/User.js";
 import {
 	rolesValues,
@@ -97,7 +98,7 @@ const validateAssignedCallers = async assignedToCaller => {
 
 	const callers = await User.find({
 		_id: { $in: uniqueCallerIds },
-		role: rolesValues.Caller,
+		role: rolesValues.User,
 		status: userStatus.Active,
 	}).select("_id");
 
@@ -214,7 +215,14 @@ export const createCampaign = async (req, res) => {
 		if (assignedCallerError) {
 			return res.status(400).json({ message: assignedCallerError });
 		}
+		const assignedCallers = req.body.assignedToCaller || [];
 
+		await User.updateMany(
+			{ _id: { $in: assignedCallers } },
+			{
+				$addToSet: { permissions: permissionValues.Caller },
+			}
+		);
 		const existingCampaign = await Campaign.findOne({
 			campaignName: {
 				$regex: `^${escapeRegex(req.body.campaignName.trim())}$`,
@@ -356,7 +364,7 @@ export const getCampaigns = async (req, res) => {
 		const numericPage = Math.max(1, Number(page) || 1);
 		const numericLimit = Math.min(100, Math.max(1, Number(limit) || 10));
 		const query = {};
-		if (req.user.role === rolesValues.Caller) {
+		if (req.user.role === rolesValues.User) {
 			query.assignedToCaller = { $in: [req.user._id] };
 			query.campaignStatus = "Active";
 		}
@@ -366,7 +374,7 @@ export const getCampaigns = async (req, res) => {
 			query.campaignName = { $regex: escapedSearch, $options: "i" };
 		}
 
-		if (req.user.role === rolesValues.Caller) {
+		if (req.user.role === rolesValues.User) {
 			query.assignedToCaller = { $in: [req.user._id] };
 			query.campaignStatus = "Active";
 
@@ -431,7 +439,7 @@ export const getCampaigns = async (req, res) => {
 		]);
 
 		const total = await Campaign.countDocuments(query);
-		if (req.user.role === rolesValues.Caller) {
+		if (req.user.role === rolesValues.User) {
 			const campaignsWithCount = await Promise.all(
 				campaigns.map(async campaign => {
 					const assignedLeadCount = await CampaignLead.countDocuments(
@@ -554,7 +562,7 @@ export const getCampaignById = async (req, res) => {
 			return res.status(404).json({ message: "Campaign not found" });
 		}
 
-		if (req.user.role === rolesValues.Caller) {
+		if (req.user.role === rolesValues.User) {
 			const assignedLeadCount = await CampaignLead.countDocuments({
 				campaignId: campaign._id,
 				assignedCaller: req.user._id,
@@ -602,6 +610,16 @@ export const updateCampaignCallers = async (req, res) => {
 		if (assignedCallerError) {
 			return res.status(400).json({ message: assignedCallerError });
 		}
+		await User.updateMany(
+			{
+				_id: { $in: assignedToCaller },
+			},
+			{
+				$addToSet: {
+					permissions: permissionValues.Caller,
+				},
+			}
+		);
 		const oldCampaign = await Campaign.findById(id).select(
 			"assignedToCaller campaignName"
 		);
@@ -788,7 +806,7 @@ export const getCampaignStats = async (req, res) => {
 		}
 
 		if (!isAdmin) {
-			const callerId = req.user._id;
+			const callerId = new mongoose.Types.ObjectId(req.user._id);
 			const baseQuery = {
 				campaignId: campaignObjectId,
 				assignedCaller: callerId,
@@ -842,6 +860,7 @@ export const getCampaignStats = async (req, res) => {
 				},
 			});
 		}
+
 		const baseMatch = { campaignId: campaignObjectId, isRemoved: false };
 
 		const [statusData, stageData, topPerformers, callLogStats] =

@@ -6,6 +6,6 @@ export function getAccess(user: Session) {
 		isAuthenticated: !!user,
 
 		isAdmin: user?.role === roleValues.Admin,
-		isCaller: user?.role === roleValues.Caller,
+		isCaller: user?.role === roleValues.User,
 	};
 }

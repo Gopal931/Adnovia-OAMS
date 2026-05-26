@@ -16,6 +16,7 @@ export const generateAccessToken = async user => {
 	const payloadData = {
 		email: user.email,
 		role: user.role,
+		permissions: user.permissions,
 		userId: user._id,
 	};
 	const token = jwt.sign(payloadData, APP_CONFIG.ACCESS_TOKEN_SECRET, {
@@ -63,6 +64,7 @@ export const loginUser = async (req, res) => {
 				id: user._id,
 				email: user.email,
 				role: user.role,
+				permissions: user.permissions,
 				isSetPassword: user.isSetPassword,
 			},
 		});
@@ -127,6 +129,7 @@ export const logout = async (req, res) => {
 export const sessionInfo = async (req, res) => {
 	try {
 		const user = req.user;
+		console.log(user);
 
 		let isUnauthorized = undefined;
 
@@ -143,6 +146,7 @@ export const sessionInfo = async (req, res) => {
 			firstName: user.firstName,
 			lastName: user.lastName,
 			role: user.role,
+			permissions: user.permissions,
 			profileStatus: user.status,
 			isUnauthorized: isUnauthorized,
 			isSetPassword: user.isSetPassword,
