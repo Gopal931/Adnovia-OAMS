@@ -157,3 +157,27 @@ export const LEAD_STATUS_COLORS: Record<number, string> = {
 };
 
 export const STAGE_COLORS = ["#1976d2", "#f57c00", "#388e3c"];
+
+export const OUTREACH_REASONS = [
+	"Initial Visit",
+	"Revisit",
+	"For conducting test",
+	"For Certificates distribution",
+	"For Conducting Session",
+	"Telephonic",
+	"Other",
+] as const;
+
+export type AssignmentReason = (typeof OUTREACH_REASONS)[number];
+
+export type AssignmentStatus = "pending" | "completed" | "cancelled";
+
+export const OUTREACH_STAT_CONFIG: {
+	label: AssignmentStatus;
+	color: string;
+	darkColor: string;
+}[] = [
+	{ label: "pending", color: STAGE_COLORS[0], darkColor: "#1565c0" },
+	{ label: "completed", color: STAGE_COLORS[2], darkColor: "#2e7d32" },
+	{ label: "cancelled", color: STAGE_COLORS[1], darkColor: "#e65100" },
+];

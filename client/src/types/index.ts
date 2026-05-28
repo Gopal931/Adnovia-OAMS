@@ -1,3 +1,5 @@
+import type { AssignmentReason, AssignmentStatus } from "../constants";
+
 export interface Session {
 	_id: string;
 	email: string;
@@ -691,3 +693,28 @@ export interface StatCardProps {
 	iconColor: string;
 }
 export type CampaignStats = AdminStats | CallerStats;
+
+interface LocationRef {
+	_id: string;
+	name: string;
+	city: string;
+	address: string;
+	locationType: string;
+}
+export interface OutreachAssignment {
+	_id: string;
+	location: LocationRef;
+	reviewedBy: memberRef | null;
+	reason: AssignmentReason;
+	date: string;
+	executive_details: memberRef | null;
+	members: memberRef[];
+	status: AssignmentStatus;
+}
+export interface memberRef {
+	_id: string;
+	firstName: string;
+	lastName: string;
+	email?: string;
+	mobile?: string;
+}

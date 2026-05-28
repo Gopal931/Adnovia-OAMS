@@ -15,7 +15,7 @@ import activityRoutes from "./routes/campaignActivity.js";
 import leadActivityRoutes from "./routes/leadActivity.js";
 import dashboardRoutes from "./routes/dashboard.js";
 import reportRoutes from "./routes/report.js";
-
+import outreachAssignmentRoutes from "./routes/outreachAssignment.js";
 const app = express();
 const PORT = APP_CONFIG.PORT || 5005;
 
@@ -28,6 +28,7 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 
+app.use("/api/outreach", outreachAssignmentRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/campaigns", campaignRoutes);

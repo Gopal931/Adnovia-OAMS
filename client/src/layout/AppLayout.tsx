@@ -19,6 +19,7 @@ import CampaignReports from "../pages/CampaignReports";
 import AllLeadsPage from "../pages/AllLeads";
 import LeadActivity from "../pages/LeadActivity";
 import LeadTimeline from "../pages/LeadTimeline";
+import OutreachAssignments from "../pages/OutreachAssignment";
 function AppLayout() {
 	const { user, loading } = useAuth();
 
@@ -76,6 +77,11 @@ function AppLayout() {
 								/>
 
 								<Route path="/users" element={<Users />} />
+
+								<Route
+									path="/outreach-assignment"
+									element={<OutreachAssignments />}
+								/>
 
 								<Route
 									path="/campaigns"

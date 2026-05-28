@@ -28,6 +28,7 @@ import {
 	DescriptionOutlined,
 	CampaignOutlined,
 	PersonSearchOutlined,
+	AssignmentOutlined,
 } from "@mui/icons-material";
 import MenuIcon from "@mui/icons-material/Menu";
 import apiClient from "../config/axios";
@@ -46,6 +47,7 @@ type Props = {
 const adminNavItems = [
 	{ label: "Dashboard", icon: DashboardOutlined, path: "/dashboard" },
 	{ label: "Users", icon: PeopleAltOutlined, path: "/users" },
+	{ label: "Outreach Assigment", icon: AssignmentOutlined, path: "/outreach-assignment" },
 	{ label: "Campaigns", icon: CampaignOutlined, path: "/campaigns" },
 	{ label: "Leads", icon: PersonSearchOutlined, path: "/all-leads" },
 	{ label: "Reports", icon: DescriptionOutlined, path: "/reports" },

@@ -183,3 +183,13 @@ export const COLD_LEAD_STATUSES = [
 	callingStatusValues.RingingNoAnswer, // 30
 	callingStatusValues.SwitchedOff, // 35
 ];
+
+export const ASSIGNMENT_REASONS = [
+	"Initial Visit",
+	"Revisit",
+	"For conducting test",
+	"For Certificates distribution",
+	"For Conducting Session",
+	"Telephonic",
+	"Other",
+];
