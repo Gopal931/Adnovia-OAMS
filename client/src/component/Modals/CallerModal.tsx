@@ -24,11 +24,12 @@ import apiClient from "../../config/axios";
 import { useNotification } from "../../contexts/NotificationContext";
 import type { Campaign, CampaignAssignedCaller } from "../../types";
 import { fallbackImage } from "../../utils";
-
+import type { memberRef } from "../../types/index";
 type Props = {
 	open: boolean;
 	onClose: () => void;
-	campaign: Campaign | null;
+	campaign?: Campaign | null;
+	members?: memberRef[];
 };
 
 const LIMIT = 10;
@@ -45,13 +46,27 @@ const getMobile = (caller: CampaignAssignedCaller) => {
 	return `${code}${caller.mobile}`;
 };
 
-const CallerModal = ({ open, onClose, campaign }: Props) => {
+const CallerModal = ({ open, onClose, campaign, members }: Props) => {
 	const [callers, setCallers] = useState<CampaignAssignedCaller[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [page, setPage] = useState(1);
 	const [hasMore, setHasMore] = useState(false);
 	const [searchTerm, setSearchTerm] = useState("");
 	const [debouncedSearch, setDebouncedSearch] = useState("");
+
+	const isMembersMode = !!members;
+	const filteredMembers = isMembersMode
+		? (members ?? []).filter(m => {
+				if (!debouncedSearch) return true;
+				const q = debouncedSearch.toLowerCase();
+				return (
+					m.firstName?.toLowerCase().includes(q) ||
+					m.lastName?.toLowerCase().includes(q) ||
+					m.email?.toLowerCase().includes(q) ||
+					m.mobile?.includes(q)
+				);
+			})
+		: [];
 
 	const { showNotification } = useNotification();
 	const scrollRef = useRef<HTMLDivElement>(null);
@@ -76,7 +91,7 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 	}, [open]);
 
 	useEffect(() => {
-		if (!open || !campaign?._id) return;
+		if (!open || !campaign?._id || isMembersMode) return;
 
 		const fetchCampaignCallers = async () => {
 			setLoading(true);
@@ -107,7 +122,14 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 		};
 
 		fetchCampaignCallers();
-	}, [open, campaign?._id, page, debouncedSearch, showNotification]);
+	}, [
+		open,
+		campaign?._id,
+		page,
+		debouncedSearch,
+		showNotification,
+		isMembersMode,
+	]);
 
 	const handleScroll = (event: React.UIEvent<HTMLDivElement>) => {
 		const { scrollTop, clientHeight, scrollHeight } = event.currentTarget;
@@ -116,6 +138,8 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 			setPage(prev => prev + 1);
 		}
 	};
+
+	const displayList = isMembersMode ? filteredMembers : callers;
 
 	return (
 		<Dialog
@@ -140,8 +164,10 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 							lineHeight={1.2}
 							mb={1}
 						>
-							Assigned Callers
-							{callers.length > 0 && (
+							{isMembersMode
+								? "Team Members"
+								: "Assigned Callers"}
+							{displayList.length > 0 && (
 								<Box
 									component="span"
 									sx={{
@@ -156,28 +182,33 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 										verticalAlign: "middle",
 									}}
 								>
-									{campaign?.callerCount ?? callers.length}
+									{isMembersMode
+										? (members?.length ?? 0)
+										: (campaign?.callerCount ??
+											callers.length)}
 								</Box>
 							)}
 						</Typography>
-						<Tooltip
-							title={campaign?.campaignName ?? ""}
-							placement="bottom-start"
-						>
-							<Typography
-								variant="body2"
-								color="text.secondary"
-								sx={{
-									cursor: "default",
-									display: "-webkit-box",
-									WebkitLineClamp: 2,
-									WebkitBoxOrient: "vertical",
-									overflow: "hidden",
-								}}
+						{!isMembersMode && (
+							<Tooltip
+								title={campaign?.campaignName ?? ""}
+								placement="bottom-start"
 							>
-								{campaign?.campaignName}
-							</Typography>
-						</Tooltip>
+								<Typography
+									variant="body2"
+									color="text.secondary"
+									sx={{
+										cursor: "default",
+										display: "-webkit-box",
+										WebkitLineClamp: 2,
+										WebkitBoxOrient: "vertical",
+										overflow: "hidden",
+									}}
+								>
+									{campaign?.campaignName}
+								</Typography>
+							</Tooltip>
+						)}
 					</Box>
 				</Box>
 				<IconButton
@@ -229,7 +260,7 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 					>
 						<CircularProgress size={32} />
 					</Stack>
-				) : !loading && callers.length === 0 ? (
+				) : !loading && displayList.length === 0 ? (
 					<Stack
 						alignItems="center"
 						justifyContent="center"
@@ -245,14 +276,18 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 							color="text.secondary"
 						>
 							{debouncedSearch
-								? "No callers found"
-								: "No callers assigned"}
+								? "No results found"
+								: isMembersMode
+									? "No members assigned"
+									: "No callers assigned"}
 						</Typography>
 					</Stack>
 				) : (
 					<Stack spacing={1} pb={1}>
-						{callers.map(caller => {
-							const mobile = getMobile(caller);
+						{displayList.map(caller => {
+							const mobile = getMobile(
+								caller as CampaignAssignedCaller
+							);
 							return (
 								<Box
 									key={caller._id}
@@ -285,7 +320,9 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 									/>
 									<Box sx={{ minWidth: 0 }}>
 										<Tooltip
-											title={getCallerName(caller)}
+											title={getCallerName(
+												caller as CampaignAssignedCaller
+											)}
 											placement="top"
 										>
 											<Typography
@@ -300,7 +337,9 @@ const CallerModal = ({ open, onClose, campaign }: Props) => {
 													wordBreak: "break-word",
 												}}
 											>
-												{getCallerName(caller)}
+												{getCallerName(
+													caller as CampaignAssignedCaller
+												)}
 											</Typography>
 										</Tooltip>
 										<Box
