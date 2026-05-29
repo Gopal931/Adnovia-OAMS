@@ -141,6 +141,31 @@ function AppLayout() {
 								/>
 							</>
 						)}
+
+						{access.isOE && (
+							<>
+								{/* <Route
+									path="/dashboard"
+									element={<Dashboard />}
+								/>
+								<Route
+									path="/my-visits"
+									element={<CampaignPage />}
+								/>
+								<Route
+									path="/my-assignments"
+									element={<CampaignPage />}
+								/> */}
+							</>
+						)}
+
+						{/* Permission 3: Reviewer */}
+						{access.isReviewer && (
+							<>
+								{/* Dashboard if not already added by caller */}
+							</>
+						)}
+
 						<Route path="*" element={<AuthenticatedRedirect />} />
 					</>
 				</Route>

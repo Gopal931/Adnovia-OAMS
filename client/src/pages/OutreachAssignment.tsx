@@ -319,7 +319,18 @@ const OutreachAssignments = () => {
 	];
 
 	return (
-		<Stack sx={{ height: "100%", overflow: "hidden" }}>
+		// KEY FIX: On mobile use natural flow (auto overflow, no fixed height).
+		// On desktop keep the original "fill viewport" behaviour.
+		<Stack
+			sx={{
+				// mobile: natural document flow → page scrolls
+				overflow: { xs: "auto", md: "hidden" },
+				height: { xs: "auto", md: "100%" },
+				// give the page some breathing room on small screens
+				pb: { xs: 4, md: 0 },
+			}}
+		>
+			{/* ── Search + Create button ── */}
 			<Box
 				mb={1.5}
 				sx={{
@@ -362,7 +373,7 @@ const OutreachAssignments = () => {
 
 			{/* ── Filter row ── */}
 			<Box mb={1.5} sx={{ flexShrink: 0 }}>
-				{/* Desktop */}
+				{/* Desktop + tablet */}
 				<Box
 					sx={{
 						display: "flex",
@@ -507,12 +518,15 @@ const OutreachAssignments = () => {
 				</Box>
 			</Box>
 
+			{/* ── Main content area ── */}
 			<Box
 				sx={{
-					height: "100%",
+					// mobile: natural height, desktop: fill remaining space
+					height: { xs: "auto", md: "100%" },
 					display: "flex",
 					flexDirection: "column",
-					overflow: "hidden",
+					// mobile: visible, desktop: hidden (inner scroll)
+					overflow: { xs: "visible", md: "hidden" },
 				}}
 			>
 				{/* Stat cards */}
@@ -525,13 +539,7 @@ const OutreachAssignments = () => {
 						return (
 							<Grid key={label} size={{ xs: 6, md: 3 }}>
 								<Card
-									onClick={() =>
-										setStatusFilter(p =>
-											p === label ? "" : label
-										)
-									}
 									sx={{
-										cursor: "pointer",
 										height: "100%",
 										"&:hover": { boxShadow: 3 },
 									}}
@@ -634,8 +642,15 @@ const OutreachAssignments = () => {
 					</Grid>
 				</Grid>
 
-				{/* Table */}
-				<Stack sx={{ flex: 1, overflow: "hidden", minHeight: 0 }}>
+				{/* ── Table section ── */}
+				<Stack
+					sx={{
+						// mobile: fixed min-height so the table is usable; desktop: flex-fill
+						flex: { xs: "none", md: 1 },
+						minHeight: { xs: 400, md: 0 },
+						overflow: "hidden",
+					}}
+				>
 					<Box
 						sx={{
 							display: "flex",
@@ -652,7 +667,14 @@ const OutreachAssignments = () => {
 						</Typography>
 					</Box>
 
-					<Box sx={{ flex: 1, overflow: "hidden", minHeight: 0 }}>
+					<Box
+						sx={{
+							// mobile: fixed height so DataGrid renders properly
+							// desktop: fill remaining flex space
+							height: { xs: 400, md: "100%" },
+							overflow: "hidden",
+						}}
+					>
 						<DataGrid
 							rows={assignments}
 							columns={columns}
@@ -683,7 +705,7 @@ const OutreachAssignments = () => {
 					</Box>
 				</Stack>
 
-				{/* Modal */}
+				{/* ── Modals & Menus (unchanged) ── */}
 				<OutreachModal
 					open={editModalOpen}
 					onClose={() => {
@@ -802,6 +824,7 @@ const OutreachAssignments = () => {
 						</Button>
 					</DialogActions>
 				</Dialog>
+
 				<CallerModal
 					open={Boolean(memberModal)}
 					onClose={() => setMemberModal(null)}

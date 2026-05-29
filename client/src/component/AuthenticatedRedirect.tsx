@@ -50,7 +50,7 @@ const AuthenticatedRedirect = () => {
 			target = "/update-password";
 		} else if (user.role === roleValues.Admin) {
 			target = "/dashboard";
-		} else if (user.role === roleValues.Caller) {
+		} else if (user.role === roleValues.User) {
 			target = "/dashboard";
 		}
 

@@ -8,6 +8,7 @@ export interface Session {
 	lastName: string;
 	mobile: string;
 	role: number;
+	permissions: (1 | 2 | 3)[];
 	createdAt: string;
 	status: boolean;
 	isUnauthorized?: boolean;

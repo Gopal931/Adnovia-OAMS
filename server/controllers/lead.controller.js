@@ -1113,7 +1113,7 @@ export const getLeadsByCampaign = async (req, res) => {
 			isRemoved: { $ne: true },
 		};
 
-		if (req.user.role === rolesValues.Caller) {
+		if (req.user.role !== rolesValues.Admin) {
 			campaignLeadMatch.assignedCaller = new mongoose.Types.ObjectId(
 				req.user._id
 			);
@@ -1326,7 +1326,7 @@ export const getLeadsByCampaign = async (req, res) => {
 
 		const total = countResult[0]?.total ?? 0;
 
-		if (req.user.role === rolesValues.Caller) {
+		if (req.user.role !== rolesValues.Admin) {
 			const callerData = data.map(lead => ({
 				_id: lead._id,
 				leadId: lead.leadId,
@@ -1389,7 +1389,7 @@ export const getLeadById = async (req, res) => {
 		}
 
 		const leadObjectId = new mongoose.Types.ObjectId(leadId);
-		const isAdmin = req.user.role !== rolesValues.Caller;
+		const isAdmin = req.user.role !== rolesValues.User;
 
 		const lead = await Lead.findOne({
 			_id: leadObjectId,
@@ -1409,7 +1409,7 @@ export const getLeadById = async (req, res) => {
 				isRemoved: { $ne: true },
 			};
 
-			if (req.user.role === rolesValues.Caller) {
+			if (req.user.role !== rolesValues.Admin) {
 				campaignLeadQuery.assignedCaller = new mongoose.Types.ObjectId(
 					req.user._id
 				);
@@ -2131,7 +2131,7 @@ export const updateLead = async (req, res) => {
 			const oldCallerId =
 				oldCampaignLead.assignedCaller?.toString() ?? null;
 			const newCallerId =
-				req.user.role === rolesValues.Caller
+				req.user.role !== rolesValues.Admin
 					? oldCallerId
 					: callerId !== undefined
 						? callerId && mongoose.Types.ObjectId.isValid(callerId)

@@ -26,9 +26,12 @@ import {
 	PeopleAltOutlined,
 	Logout,
 	DescriptionOutlined,
+	PlaceOutlined,
 	CampaignOutlined,
 	PersonSearchOutlined,
 	AssignmentOutlined,
+	PendingActionsOutlined,
+	HistoryOutlined,
 } from "@mui/icons-material";
 import MenuIcon from "@mui/icons-material/Menu";
 import apiClient from "../config/axios";
@@ -44,26 +47,86 @@ type Props = {
 	children: ReactNode;
 };
 
-const adminNavItems = [
-	{ label: "Dashboard", icon: DashboardOutlined, path: "/dashboard" },
-	{ label: "Users", icon: PeopleAltOutlined, path: "/users" },
-	{ label: "Outreach Assigment", icon: AssignmentOutlined, path: "/outreach-assignment" },
-	{ label: "Campaigns", icon: CampaignOutlined, path: "/campaigns" },
-	{ label: "Leads", icon: PersonSearchOutlined, path: "/all-leads" },
-	{ label: "Reports", icon: DescriptionOutlined, path: "/reports" },
-];
+function getNavItems(access: ReturnType<typeof getAccess>) {
+	// Admin — image 1
+	if (access.isAdmin) {
+		return [
+			{ label: "Dashboard", icon: DashboardOutlined, path: "/dashboard" },
+			{ label: "Users", icon: PeopleAltOutlined, path: "/users" },
+			{ label: "Campaigns", icon: CampaignOutlined, path: "/campaigns" },
+			{
+				label: "Outreach Assignments",
+				icon: AssignmentOutlined,
+				path: "/outreach-assignment",
+			},
+			// {
+			// 	label: "Visit Reports",
+			// 	icon: DescriptionOutlined,
+			// 	path: "/visit-reports",
+			// },
+			// {
+			// 	label: "Flex / AA Management",
+			// 	icon: ManageAccountsOutlined,
+			// 	path: "/flex-management",
+			// },
+			{ label: "Leads", icon: PersonSearchOutlined, path: "/all-leads" },
+			{ label: "Reports", icon: DescriptionOutlined, path: "/reports" },
+		];
+	}
 
-const callerNavItems = [
-	{ label: "Dashboard", icon: DashboardOutlined, path: "/dashboard" },
-	{ label: "Campaigns", icon: CampaignOutlined, path: "/campaigns" },
-];
+	const items = [];
+
+	items.push({
+		label: "Dashboard",
+		icon: DashboardOutlined,
+		path: "/dashboard",
+	});
+
+	// OE items — image 2
+	if (access.isOE) {
+		items.push(
+			{ label: "My Visits", icon: PlaceOutlined, path: "/my-visits" },
+			{
+				label: "My Assignments",
+				icon: AssignmentOutlined,
+				path: "/my-assignments",
+			}
+		);
+	}
+
+	if (access.isReviewer) {
+		items.push(
+			{
+				label: "Pending Reviews",
+				icon: PendingActionsOutlined,
+				path: "/pending-reviews",
+			},
+			{
+				label: "Approved History",
+				icon: HistoryOutlined,
+				path: "/approved-history",
+			}
+		);
+	}
+
+	// Caller items — image 4
+	if (access.isCaller) {
+		items.push({
+			label: "Campaigns",
+			icon: CampaignOutlined,
+			path: "/campaigns",
+		});
+	}
+
+	return items;
+}
 
 export default function DashboardLayout({ children }: Props) {
 	const { user } = useAuth();
 	const location = useLocation();
 	const { showNotification } = useNotification();
 	const access = getAccess(user!);
-	const navItems = access.isAdmin ? adminNavItems : callerNavItems;
+	const navItems = getNavItems(access);
 
 	const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 

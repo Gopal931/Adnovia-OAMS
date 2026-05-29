@@ -1,5 +1,7 @@
 import OutreachAssignment from "../models/OutreachAssignment.js";
 import { Location } from "../models/Location.js";
+import User from "../models/User.js";
+import { permissionValues } from "../constants/index.js";
 export const createOutreachAssignment = async (req, res) => {
 	try {
 		const {
@@ -37,6 +39,25 @@ export const createOutreachAssignment = async (req, res) => {
 		});
 
 		await newAssignment.save();
+		if (reviewedBy) {
+			await User.updateOne(
+				{
+					_id: reviewedBy,
+					permissions: { $ne: permissionValues.Reviewer },
+				},
+				{ $addToSet: { permissions: permissionValues.Reviewer } }
+			);
+		}
+
+		if (executive) {
+			await User.updateOne(
+				{
+					_id: executive,
+					permissions: { $ne: permissionValues.OE },
+				},
+				{ $addToSet: { permissions: permissionValues.OE } }
+			);
+		}
 
 		res.status(201).json({
 			message: "Outreach assignment created successfully",
@@ -81,7 +102,7 @@ export const getAssignments = async (req, res) => {
 			req._searchLocationIds = matched.map(l => l._id);
 		}
 
-		const match = {};
+		const match = { isActive: true };
 
 		if (status) match.status = status;
 

@@ -208,6 +208,22 @@ const OutreachModal = ({
 			setSubmitting(false);
 		}
 	};
+
+	// ── Derived option lists (mutual exclusion) ───────────────────────────────
+	const memberIds = new Set(form.members.map(m => m._id));
+
+	const reviewerOptions = reviewers.filter(
+		r => r._id !== form.executive?._id && !memberIds.has(r._id)
+	);
+
+	const executiveOptions = executives.filter(
+		e => e._id !== form.reviewer?._id && !memberIds.has(e._id)
+	);
+
+	const membersOptions = executives.filter(
+		e => e._id !== form.executive?._id && e._id !== form.reviewer?._id
+	);
+
 	// ── Render ────────────────────────────────────────────────────────────────
 	return (
 		<Dialog
@@ -326,7 +342,7 @@ const OutreachModal = ({
 
 				{/* Reviewer */}
 				<Autocomplete
-					options={reviewers}
+					options={reviewerOptions}
 					loading={dropdownsLoading}
 					getOptionLabel={o => `${o.firstName} ${o.lastName}`}
 					value={form.reviewer}
@@ -381,7 +397,7 @@ const OutreachModal = ({
 					}}
 					slotProps={{
 						inputLabel: { shrink: true },
-						htmlInput: { max: todayStr },
+						htmlInput: { min: todayStr },
 					}}
 					error={!!formErrors.date}
 					helperText={formErrors.date}
@@ -389,7 +405,7 @@ const OutreachModal = ({
 
 				{/* Executive */}
 				<Autocomplete
-					options={executives}
+					options={executiveOptions}
 					loading={dropdownsLoading}
 					getOptionLabel={o => `${o.firstName} ${o.lastName}`}
 					value={form.executive}
@@ -411,9 +427,7 @@ const OutreachModal = ({
 				{/* Members */}
 				<Autocomplete
 					multiple
-					options={executives.filter(
-						e => e._id !== form.executive?._id
-					)}
+					options={membersOptions}
 					getOptionLabel={o => `${o.firstName} ${o.lastName}`}
 					value={form.members}
 					onChange={(_, v) => handleChange("members", v)}
