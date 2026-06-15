@@ -2,9 +2,17 @@ import mongoose from "mongoose";
 import { ASSIGNMENT_REASONS } from "../constants/index.js";
 const outreachAssignmentSchema = new mongoose.Schema(
 	{
-		location: {
-			type: mongoose.Schema.Types.ObjectId,
-			ref: "Location",
+		centerName: {
+			type: String,
+			required: true,
+		},
+		city: {
+			type: String,
+			required: true,
+		},
+		address: { type: String, required: true },
+		locationType: {
+			type: String,
 			required: true,
 		},
 		reviewedBy: {
@@ -34,7 +42,7 @@ const outreachAssignmentSchema = new mongoose.Schema(
 		],
 		status: {
 			type: String,
-			enum: ["pending", "completed", "cancelled"],
+			enum: ["pending", "under_review", "completed", "cancelled"],
 			default: "pending",
 		},
 		isActive: {
@@ -45,10 +53,8 @@ const outreachAssignmentSchema = new mongoose.Schema(
 	{ timestamps: true }
 );
 
-outreachAssignmentSchema.index({ locationId: 1, date: -1 });
-outreachAssignmentSchema.index({ executiveId: 1, date: -1 });
+outreachAssignmentSchema.index({ executive_details: 1, date: -1 });
 outreachAssignmentSchema.index({ date: -1 });
-
 const OutreachAssignment = mongoose.model(
 	"OutreachAssignment",
 	outreachAssignmentSchema

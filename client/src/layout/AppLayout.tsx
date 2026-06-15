@@ -20,6 +20,8 @@ import AllLeadsPage from "../pages/AllLeads";
 import LeadActivity from "../pages/LeadActivity";
 import LeadTimeline from "../pages/LeadTimeline";
 import OutreachAssignments from "../pages/OutreachAssignment";
+import MyAssignments from "../pages/OE_Assignments";
+import VisitReportsDashboard from "../pages/OE_visit";
 function AppLayout() {
 	const { user, loading } = useAuth();
 
@@ -147,15 +149,15 @@ function AppLayout() {
 								{/* <Route
 									path="/dashboard"
 									element={<Dashboard />}
-								/>
+								/> */}
 								<Route
 									path="/my-visits"
-									element={<CampaignPage />}
+									element={<VisitReportsDashboard />}
 								/>
 								<Route
 									path="/my-assignments"
-									element={<CampaignPage />}
-								/> */}
+									element={<MyAssignments />}
+								/>
 							</>
 						)}
 

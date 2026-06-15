@@ -17,20 +17,9 @@ import {
 import CloseIcon from "@mui/icons-material/Close";
 import { useNotification } from "../../contexts/NotificationContext";
 import apiClient from "../../config/axios";
-import { OUTREACH_REASONS, type AssignmentReason } from "../../constants";
+import type { OutreachForm, AssignmentReason } from "../../types/index.ts";
+import { OUTREACH_REASONS, defaultForm } from "../../types/index.ts";
 import type { memberRef, OutreachAssignment } from "../../types";
-
-interface OutreachForm {
-	locationType: string;
-	centerName: string;
-	city: string;
-	address: string;
-	reviewer: memberRef | null;
-	reason: AssignmentReason | "";
-	date: string;
-	executive: memberRef | null;
-	members: memberRef[];
-}
 
 interface Props {
 	open: boolean;
@@ -38,18 +27,6 @@ interface Props {
 	onSuccess: () => void;
 	assignmentToEdit?: OutreachAssignment | null;
 }
-
-const defaultForm: OutreachForm = {
-	locationType: "",
-	centerName: "",
-	city: "",
-	address: "",
-	reviewer: null,
-	reason: "",
-	date: "",
-	executive: null,
-	members: [],
-};
 
 const OutreachModal = ({
 	open,
@@ -97,17 +74,19 @@ const OutreachModal = ({
 
 		if (assignmentToEdit) {
 			setForm({
-				locationType: assignmentToEdit.location?.locationType ?? "",
-				centerName: assignmentToEdit.location?.name ?? "",
-				city: assignmentToEdit.location?.city ?? "",
-				address: assignmentToEdit.location?.address ?? "",
+				locationType: assignmentToEdit.locationType ?? "", // was location?.locationType
+				centerName: assignmentToEdit.centerName ?? "", //  was location?.name
+				city: assignmentToEdit.city ?? "", // was location?.city
+				address: assignmentToEdit.address ?? "", //  was location?.address
 				reviewer:
 					assignmentToEdit.reviewedBy ??
 					(reviewers.find(
 						r => r._id === assignmentToEdit.reviewedBy?._id
 					) ||
 						null),
-				reason: assignmentToEdit.reason ?? "",
+				reason: (assignmentToEdit.reason ?? "") as
+					| AssignmentReason
+					| "",
 				date: assignmentToEdit.date
 					? assignmentToEdit.date.split("T")[0]
 					: "",
@@ -122,7 +101,6 @@ const OutreachModal = ({
 			setFormErrors({});
 			return;
 		}
-
 		setForm(defaultForm);
 		setFormErrors({});
 	}, [open, assignmentToEdit, reviewers, executives]);
@@ -184,7 +162,7 @@ const OutreachModal = ({
 
 			if (isEditMode && assignmentToEdit?._id) {
 				await apiClient.put(
-					`/api/outreach/assignments/${assignmentToEdit.location._id}`,
+					`/api/outreach/assignments/${assignmentToEdit._id}`,
 					assignment_details
 				);
 			} else {
@@ -226,15 +204,7 @@ const OutreachModal = ({
 
 	// ── Render ────────────────────────────────────────────────────────────────
 	return (
-		<Dialog
-			open={open}
-			onClose={handleClose}
-			fullWidth
-			maxWidth="sm"
-			slotProps={{
-				paper: { sx: { borderRadius: 2 } },
-			}}
-		>
+		<Dialog open={open} onClose={handleClose} fullWidth maxWidth="sm">
 			{/* Title */}
 			<DialogTitle
 				sx={{

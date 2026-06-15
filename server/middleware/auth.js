@@ -79,3 +79,42 @@ export const checkIsAdmin = (req, res, next) => {
 		});
 	}
 };
+
+export const checkHasPermission = (...requiredPermissions) => {
+	return (req, res, next) => {
+		try {
+			if (!req.user) {
+				return res
+					.status(401)
+					.json({ message: "Authentication required." });
+			}
+
+			// Admin has all access
+			if (req.user.role === rolesValues.Admin) {
+				return next();
+			}
+
+			// Check if user has at least one of the required permissions
+			const userPermissions = req.user.permissions ?? [];
+			const hasPermission = requiredPermissions.some(p =>
+				userPermissions.includes(p)
+			);
+
+			if (!hasPermission) {
+				return res.status(403).json({
+					message: "Access denied. You are not Authorized.",
+				});
+			}
+
+			next();
+		} catch (error) {
+			console.error(
+				"Error in checkHasPermission middleware:",
+				error.message
+			);
+			res.status(500).json({
+				message: "Server error while checking permissions.",
+			});
+		}
+	};
+};

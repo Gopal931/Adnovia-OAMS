@@ -1,16 +1,21 @@
 import express from "express";
-import { checkLogin, checkIsAdmin } from "../middleware/auth.js";
+import {
+	checkLogin,
+	checkIsAdmin,
+	checkHasPermission,
+} from "../middleware/auth.js";
 import {
 	getAssignments,
 	createOutreachAssignment,
 	updateOutreachAssignment,
 	deleteOutreachAssignment,
-	getAssignmentStats,
+	getAssignmentMembers,
+	getMyAssignments,
+	updateMyAssignmentStatus,
 } from "../controllers/outreachAssignment.controller.js";
-
+import { permissionValues } from "../constants/index.js";
 const router = express.Router();
 
-router.get("/assignments/stats", checkLogin, checkIsAdmin, getAssignmentStats);
 router.get("/assignments", checkLogin, checkIsAdmin, getAssignments);
 router.put(
 	"/assignments/:id",
@@ -27,4 +32,22 @@ router.delete(
 );
 router.post("/assignments", checkLogin, checkIsAdmin, createOutreachAssignment);
 
+router.get(
+	"/my-assignments",
+	checkLogin,
+	checkHasPermission(permissionValues.OE),
+	getMyAssignments
+);
+router.patch(
+	"/my-assignments/:id/status",
+	checkLogin,
+	checkHasPermission(permissionValues.OE),
+	updateMyAssignmentStatus
+);
+router.get(
+	"/my-assignments/:id/members",
+	checkLogin,
+	checkHasPermission(permissionValues.OE),
+	getAssignmentMembers
+);
 export default router;

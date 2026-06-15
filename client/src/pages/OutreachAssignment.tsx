@@ -2,15 +2,11 @@ import { useState, useCallback, useEffect } from "react";
 import {
 	Box,
 	Button,
-	Card,
-	CardContent,
 	Chip,
-	Grid,
 	InputAdornment,
 	Stack,
 	TextField,
 	Typography,
-	CircularProgress,
 	IconButton,
 	MenuItem,
 	Dialog,
@@ -34,20 +30,14 @@ import { useNotification } from "../contexts/NotificationContext";
 import { isAxiosError } from "axios";
 
 import apiClient from "../config/axios";
-import { OUTREACH_STAT_CONFIG, type AssignmentStatus } from "../constants";
+import { OUTREACH_STAT_CONFIG } from "../constants";
 import OutreachModal from "../component/Modals/OutreachModal";
 import { NoRowsOverlay } from "../component/common/NoRowsOverlay";
 
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import CallerModal from "../component/Modals/CallerModal";
 import type { OutreachAssignment, memberRef } from "../types";
-
-const fmtDate = (s: string) =>
-	new Date(s).toLocaleDateString("en-IN", {
-		day: "numeric",
-		month: "short",
-		year: "numeric",
-	});
+import { formatDate } from "../component/common/index";
 
 const getTodayDate = new Date().toISOString().split("T")[0];
 const getErrorMessage = (error: unknown) => {
@@ -67,16 +57,8 @@ const OutreachAssignments = () => {
 
 	const [assignments, setAssignments] = useState<OutreachAssignment[]>([]);
 	const [tableLoading, setTableLoading] = useState(true);
-	const [statsLoading, setStatsLoading] = useState(true);
 	const [search, setSearch] = useState("");
 	const [searchTerm, setSearchTerm] = useState("");
-	const [stats, setStats] = useState<Record<AssignmentStatus, number>>({
-		pending: 0,
-		completed: 0,
-		cancelled: 0,
-	});
-	const [total, setTotal] = useState(0);
-
 	const [statusFilter, setStatusFilter] = useState("");
 	const [typeFilter, setTypeFilter] = useState("");
 	const [startDate, setStartDate] = useState("");
@@ -109,22 +91,22 @@ const OutreachAssignments = () => {
 	const [memberModal, setMemberModal] = useState<memberRef[] | null>(null);
 	const openMenu = Boolean(anchorEl);
 
-	const fetchStats = useCallback(async () => {
-		try {
-			setStatsLoading(true);
-			const res = await apiClient.get("/api/outreach/assignments/stats");
-			setStats({
-				pending: res.data.pending ?? 0,
-				completed: res.data.completed ?? 0,
-				cancelled: res.data.cancelled ?? 0,
-			});
-			setTotal(res.data.total ?? 0);
-		} catch (error) {
-			console.error("Something went wrong in fetching stats", error);
-		} finally {
-			setStatsLoading(false);
-		}
-	}, []);
+	// const fetchStats = useCallback(async () => {
+	// 	try {
+	// 		setStatsLoading(true);
+	// 		const res = await apiClient.get("/api/outreach/assignments/stats");
+	// 		setStats({
+	// 			pending: res.data.pending ?? 0,
+	// 			completed: res.data.completed ?? 0,
+	// 			cancelled: res.data.cancelled ?? 0,
+	// 		});
+	// 		setTotal(res.data.total ?? 0);
+	// 	} catch (error) {
+	// 		console.error("Something went wrong in fetching stats", error);
+	// 	} finally {
+	// 		setStatsLoading(false);
+	// 	}
+	// }, []);
 
 	const fetchAssignments = useCallback(async () => {
 		setTableLoading(true);
@@ -141,6 +123,7 @@ const OutreachAssignments = () => {
 				},
 			});
 			setAssignments(res.data.data);
+			console.log(res.data.data);
 		} catch (error) {
 			console.error(
 				"Something went wrong in fetching outreach assignments",
@@ -158,9 +141,9 @@ const OutreachAssignments = () => {
 		return () => window.clearTimeout(timeoutId);
 	}, [searchTerm]);
 
-	useEffect(() => {
-		fetchStats();
-	}, [fetchStats]);
+	// useEffect(() => {
+	// 	fetchStats();
+	// }, [fetchStats]);
 
 	const handleMenuOpen = (
 		event: React.MouseEvent<HTMLElement>,
@@ -185,7 +168,6 @@ const OutreachAssignments = () => {
 			showNotification("Assignment deleted successfully", "success");
 			setDeleteDialogOpen(false);
 			setSelectedAssignment(null);
-			fetchStats();
 			fetchAssignments();
 		} catch (err) {
 			showNotification(getErrorMessage(err), "error");
@@ -212,18 +194,38 @@ const OutreachAssignments = () => {
 
 	const columns: GridColDef[] = [
 		{
-			field: "center",
-			headerName: "Center",
+			field: "centerName",
+			headerName: "Center Name",
 			flex: 1,
-			minWidth: 150,
-			valueGetter: (_, row) => row.location?.name ?? "",
+			minWidth: 160,
+			valueGetter: (_, row) => row.centerName ?? "",
 		},
 		{
-			field: "location",
-			headerName: "Location",
+			field: "city",
+			headerName: "City",
 			flex: 1,
-			minWidth: 150,
-			valueGetter: (_, row) => row.location?.locationType ?? "",
+			minWidth: 130,
+			valueGetter: (_, row) => row.city ?? "",
+		},
+		{
+			field: "locationType",
+			headerName: "Location Type",
+			flex: 1,
+			minWidth: 140,
+			valueGetter: (_, row) => row.locationType ?? "",
+			renderCell: (params: GridRenderCellParams) => (
+				<Chip
+					label={params.row.locationType ?? ""}
+					size="small"
+					variant="outlined"
+					sx={{
+						fontWeight: 500,
+						fontSize: 11,
+						borderRadius: 1,
+						textTransform: "capitalize",
+					}}
+				/>
+			),
 		},
 		{
 			field: "executive",
@@ -231,7 +233,7 @@ const OutreachAssignments = () => {
 			flex: 1,
 			minWidth: 160,
 			valueGetter: (_, row) =>
-				`${row.executive_details?.firstName} ${row.executive_details?.lastName ?? ""}`,
+				`${row.executive_details?.firstName ?? ""} ${row.executive_details?.lastName ?? ""}`.trim(),
 		},
 		{
 			field: "Reviewer",
@@ -252,10 +254,10 @@ const OutreachAssignments = () => {
 		},
 		{
 			field: "date",
-			headerName: "Visit date",
+			headerName: "Visit Date",
 			flex: 1,
 			minWidth: 110,
-			valueGetter: (_, row) => fmtDate(row.date),
+			valueGetter: (_, row) => formatDate(row.date),
 		},
 		{
 			field: "memberCount",
@@ -319,14 +321,10 @@ const OutreachAssignments = () => {
 	];
 
 	return (
-		// KEY FIX: On mobile use natural flow (auto overflow, no fixed height).
-		// On desktop keep the original "fill viewport" behaviour.
 		<Stack
 			sx={{
-				// mobile: natural document flow → page scrolls
 				overflow: { xs: "auto", md: "hidden" },
 				height: { xs: "auto", md: "100%" },
-				// give the page some breathing room on small screens
 				pb: { xs: 4, md: 0 },
 			}}
 		>
@@ -344,7 +342,7 @@ const OutreachAssignments = () => {
 				<TextField
 					fullWidth
 					size="small"
-					placeholder="Search assignments..."
+					placeholder="Search by center name or city..."
 					value={searchTerm}
 					onChange={e => setSearchTerm(e.target.value)}
 					slotProps={{
@@ -413,10 +411,10 @@ const OutreachAssignments = () => {
 						<MenuItem value="">
 							<Typography fontSize={13}>All Types</Typography>
 						</MenuItem>
-						<MenuItem value="Institute">
+						<MenuItem value="institute">
 							<Typography fontSize={13}>Institute</Typography>
 						</MenuItem>
-						<MenuItem value="Shop">
+						<MenuItem value="shop">
 							<Typography fontSize={13}>Shop</Typography>
 						</MenuItem>
 					</Select>
@@ -521,16 +519,14 @@ const OutreachAssignments = () => {
 			{/* ── Main content area ── */}
 			<Box
 				sx={{
-					// mobile: natural height, desktop: fill remaining space
 					height: { xs: "auto", md: "100%" },
 					display: "flex",
 					flexDirection: "column",
-					// mobile: visible, desktop: hidden (inner scroll)
 					overflow: { xs: "visible", md: "hidden" },
 				}}
 			>
 				{/* Stat cards */}
-				<Grid container spacing={2} sx={{ mb: 2, flexShrink: 0 }}>
+				{/* <Grid container spacing={2} sx={{ mb: 2, flexShrink: 0 }}>
 					{OUTREACH_STAT_CONFIG.map(({ label, color }) => {
 						const value = stats[label] ?? 0;
 						const pct =
@@ -640,12 +636,11 @@ const OutreachAssignments = () => {
 							</CardContent>
 						</Card>
 					</Grid>
-				</Grid>
+				</Grid> */}
 
 				{/* ── Table section ── */}
 				<Stack
 					sx={{
-						// mobile: fixed min-height so the table is usable; desktop: flex-fill
 						flex: { xs: "none", md: 1 },
 						minHeight: { xs: 400, md: 0 },
 						overflow: "hidden",
@@ -669,8 +664,6 @@ const OutreachAssignments = () => {
 
 					<Box
 						sx={{
-							// mobile: fixed height so DataGrid renders properly
-							// desktop: fill remaining flex space
 							height: { xs: 400, md: "100%" },
 							overflow: "hidden",
 						}}
@@ -705,7 +698,7 @@ const OutreachAssignments = () => {
 					</Box>
 				</Stack>
 
-				{/* ── Modals & Menus (unchanged) ── */}
+				{/* ── Modals & Menus ── */}
 				<OutreachModal
 					open={editModalOpen}
 					onClose={() => {
@@ -713,7 +706,6 @@ const OutreachAssignments = () => {
 						setEditingAssignment(null);
 					}}
 					onSuccess={() => {
-						fetchStats();
 						fetchAssignments();
 					}}
 					assignmentToEdit={editingAssignment}
@@ -790,7 +782,7 @@ const OutreachAssignments = () => {
 								}}
 							>
 								{selectedAssignment
-									? `${selectedAssignment.location?.name ?? ""}`.trim()
+									? `${selectedAssignment.centerName ?? ""}`.trim()
 									: "this assignment"}
 							</Typography>
 							? This action cannot be undone.

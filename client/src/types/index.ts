@@ -1,4 +1,4 @@
-import type { AssignmentReason, AssignmentStatus } from "../constants";
+// import type { AssignmentReason, AssignmentStatus } from "../constants";
 
 export interface Session {
 	_id: string;
@@ -694,24 +694,24 @@ export interface StatCardProps {
 	iconColor: string;
 }
 export type CampaignStats = AdminStats | CallerStats;
-
-interface LocationRef {
+export type OutreachAssignment = {
 	_id: string;
-	name: string;
+	centerName: string;
 	city: string;
-	address: string;
 	locationType: string;
-}
-export interface OutreachAssignment {
-	_id: string;
-	location: LocationRef;
-	reviewedBy: memberRef | null;
-	reason: AssignmentReason;
+	reason: string;
+	address: string;
 	date: string;
-	executive_details: memberRef | null;
+	status: "pending" | "completed" | "cancelled";
+	executive_details: { _id: string; firstName: string; lastName: string };
+	reviewedBy: {
+		_id: string;
+		firstName: string;
+		lastName: string;
+		email: string;
+	} | null;
 	members: memberRef[];
-	status: AssignmentStatus;
-}
+};
 export interface memberRef {
 	_id: string;
 	firstName: string;
@@ -719,3 +719,236 @@ export interface memberRef {
 	email?: string;
 	mobile?: string;
 }
+
+export const OUTREACH_REASONS = [
+	"Initial Visit",
+	"Revisit",
+	"For conducting test",
+	"For Certificates distribution",
+	"For Conducting Session",
+	"Telephonic",
+	"Other",
+] as const;
+
+export type AssignmentReason = (typeof OUTREACH_REASONS)[number];
+
+export interface OutreachForm {
+	locationType: string;
+	centerName: string;
+	city: string;
+	address: string;
+	reviewer: memberRef | null;
+	reason: AssignmentReason | "";
+	date: string;
+	executive: memberRef | null;
+	members: memberRef[];
+}
+export const defaultForm: OutreachForm = {
+	locationType: "",
+	centerName: "",
+	city: "",
+	address: "",
+	reviewer: null,
+	reason: "",
+	date: "",
+	executive: null,
+	members: [],
+};
+
+export interface LocationResult {
+	_id: string;
+	name: string;
+	city: string;
+	locationType: "institute" | "shop";
+	board?: string;
+	ownershipType?: string;
+	contactDetails?: Array<{ name?: string; email?: string; phone?: string }>;
+	studentsCount?: {
+		plus2?: number;
+		nonMedical?: number;
+		commerce?: number;
+		arts?: number;
+	};
+	pointOfContact?: string;
+	shopContact?: { name?: string; email?: string; phone?: string };
+	activityType?: string;
+}
+
+export interface InstituteVisitFormData {
+	date: string;
+	locationId: string;
+	locationName: string;
+	city: string;
+	board: string;
+	ownershipType: string;
+	contactPersonName: string;
+	contactPersonEmail: string;
+	contactPersonPhone: string;
+	studentsPlus2: string;
+	studentsNonMed: string;
+	studentsCommerce: string;
+	studentsArts: string;
+	followUpDate: string;
+	travelKm: string;
+	reasonForVisit: string;
+	outcome: string;
+	travelDetails: string;
+	remarks: string;
+}
+
+export interface ShopVisitFormData {
+	date: string;
+	locationId: string;
+	locationName: string;
+	city: string;
+	pointOfContact: string;
+	contactName: string;
+	contactEmail: string;
+	contactPhone: string;
+	activityType: string;
+	followUpDate: string;
+	travelKm: string;
+	reasonForVisit: string;
+	outcome: string;
+	travelDetails: string;
+	remarks: string;
+}
+
+// ── Create-location mini forms ─────────────────────────────────────────────
+export interface NewInstituteForm {
+	name: string;
+	city: string;
+	address: string;
+	board: string;
+	ownershipType: string;
+	contactName: string;
+	contactEmail: string;
+	contactPhone: string;
+}
+
+export interface NewShopForm {
+	name: string;
+	city: string;
+	address: string;
+	pointOfContact: string;
+	contactName: string;
+	contactEmail: string;
+	contactPhone: string;
+	activityType: string;
+}
+
+export const EMPTY_INSTITUTE_FORM: InstituteVisitFormData = {
+	date: new Date().toISOString().split("T")[0],
+	locationId: "",
+	locationName: "",
+	city: "",
+	board: "",
+	ownershipType: "",
+	contactPersonName: "",
+	contactPersonEmail: "",
+	contactPersonPhone: "",
+	studentsPlus2: "0",
+	studentsNonMed: "0",
+	studentsCommerce: "0",
+	studentsArts: "0",
+	followUpDate: "",
+	travelKm: "",
+	reasonForVisit: "Initial Visit",
+	outcome: "Ready for presentation",
+	travelDetails: "",
+	remarks: "",
+};
+
+export const EMPTY_SHOP_FORM: ShopVisitFormData = {
+	date: new Date().toISOString().split("T")[0],
+	locationId: "",
+	locationName: "",
+	city: "",
+	pointOfContact: "",
+	contactName: "",
+	contactEmail: "",
+	contactPhone: "",
+	activityType: "",
+	followUpDate: "",
+	travelKm: "",
+	reasonForVisit: "Initial Visit",
+	outcome: "Ready for presentation",
+	travelDetails: "",
+	remarks: "",
+};
+
+export const EMPTY_NEW_INSTITUTE: NewInstituteForm = {
+	name: "",
+	city: "",
+	address: "",
+	board: "",
+	ownershipType: "",
+	contactName: "",
+	contactEmail: "",
+	contactPhone: "",
+};
+
+export const EMPTY_NEW_SHOP: NewShopForm = {
+	name: "",
+	city: "",
+	address: "",
+	pointOfContact: "",
+	contactName: "",
+	contactEmail: "",
+	contactPhone: "",
+	activityType: "",
+};
+
+export const OUTCOMES = [
+	"Revisit required",
+	"Ready for presentation",
+	"Ready for Test",
+	"Test conducted",
+	"Certificates distributed",
+	"Campus Visit Scheduled",
+	"Test Scheduled",
+	"Drop",
+	"Will Share Data",
+	"Session Conducted",
+	"Ready for flex",
+	"Gift Distributed",
+	"Ready for AA",
+	"Registered as AA",
+	"Data shared",
+	"Others",
+];
+export interface Assignment {
+	_id: string;
+	location: {
+		_id: string;
+		name: string;
+		city: string;
+		locationType: string;
+	};
+	reviewedBy: {
+		_id: string;
+		firstName: string;
+		lastName: string;
+	};
+	reason: string;
+	date: string;
+	status: "pending" | "completed" | "cancelled";
+	memberCount: number;
+}
+
+export interface Member {
+	_id: string;
+	firstName: string;
+	lastName: string;
+	email: string;
+	mobile?: string;
+}
+
+export const statusColors: Record<
+	string,
+	"warning" | "success" | "error" | "default"
+> = {
+	pending: "warning",
+	completed: "success",
+	cancelled: "error",
+};
