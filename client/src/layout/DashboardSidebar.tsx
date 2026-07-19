@@ -223,7 +223,7 @@ export default function DashboardLayout({ children }: Props) {
 								<img
 									src="/cq_logo.png"
 									alt="Cq"
-									style={{ width: 34, height: 34 }}
+									style={{ width: 90, height: 50 }}
 								/>
 							</Link>
 						</Box>
@@ -240,7 +240,7 @@ export default function DashboardLayout({ children }: Props) {
 									"opacity 0.2s ease, width 0.3s ease",
 							}}
 						>
-							CodeQuotient
+							Adnovia
 						</Typography>
 					</Box>
 

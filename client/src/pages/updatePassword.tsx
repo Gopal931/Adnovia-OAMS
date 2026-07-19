@@ -145,7 +145,7 @@ const UpdatePassword: React.FC = () => {
 									"opacity 0.2s ease, width 0.3s ease",
 							}}
 						>
-							CodeQuotient
+							Adnovia
 						</Typography>
 					</Box>
 				</Stack>

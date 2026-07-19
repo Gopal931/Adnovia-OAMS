@@ -1,59 +1,120 @@
 <!DOCTYPE html>
 <html>
-<head>
-  <meta charset="UTF-8" />
-  <%
-    const THEME_COLOR = "#de6834";
-  %>
-</head>
+	<head>
+		<meta charset="UTF-8" />
+		<% const THEME_COLOR = "#de6834"; %>
+	</head>
 
-<body style="font-family: Arial, Helvetica, sans-serif; background-color: #f4f6f8; padding: 20px;">
+	<body
+		style="
+			font-family: Arial, Helvetica, sans-serif;
+			background-color: #f4f6f8;
+			padding: 20px;
+		"
+	>
+		<div
+			style="
+				max-width: 600px;
+				margin: auto;
+				background: #ffffff;
+				border-radius: 8px;
+				padding: 30px;
+				box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+			"
+		>
+			<div
+				style="
+					text-align: center;
+					margin-bottom: 20px;
+					padding-bottom: 20px;
+					border-bottom: 2px solid <%= THEME_COLOR %>;
+				"
+			>
+				<img
+					src="<%= logoUrl %>"
+					alt="Adnovia"
+					style="height: 60px; width: auto; margin-bottom: 10px"
+				/>
+				<h1
+					style="
+						color: <%= THEME_COLOR %>;
+						margin: 0;
+						font-size: 22px;
+					"
+				>
+					Welcome to Adnovia OAMS 🎉
+				</h1>
+			</div>
 
-  <div style="max-width: 600px; margin: auto; background: #ffffff; border-radius: 8px; padding: 30px; box-shadow: 0 2px 10px rgba(0,0,0,0.05);">
+			<div style="font-size: 15px; color: #444; line-height: 1.6">
+				<p>
+					Hello
+					<strong style="word-break: break-word"
+						><%= firstName %> <%= lastName %></strong
+					>,
+				</p>
 
-    <div style="text-align: center; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 2px solid <%= THEME_COLOR %>;">
-      <img src="<%= logoUrl %>" alt="CodeQuotient" style="height: 40px; margin-bottom: 10px;" />
-      <h1 style="color: <%= THEME_COLOR %>; margin: 0; font-size: 22px;">
-        Welcome to CodeQuotient OAMS 🎉
-      </h1>
-    </div>
+				<p>Your account has been successfully created.</p>
 
-    <div style="font-size: 15px; color: #444; line-height: 1.6;">
+				<p>
+					You can access your dashboard using the secure login
+					credentials provided below:
+				</p>
 
-      <p>Hello <strong style="word-break: break-word;"><%= firstName %> <%= lastName %></strong>,</p>
+				<div
+					style="
+						background: #f5f7fa;
+						border-left: 4px solid <%= THEME_COLOR %>;
+						border-radius: 6px;
+						padding: 15px;
+						margin: 20px 0;
+					"
+				>
+					<p style="margin: 5px 0; word-break: break-all">
+						<strong>Email:</strong> <%= email %>
+					</p>
+					<p style="margin: 5px 0">
+						<strong>Password:</strong> <%= password %>
+					</p>
+				</div>
 
-      <p>Your account has been successfully created.</p>
+				<div style="text-align: center">
+					<a
+						href="<%= frontendUrl %>"
+						style="
+							display: inline-block;
+							padding: 12px 20px;
+							background: <%= THEME_COLOR %>;
+							color: #ffffff !important;
+							text-decoration: none;
+							border-radius: 6px;
+							margin-top: 10px;
+						"
+					>
+						Login to Adnovia
+					</a>
+				</div>
 
-      <p>You can access your dashboard using the secure login credentials provided below:</p>
+				<p style="margin-top: 20px">
+					Please change your password after logging in.
+				</p>
 
-      <div style="background: #f5f7fa; border-left: 4px solid <%= THEME_COLOR %>; border-radius: 6px; padding: 15px; margin: 20px 0;">
-        <p style="margin: 5px 0; word-break: break-all;"><strong>Email:</strong> <%= email %></p>
-        <p style="margin: 5px 0;"><strong>Password:</strong> <%= password %></p>
-      </div>
+				<p>
+					Best Regards<br />
+					<strong>Adnovia Team</strong>
+				</p>
+			</div>
 
-      <div style="text-align: center;">
-        <a href="<%= frontendUrl %>"
-           style="display: inline-block; padding: 12px 20px; background: <%= THEME_COLOR %>; color: #ffffff !important; text-decoration: none; border-radius: 6px; margin-top: 10px;">
-          Login to OAMS
-        </a>
-      </div>
-
-      <p style="margin-top:20px;">
-        Please change your password after logging in.
-      </p>
-
-      <p>
-        Best Regards<br/>
-        <strong>CodeQuotient Team</strong>
-      </p>
-
-    </div>
-
-    <div style="text-align: center; margin-top: 30px; font-size: 12px; color: #888;">
-      © <%= new Date().getFullYear() %> CodeQuotient OAMS
-    </div>
-
-  </div>
-
-</body>
+			<div
+				style="
+					text-align: center;
+					margin-top: 30px;
+					font-size: 12px;
+					color: #888;
+				"
+			>
+				© <%= new Date().getFullYear() %> Adnovia OAMS
+			</div>
+		</div>
+	</body>
 </html>

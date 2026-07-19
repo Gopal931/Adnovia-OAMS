@@ -44,7 +44,7 @@ export const createUser = async (req, res) => {
 		console.log(`queueing email to ${email}`);
 		sendEmail({
 			to: email,
-			subject: `Welcome to Codequotient OAMS App!`,
+			subject: `Welcome to Adnovia OAMS App!`,
 			html: await newUserWelcomeTemplate(
 				firstName,
 				lastName,

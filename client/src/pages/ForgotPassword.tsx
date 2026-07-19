@@ -90,7 +90,7 @@ export default function ForgotPassword() {
 						component="img"
 						src="/cq_logo_primary.png"
 						alt="Logo"
-						sx={{ width: 250, height: 40 }}
+						sx={{ width: 240, height: 80 }}
 					/>
 
 					<Typography variant="h5" fontWeight={600} pb={2}>

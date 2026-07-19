@@ -125,15 +125,15 @@ const ResetPassword: React.FC = () => {
 	};
 
 	const LogoBlock = (
-		<Stack alignItems="center" spacing={4} mb={2}>
+		<Stack alignItems="center" spacing={0} mb={2}>
 			<Box sx={{ display: "flex", alignItems: "center" }}>
 				<img
 					src="/cq_logo.png"
 					alt="Logo"
-					style={{ width: 36, height: 36 }}
+					style={{ width: 80, height: 70 }}
 				/>
-				<Typography variant="h5" fontWeight={700} ml={"10px"}>
-					CodeQuotient
+				<Typography variant="h5" fontWeight={700} ml={"0px"}>
+					Adnovia
 				</Typography>
 			</Box>
 		</Stack>
